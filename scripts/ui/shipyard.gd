@@ -5,6 +5,9 @@ extends Control
 
 signal launch_requested(design: Dictionary)
 signal menu_requested
+signal slots_changed(slots: Array)
+
+const SLOTS := 3
 
 var world: SimWorld
 var me: int = 0
@@ -17,6 +20,9 @@ var mirror_button: Button
 var title_label: Label
 var part_buttons: Dictionary = {}
 var notice := ""
+## Saved designs (Arrays of [x, y, id], or empty).
+var slots: Array = [[], [], []]
+var slot_row: HBoxContainer
 
 
 class PartButton extends Button:
@@ -90,6 +96,10 @@ func _ready() -> void:
 	tools.add_child(UiTheme.button("Clear", _clear, 14))
 	tools.add_child(UiTheme.button("Starter ship", _starter, 14))
 	tools.add_child(UiTheme.button("Menu", func(): menu_requested.emit(), 14))
+	slot_row = HBoxContainer.new()
+	slot_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	slot_row.add_theme_constant_override("separation", 6)
+	mid.add_child(slot_row)
 
 	# Stats and launch.
 	var right := PanelContainer.new()
@@ -118,9 +128,12 @@ func _ready() -> void:
 	rv.add_child(launch_button)
 
 
-func open(w: SimWorld, player: int) -> void:
+func open(w: SimWorld, player: int, saved: Array = []) -> void:
 	world = w
 	me = player
+	if saved.size() == SLOTS:
+		slots = saved.duplicate(true)
+	_build_slots()
 	grid.set_design(w.players[player].design)
 	_build_palette()
 	if not (grid.selected in w.unlocks):
@@ -307,3 +320,37 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		var idx := k.keycode - KEY_1
 		if idx < Parts.ORDER.size() and Parts.ORDER[idx] in world.unlocks:
 			_select(Parts.ORDER[idx])
+
+
+func _build_slots() -> void:
+	for c in slot_row.get_children():
+		c.queue_free()
+	slot_row.add_child(UiTheme.label("Saved designs:", 13, UiTheme.MUTED))
+	for i in SLOTS:
+		var has: bool = not (slots[i] as Array).is_empty()
+		var save := UiTheme.button("Save %d" % (i + 1), _save_slot.bind(i), 13)
+		slot_row.add_child(save)
+		var load := UiTheme.button("Load %d" % (i + 1), _load_slot.bind(i), 13)
+		load.disabled = not has
+		if has:
+			var d := ShipDesign.from_array(slots[i])
+			load.tooltip_text = "%d parts, worth %d scrap" % [d.size(), ShipDesign.cost(d)]
+		slot_row.add_child(load)
+
+
+func _save_slot(i: int) -> void:
+	slots[i] = ShipDesign.to_array(grid.design)
+	_build_slots()
+	slots_changed.emit(slots)
+	set_notice("Saved to slot %d." % (i + 1))
+
+
+func _load_slot(i: int) -> void:
+	var d := ShipDesign.from_array(slots[i])
+	if d.is_empty():
+		return
+	grid.push_undo()
+	grid.design = d
+	grid._update_bad()
+	notice = ""
+	_refresh()

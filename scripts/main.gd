@@ -23,6 +23,7 @@ var shipyard: Shipyard
 var menu: TitleMenu
 var sfx: Sfx
 var last_state := ""
+var design_slots: Array = [[], [], []]
 
 
 func _ready() -> void:
@@ -51,6 +52,9 @@ func _ready() -> void:
 	shipyard.hide()
 	shipyard.launch_requested.connect(_on_launch)
 	shipyard.menu_requested.connect(_open_pause)
+	shipyard.slots_changed.connect(func(sl: Array):
+		design_slots = sl.duplicate(true)
+		_save())
 	menu = TitleMenu.new()
 	ui_root.add_child(menu)
 	menu.continue_pressed.connect(func(): _start(true))
@@ -238,8 +242,12 @@ func _start(resume: bool) -> void:
 		world_seed = int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
 	world = SimWorld.new(world_seed)
 	me = world.add_player("Captain")
+	design_slots = [[], [], []]
 	if resume:
 		world.load_profile(prof)
+		var sl = prof.get("slots", [])
+		if sl is Array and sl.size() == 3:
+			design_slots = sl
 	view.set_world(world, me)
 	hud.world = world
 	hud.view = view
@@ -324,7 +332,7 @@ func _sync_screens() -> void:
 	last_state = state
 	hud.visible = state != "docked"
 	if state == "docked":
-		shipyard.open(world, me)
+		shipyard.open(world, me, design_slots)
 		shipyard.set_notice("")
 		shipyard.show()
 		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
@@ -376,7 +384,9 @@ func _save() -> void:
 		return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify(world.profile()))
+		var prof := world.profile()
+		prof["slots"] = design_slots
+		f.store_string(JSON.stringify(prof))
 
 
 func _read_save() -> Dictionary:

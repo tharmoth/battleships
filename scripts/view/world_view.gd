@@ -123,6 +123,7 @@ func _draw() -> void:
 	if world == null:
 		return
 	var vis := _visible_rect()
+	_draw_dust(vis)
 	_draw_station()
 	for p in world.pickups:
 		if vis.has_point(p.pos):
@@ -216,3 +217,24 @@ func _draw_shot(sh: SimShot) -> void:
 			draw_colored_polygon(tri, Color(0.9, 0.5, 1.0) if sh.team == 0 else Color(1.0, 0.4, 0.8))
 		_:
 			draw_circle(sh.pos, 2.0, col)
+
+
+## Faint specks fixed in the world, so speed and drift are easy to feel.
+func _draw_dust(vis: Rect2) -> void:
+	var tile := 400.0
+	var x0 := int(floor(vis.position.x / tile))
+	var y0 := int(floor(vis.position.y / tile))
+	var x1 := int(floor(vis.end.x / tile))
+	var y1 := int(floor(vis.end.y / tile))
+	if (x1 - x0) * (y1 - y0) > 200:
+		return
+	var tier := SimWorld.tier_at(camera.get_screen_center_position())
+	var col := Color(0.5, 0.7, 0.9, 0.35).lerp(Color(0.9, 0.5, 0.5, 0.35), clampf(tier / 5.0, 0.0, 1.0))
+	for ty in range(y0, y1 + 1):
+		for tx in range(x0, x1 + 1):
+			var h := SimRng.hash3(tx, ty, 4242)
+			for i in 6:
+				h = SimRng.mix(h + i)
+				var p := Vector2(tx * tile + float(h & 1023) / 1023.0 * tile, ty * tile + float((h >> 10) & 1023) / 1023.0 * tile)
+				var sz := 1.0 + float((h >> 20) & 3) * 0.5
+				draw_rect(Rect2(p, Vector2(sz, sz)), col)
