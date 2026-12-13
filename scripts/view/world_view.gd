@@ -119,8 +119,17 @@ func _fire_booms() -> void:
 			var my := world.player_ship(me) if world != null else null
 			if my != null and (b[1] - my.pos).length() < 900.0:
 				shake = minf(1.0, shake + 0.06 * float(b[2]))
+				_rumble(0.2 * float(b[2]), 0.12 * float(b[2]), 0.18)
 			booms.remove_at(i)
 		i -= 1
+
+
+## A gamepad buzz to go with the screen shake (and off with it).
+func _rumble(weak: float, strong: float, secs: float) -> void:
+	if shake_scale <= 0.0:
+		return
+	for d in Input.get_connected_joypads():
+		Input.start_joy_vibration(d, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), secs)
 
 
 ## Turns this tick's simulation events into effects.
@@ -138,6 +147,7 @@ func on_events(events: Array) -> void:
 				flashes[e.ship] = 1.0
 				if my != null and e.ship == my.id:
 					shake = minf(1.0, shake + 0.15)
+					_rumble(0.35, 0.15, 0.1)
 			"shield":
 				if near:
 					fx.sparks(p, 3, Color(0.4, 0.7, 1.0))
@@ -189,6 +199,7 @@ func on_events(events: Array) -> void:
 				pods.append([p, t, int(e.player)])
 				if e.player == me:
 					shake = 1.0
+					_rumble(0.8, 1.0, 0.6)
 			"victory":
 				fx.ring(p, 30.0, 900.0, 2.0, Color(1.0, 0.8, 0.3))
 

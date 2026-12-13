@@ -40,7 +40,8 @@ downloadable artifact (see [Web build](#web-build)), or run it from source with 
 With a gamepad, the menus and shipyard buttons take focus as soon as you press
 anything on the pad. Move with the stick or d-pad and press A. In the shipyard the
 right stick walks a cursor over the grid: RT places the part, LT removes it, and LB / RB
-step through the parts you can build.
+step through the parts you can build. The pad rumbles when you're hit, with screen shake (the
+Effects setting turns both off).
 
 **On a touchscreen**, the controls appear on your first touch. Put your left thumb
 anywhere on the left half of the screen to fly, and your right thumb on the right
