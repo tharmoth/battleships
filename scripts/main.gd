@@ -11,6 +11,7 @@ var mode := Mode.TITLE
 var world: SimWorld
 var me := 0
 var paused := false
+var menu_open := false
 var pending_actions: Array = []
 var tank_controls := false
 var muted := false
@@ -21,6 +22,10 @@ var ui_root: Control
 var hud: Hud
 var shipyard: Shipyard
 var menu: TitleMenu
+var online_panel: OnlinePanel
+var net: NetSession = null
+var relay_url := "ws://localhost:8765"
+var net_wait := 0.0
 var sfx: Sfx
 var last_state := ""
 var design_slots: Array = [[], [], []]
@@ -62,6 +67,19 @@ func _ready() -> void:
 	menu.resume_pressed.connect(_resume)
 	menu.quit_to_title.connect(_quit_to_title)
 	menu.controls_toggled.connect(_toggle_controls)
+	menu.online_pressed.connect(func():
+		menu.hide()
+		online_panel.open(relay_url))
+	online_panel = OnlinePanel.new()
+	ui_root.add_child(online_panel)
+	online_panel.hide()
+	online_panel.back_requested.connect(func():
+		online_panel.hide()
+		menu.show_title(FileAccess.file_exists(SAVE_PATH)))
+	online_panel.relay_changed.connect(func(u: String):
+		relay_url = u
+		_save_settings())
+	online_panel.start_requested.connect(_start_online)
 	menu.set_controls_label(_controls_text())
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -212,7 +230,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if mode != Mode.PLAYING:
 		return
 	if e.is_action_pressed("pause"):
-		if paused:
+		if paused or menu_open:
 			_resume()
 		else:
 			_open_pause()
@@ -222,7 +240,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		muted = not muted
 		sfx.muted = muted
 		hud.message("Sound off" if muted else "Sound on")
-	if paused:
+	if paused or menu_open:
 		return
 	if e.is_action_pressed("dock") and world.players[me].state == "flying":
 		pending_actions.append({"type": "dock", "player": me})
@@ -242,12 +260,36 @@ func _start(resume: bool) -> void:
 		world_seed = int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
 	world = SimWorld.new(world_seed)
 	me = world.add_player("Captain")
-	design_slots = [[], [], []]
 	if resume:
 		world.load_profile(prof)
-		var sl = prof.get("slots", [])
-		if sl is Array and sl.size() == 3:
-			design_slots = sl
+	net = null
+	_enter_game(prof, resume)
+
+
+## Online: the host plays its own campaign (or a fresh one); everyone else follows.
+func _start_online(session: NetSession) -> void:
+	online_panel.session = null
+	online_panel.hide()
+	var prof := {}
+	if session.is_host():
+		prof = _read_save()
+		var world_seed := int(prof.get("seed", 0))
+		if world_seed == 0:
+			world_seed = int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
+			prof = {}
+		session.start(world_seed, prof)
+	net = session
+	world = session.world
+	me = session.player_index()
+	_enter_game(prof, not prof.is_empty())
+	hud.message("Online with %d captains. Room %s." % [session.order.size(), session.code], UiTheme.ACCENT, 6.0)
+
+
+func _enter_game(prof: Dictionary, resume: bool) -> void:
+	design_slots = [[], [], []]
+	var sl = prof.get("slots", [])
+	if sl is Array and sl.size() == 3:
+		design_slots = sl
 	view.set_world(world, me)
 	hud.world = world
 	hud.view = view
@@ -255,6 +297,7 @@ func _start(resume: bool) -> void:
 	hud.victory_time = -1.0
 	hud.help_time = 16.0 if not resume else 6.0
 	hud.messages.clear()
+	hud.hint = ""
 	hud.show()
 	menu.hide()
 	mode = Mode.PLAYING
@@ -272,17 +315,24 @@ func _on_launch(design: Dictionary) -> void:
 
 
 func _open_pause() -> void:
-	paused = true
-	menu.show_pause()
+	# Online the world keeps turning: the menu just covers the screen.
+	paused = net == null
+	menu_open = true
+	menu.show_pause(net != null)
 
 
 func _resume() -> void:
 	paused = false
 	menu.hide()
+	menu_open = false
 
 
 func _quit_to_title() -> void:
 	_save()
+	if net != null:
+		net.close()
+		net = null
+	menu_open = false
 	mode = Mode.TITLE
 	paused = false
 	shipyard.hide()
@@ -309,14 +359,47 @@ func _physics_process(_delta: float) -> void:
 		return
 	if paused:
 		return
-	var inputs := [{}]
-	if world.players[me].state == "flying":
-		inputs = [_bot_input() if bot else _local_input()]
+	var inp := {}
+	if world.players[me].state == "flying" and not menu_open:
+		inp = _bot_input() if bot else _local_input()
 	var acts := pending_actions
 	pending_actions = []
+	if net != null:
+		_net_tick(inp, acts)
+		return
+	var inputs := [inp]
 	world.step(inputs, acts)
 	view.on_events(world.events)
 	_handle_events(world.events)
+	_sync_screens()
+
+
+func _net_tick(inp: Dictionary, acts: Array) -> void:
+	net.poll()
+	if net.state == "error":
+		hud.message(net.error + " Continuing offline.", UiTheme.BAD, 6.0)
+		net = null
+		return
+	net.push_local(inp, acts)
+	var steps := 0
+	# Catch up when behind, but never more than a few ticks a frame.
+	var limit := 4 if net.behind() <= net.DELAY * 2 else 8
+	while net.can_step() and steps < limit:
+		net.step()
+		steps += 1
+		view.on_events(world.events)
+		_handle_events(world.events)
+	if steps == 0:
+		net_wait += get_physics_process_delta_time()
+	else:
+		net_wait = 0.0
+	hud.hint = "Waiting for the other captains..." if net_wait > 0.3 else ""
+	if net.desync_tick >= 0:
+		hud.hint = "Out of sync with the other captains (tick %d). Restart the online game." % net.desync_tick
+	for m in net.messages:
+		if m.ends_with("left."):
+			hud.message(m, UiTheme.MUTED)
+	net.messages.clear()
 	_sync_screens()
 
 
@@ -382,6 +465,9 @@ func _handle_events(events: Array) -> void:
 func _save() -> void:
 	if world == null or mode != Mode.PLAYING:
 		return
+	# In co-op only the host keeps the campaign.
+	if net != null and not net.is_host():
+		return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f != null:
 		var prof := world.profile()
@@ -402,7 +488,7 @@ func _read_save() -> Dictionary:
 func _save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted}))
+		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "relay": relay_url}))
 
 
 func _load_settings() -> void:
@@ -413,3 +499,4 @@ func _load_settings() -> void:
 	if data is Dictionary:
 		tank_controls = bool(data.get("tank", false))
 		muted = bool(data.get("muted", false))
+		relay_url = str(data.get("relay", relay_url))

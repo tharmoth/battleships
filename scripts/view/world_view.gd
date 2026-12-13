@@ -133,6 +133,10 @@ func _draw() -> void:
 			ShipArt.draw_ship(self, s, t, flashes.get(s.id, 0.0))
 			if s.kind == "boss" or s.team == 1:
 				_draw_health(s)
+			elif s.owner >= 0 and s.owner != me:
+				var col := ShipArt.team_tint(0, "", s.owner)
+				draw_string(font, s.pos + Vector2(-60, -s.radius - 12), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, col)
+				_draw_health(s)
 	for sh in world.shots:
 		if vis.has_point(sh.pos):
 			_draw_shot(sh)
@@ -151,7 +155,7 @@ func _draw_health(s: SimShip) -> void:
 	var w := clampf(s.radius * 1.4, 40.0, 220.0)
 	var p := s.pos + Vector2(-w * 0.5, s.radius + 10.0)
 	draw_rect(Rect2(p, Vector2(w, 4)), Color(0, 0, 0, 0.6))
-	draw_rect(Rect2(p, Vector2(w * f, 4)), ShipArt.team_tint(s.team, s.kind))
+	draw_rect(Rect2(p, Vector2(w * f, 4)), ShipArt.team_tint(s.team, s.kind, s.owner))
 
 
 func _draw_station() -> void:

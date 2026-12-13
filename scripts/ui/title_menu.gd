@@ -7,6 +7,7 @@ signal new_game_pressed
 signal resume_pressed
 signal quit_to_title
 signal controls_toggled
+signal online_pressed
 
 var buttons: VBoxContainer
 var title: Label
@@ -15,6 +16,7 @@ var footer: Label
 var t := 0.0
 var showcase: Dictionary = {}
 var paused_mode := false
+var online := false
 var has_save := false
 var controls_label := "Controls: Twin-stick"
 
@@ -57,9 +59,10 @@ func show_title(save_exists: bool) -> void:
 	show()
 
 
-func show_pause() -> void:
+func show_pause(is_online := false) -> void:
 	paused_mode = true
-	title.text = "PAUSED"
+	online = is_online
+	title.text = "MENU" if is_online else "PAUSED"
 	subtitle.visible = false
 	_rebuild()
 	show()
@@ -77,12 +80,13 @@ func _rebuild() -> void:
 	if paused_mode:
 		buttons.add_child(_big("Resume", func(): resume_pressed.emit()))
 		buttons.add_child(_big(controls_label, func(): controls_toggled.emit()))
-		buttons.add_child(_big("Save and quit to title", func(): quit_to_title.emit()))
+		buttons.add_child(_big("Leave game" if online else "Save and quit to title", func(): quit_to_title.emit()))
 		footer.text = "Twin-stick: WASD moves the way you press, the ship turns to follow.\nClassic: W/S thrust, A/D turn.\nEither way: mouse aims, left click fires, Shift boosts, E docks, wheel zooms."
 	else:
 		if has_save:
-			buttons.add_child(_big("Continue campaign", func(): continue_pressed.emit()))
-		buttons.add_child(_big("New campaign", func(): new_game_pressed.emit()))
+			buttons.add_child(_big("Continue campaign  [C]", func(): continue_pressed.emit()))
+		buttons.add_child(_big("New campaign  [N]", func(): new_game_pressed.emit()))
+		buttons.add_child(_big("Online co-op  [O]", func(): online_pressed.emit()))
 		buttons.add_child(_big(controls_label, func(): controls_toggled.emit()))
 		footer.text = "WASD fly · Mouse aim · Click fire · Shift boost · E dock · Esc pause\nA Dreadnought waits far out in the dark. Build a ship that can kill it."
 
@@ -106,3 +110,22 @@ func _draw() -> void:
 	draw_set_transform(c, sin(t * 0.4) * 0.15, Vector2.ONE * 1.15)
 	ShipArt.draw_design(self, showcase, Vector2.ZERO, 1.0, t, 1)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	var k := e as InputEventKey
+	if not visible or paused_mode or k == null or not k.pressed or k.echo:
+		return
+	match k.keycode:
+		KEY_N:
+			new_game_pressed.emit()
+		KEY_C:
+			if has_save:
+				continue_pressed.emit()
+		KEY_O:
+			online_pressed.emit()
+		KEY_ENTER, KEY_SPACE:
+			if has_save:
+				continue_pressed.emit()
+			else:
+				new_game_pressed.emit()
