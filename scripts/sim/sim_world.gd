@@ -1278,7 +1278,8 @@ func _ai(s: SimShip) -> void:
 		return
 	# Rammers charge prow-first, peel off after the hit, then come round again.
 	var prow: Variant = ai.get("prow", null)
-	if prow != null and s.cells.has(prow) and int(ai.get("ram_cd", 0)) <= tick and dist < 1000.0:
+	ai["charging"] = prow != null and s.cells.has(prow) and int(ai.get("ram_cd", 0)) <= tick and dist < 1000.0
+	if ai.charging:
 		var lead := tgt.pos + (tgt.vel - s.vel) * clampf(dist / 800.0, 0.0, 0.5)
 		s.face = (lead - s.pos).normalized()
 		s.thrust = 1.0 if s.f.dot(s.face) > 0.4 else 0.2

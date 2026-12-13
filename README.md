@@ -240,6 +240,7 @@ Or open `project.godot` in the editor and press F5.
 - `--distress`: a freighter calls for help two seconds after launch.
 - `--near-fort`: start next to the nearest outpost.
 - `--escort`: post an escort job (launch to meet the freighter).
+- `--rammer`: a prow-nosed scrapper comes for you a second after launch.
 - `--near-job`: start near the survey beacon (with `--job=beacon`).
 - `--drones`: with `--launch`, add two drone bays to the starter ship.
 - `--pad`: act as if a gamepad were connected (menus get focus).

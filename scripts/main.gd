@@ -335,6 +335,18 @@ func _process(_d: float) -> void:
 		var pp := world.player_ship(me).pos
 		pending_actions.append({"type": "ping", "player": me, "x": int(pp.x + 250), "y": int(pp.y - 120)})
 		pending_actions.append({"type": "ping", "player": me, "x": int(pp.x - 2500), "y": int(pp.y)})
+	if frames == 60 and "--rammer" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		var rs := world.player_ship(me)
+		var rd := EnemyDesigner.build(world.rng, 200, 2.2, "raider", "scrappers")
+		var top := 0
+		for c in rd:
+			if c.x == 0:
+				top = mini(top, c.y)
+		rd[Vector2i(0, top - 1)] = "prow"
+		var rr := world._spawn_enemy(rd, rs.pos + Vector2(600, -300), "raider", 2.2, Vector2i(999, 999))
+		rr.faction = "scrappers"
+		rr.ai["target"] = rs.id
+		rr.ai["hunt"] = true
 	if frames == 60 and "--tow" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
 		var ts := world.player_ship(me)
 		ts.stats.magnet = 170.0

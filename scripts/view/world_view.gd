@@ -234,6 +234,13 @@ func _draw_world() -> void:
 					draw_string(font, s.pos + Vector2(-110, -s.radius - 20), "WARLORD", HORIZONTAL_ALIGNMENT_CENTER, 220, 14, Color(1.0, 0.45, 0.3, 0.6 + 0.3 * sin(t * 4.0)))
 				if s.kind == "outpost":
 					draw_string(font, s.pos + Vector2(-110, -s.radius - 20), s.name.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 220, 13, Color(ShipArt.team_tint(1, s.kind, -1, s.faction), 0.85))
+				if s.ai.get("charging", false):
+					# A rammer coming in: red chevrons ahead of its prow.
+					for k in 3:
+						var off := s.radius + 18.0 + 14.0 * k + fmod(t * 60.0, 14.0)
+						var tip := s.pos + s.f * off
+						var side := s.f.orthogonal() * 9.0
+						draw_polyline(PackedVector2Array([tip - s.f * 8.0 + side, tip, tip - s.f * 8.0 - side]), Color(1.0, 0.3, 0.2, 0.75 - 0.2 * k), 2.0)
 				if s.ace >= 0:
 					# Wanted: a gold ring and the captain's name.
 					var pulse := 0.55 + 0.25 * sin(t * 3.0)
