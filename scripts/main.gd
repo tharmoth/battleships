@@ -147,6 +147,8 @@ var help_panel: HelpPanel = null
 var was_critical := false
 ## The sortie in flight: when it left, kills and blueprints at launch. Shown as a report on docking.
 var sortie := {}
+## Aces that have already taunted this captain (once a session each).
+var taunted: Array = []
 var sortie_report := ""
 var frames := 0
 
@@ -871,6 +873,7 @@ func _handle_events(events: Array) -> void:
 					hud.message("Raiders caught the scent of your cargo. They're coming for it.", Color(1.0, 0.55, 0.3), 6.0)
 					sfx.play("alarm", -10.0, 1.4, 1.0)
 			"ace_kill":
+				hud.message("%s: \"%s\"" % [e.name, SimWorld.ACES[int(e.ace)].last], Color(1.0, 0.82, 0.3, 0.8), 5.0)
 				hud.message("Bounty claimed: %s is dead. Grab the plans and the scrap." % e.name, Color(1.0, 0.82, 0.3), 7.0)
 				sfx.play("blueprint", -4.0, 0.8)
 				_save()
@@ -883,6 +886,10 @@ func _handle_events(events: Array) -> void:
 				_save()
 				get_tree().create_timer(14.0).timeout.connect(func(): hud.victory_time = -1.0)
 			"alert":
+				if int(e.get("ace", -1)) >= 0 and my != null and e.get("target", -1) == my.id and not (int(e.ace) in taunted):
+					taunted.append(int(e.ace))
+					var ad: Dictionary = SimWorld.ACES[int(e.ace)]
+					hud.message("%s: \"%s\"" % [ad.name, ad.taunt], Color(1.0, 0.82, 0.3), 6.0)
 				if my != null and (e.pos - my.pos).length() < 1100.0 and randf() < 0.3:
 					pass
 

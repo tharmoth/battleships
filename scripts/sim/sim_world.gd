@@ -145,12 +145,12 @@ const DANGER := ["Low", "Guarded", "Moderate", "High", "Severe", "Extreme", "Let
 ## Wanted captains, one per band of danger. Each flies a ship twice the local size,
 ## sharper and tougher, and carries plans for a part you lack plus a fat bounty.
 const ACES := [
-	{"name": "Rusty Kell", "tier": 1.2},
-	{"name": "Mags Ortega", "tier": 1.9},
-	{"name": "Hollow Jack", "tier": 2.6},
-	{"name": "Sister Vane", "tier": 3.3},
-	{"name": "The Countess", "tier": 4.1},
-	{"name": "Old Iron", "tier": 5.0},
+	{"name": "Rusty Kell", "tier": 1.2, "taunt": "Nice little hull. I'll be wearing it by supper.", "last": "Should've... stayed a hauler..."},
+	{"name": "Mags Ortega", "tier": 1.9, "taunt": "You're in my sky, station rat. Pay up in parts.", "last": "Tell my crew... the stash is under the..."},
+	{"name": "Hollow Jack", "tier": 2.6, "taunt": "I heard you coming three sectors off. Sloppy.", "last": "Quiet... at last."},
+	{"name": "Sister Vane", "tier": 3.3, "taunt": "Kneel, and I'll make it quick.", "last": "The dark keeps what it takes. Even me."},
+	{"name": "The Countess", "tier": 4.1, "taunt": "Darling, you brought scrap to a duel.", "last": "How... common."},
+	{"name": "Old Iron", "tier": 5.0, "taunt": "Forty years out here. You won't be the one.", "last": "Huh. You were the one."},
 ]
 
 
@@ -1025,7 +1025,7 @@ func _ai(s: SimShip) -> void:
 		if best != null and tgt == null:
 			ai["target"] = best.id
 			tgt = best
-			events.append({"t": "alert", "ship": s.id, "pos": s.pos})
+			events.append({"t": "alert", "ship": s.id, "pos": s.pos, "ace": s.ace, "target": best.id})
 	# Never into the station's guns: turn back at the edge of the safe zone.
 	var from_home := s.pos.length()
 	if from_home < SAFE_RADIUS:
