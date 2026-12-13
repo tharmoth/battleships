@@ -58,7 +58,8 @@ func think(w: SimWorld) -> Array:
 	if ShipDesign.count(s.design(), "engine") == 0 and s.pos.length() > 2500.0:
 		actions.append({"type": "eject", "player": player})
 		return [{}, actions]
-	if (s.hp_fraction() < 0.45 and not boss_near) or s.scrap >= cargo_goal:
+	var hold := int(s.stats.get("hold", 0))
+	if (s.hp_fraction() < 0.45 and not boss_near) or s.scrap >= mini(cargo_goal, hold - 2):
 		mode = "home"
 	var inp := {"aim": s.pos + s.f * 200.0}
 	if mode == "home":
@@ -114,7 +115,12 @@ func think(w: SimWorld) -> Array:
 		inp["aim"] = e.pos + (e.vel - s.vel) * (d / 760.0)
 		inp["fire"] = d < 680.0
 	elif pick != null:
-		inp["move"] = (pick.pos - s.pos).normalized()
+		# Fly the intake, not the middle of the ship, onto the scrap.
+		var mouth := _intake(s)
+		var to_pick := pick.pos - (s.pos + mouth)
+		inp["move"] = to_pick.normalized()
+		if to_pick.length() < 140.0 and s.vel.length() > 160.0 and s.vel.dot(to_pick) > 0.0:
+			inp["move"] = (to_pick.normalized() - s.vel.normalized() * 0.6).normalized()
 	elif civ != null:
 		var spot := civ.pos + civ.vel * 1.5 + VMath.right_of(civ.f) * 220.0
 		var to_spot := spot - s.pos
@@ -169,10 +175,21 @@ func _nearest_enemy(w: SimWorld, s: SimShip, r: float) -> SimShip:
 	return best
 
 
+## Where the ship's intake sits, relative to its centre (the bow if it has none).
+func _intake(s: SimShip) -> Vector2:
+	for c in s.cells:
+		if s.cells[c].id == "intake":
+			return s.cell_world(c) - s.pos
+	return s.f * s.radius
+
+
 func _nearest_pickup(w: SimWorld, s: SimShip, r: float) -> SimPickup:
 	var best: SimPickup = null
 	var bd := r * r
+	var full := s.scrap >= int(s.stats.get("hold", 0))
 	for p in w.pickups:
+		if full and p.kind == "scrap":
+			continue
 		var d := (p.pos - s.pos).length_squared()
 		if d < bd:
 			bd = d
@@ -220,7 +237,30 @@ static func score(d: Dictionary) -> float:
 func refit(w: SimWorld) -> Dictionary:
 	var d: Dictionary = w.players[player].design.duplicate()
 	var budget: int = w.bank
+	# Rebuild a lost ship when the bank can stand it.
+	var lost: Dictionary = w.players[player].get("lost", {})
+	if not lost.is_empty() and w.buyback_price(player) <= budget:
+		budget -= w.buyback_price(player)
+		d = lost.duplicate()
+	# Room in the hold for a good haul: a pair of holds at a time, near the middle.
 	var guard := 0
+	while ShipDesign.stats(d).hold < clampi(40 + int(ShipDesign.cost(d) * 0.3), 60, 240) and budget >= 16 and guard < 6:
+		guard += 1
+		var spot := Vector2i(999, 999)
+		for c in _frontier(d):
+			if c.x == 0 or (spot.x != 999 and Vector2(c).length() >= Vector2(spot).length()):
+				continue
+			var nd := d.duplicate()
+			nd[c] = "cargo"
+			nd[ShipDesign.mirrored(c)] = "cargo"
+			if nd.size() <= w.max_cells() and ShipDesign.errors(nd, w.unlocks, true, w.max_cells()).is_empty():
+				spot = c
+		if spot.x == 999:
+			break
+		d[spot] = "cargo"
+		d[ShipDesign.mirrored(spot)] = "cargo"
+		budget -= 16
+	guard = 0
 	while guard < 40:
 		guard += 1
 		var base := score(d)
@@ -260,7 +300,7 @@ func refit(w: SimWorld) -> Dictionary:
 		var best: Dictionary = {}
 		var best_cost := 0
 		for c in d:
-			if c.x < 0 or d[c] == "bridge":
+			if c.x < 0 or d[c] == "bridge" or d[c] == "intake" or d[c] == "cargo":
 				continue
 			var n := 1 if c.x == 0 else 2
 			var old_cost := int(Parts.get_def(d[c]).cost)

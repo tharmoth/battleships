@@ -5,10 +5,10 @@ extends RefCounted
 
 const STEPS := [
 	"Leave station space: fly about 1 km out, past the faint outer circle",
-	"Shoot an enemy or an asteroid apart, then fly over the scrap",
+	"Shoot an asteroid apart, then fly your intake (the striped ring at the bow) into the scrap",
 	"Fly home and press E inside the dashed docking ring to bank your scrap",
-	"Spend scrap in the shipyard: add parts, then launch",
-	"Find a blueprint (cyan ?): ships beyond 1.7 km carry them",
+	"Spend scrap in the shipyard: a gun, or a cargo hold to carry more, then launch",
+	"Hunt bandits: one pays like a whole rock field, and some carry blueprints (cyan ?)",
 	"Grow your ship, then hunt the Dreadnought (???) about 9 km out",
 ]
 

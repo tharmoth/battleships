@@ -13,7 +13,8 @@ var me := 0
 var paused := false
 var menu_open := false
 var pending_actions: Array = []
-var tank_controls := false
+## Classic keys (W thrusts along the ship's heading, A/D turn): the default.
+var tank_controls := true
 var muted := false
 var music_on := true
 var shake_on := true
@@ -402,6 +403,7 @@ func _process(_d: float) -> void:
 	else:
 		sfx.engine(0.0, _d)
 	hud.touch = touch.active
+	hud.classic = tank_controls
 	if _debug_pos != Vector2.INF and world != null and world.player_ship(me) != null:
 		world.player_ship(me).pos = _debug_pos
 		if "--map" in OS.get_cmdline_user_args():
@@ -581,7 +583,11 @@ func _local_input() -> Dictionary:
 		"boost": Input.is_action_pressed("boost"),
 	}
 	var mv := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	if tank_controls:
+	# A gamepad's left stick always flies twin-stick: push where you want to go.
+	var pad := Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
+	if pad.length() > 0.25:
+		inp["move"] = pad.limit_length(1.0)
+	elif tank_controls:
 		inp["thrust"] = -mv.y
 		inp["turn"] = mv.x
 	else:
@@ -1519,9 +1525,25 @@ func _handle_events(events: Array) -> void:
 				if e.player == me:
 					hud.message("Ship destroyed. Escape pod launched.", UiTheme.BAD, 5.0)
 					sortie_report = _sortie_text("Ship lost", -1)
+					if not world.arena and world.buyback_price(me) >= 0:
+						sortie_report += "\nThe yard has put you in a starter ship. Buy your old one back for %d scrap, or rebuild." % world.buyback_price(me)
+					_save()
 			"respawn":
 				if e.player == me:
-					hud.message("Back at the station. Repairs are free.", UiTheme.ACCENT)
+					hud.message("Back at the station." if world.arena else "Back at the station, in a starter ship.", UiTheme.ACCENT)
+			"hold_full":
+				if e.player == me:
+					hud.message("Hold full (%d scrap). Dock to bank it, or build more cargo holds." % int(e.hold), Color(1.0, 0.65, 0.3), 4.0)
+					sfx.play("denied", -10.0)
+			"no_hold":
+				if e.player == me:
+					hud.message("No cargo hold: this ship can't carry scrap. Add a Cargo Hold in the shipyard.", Color(1.0, 0.65, 0.3), 5.0)
+			"no_intake":
+				if e.player == me:
+					hud.message("Scrap only comes aboard through an Intake. Add one in the shipyard.", Color(1.0, 0.65, 0.3), 5.0)
+			"cargo_spill":
+				if e.player == me:
+					hud.message("A hold was shot away: %d scrap spilled out. Scoop it back up!" % int(e.scrap), Color(1.0, 0.55, 0.3), 5.0)
 			"boss":
 				hud.message("WARNING: %s detected." % SimWorld.boss_name(int(e.get("level", 0))), Color(1.0, 0.55, 0.2), 6.0)
 				_comm(Chatter.STATION, Chatter.pick(Chatter.BOSS), UiTheme.ACCENT)
@@ -1694,7 +1716,7 @@ func _read_save() -> Dictionary:
 func _save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "music": music_on, "difficulty": difficulty, "relay": relay_url, "shake": shake_on, "fx": fx_level, "paint": paint, "arena_best": arena_best, "daily_day": daily_best_day, "daily_wave": daily_best_wave}))
+		f.store_string(JSON.stringify({"controls_v": 2, "tank": tank_controls, "muted": muted, "music": music_on, "difficulty": difficulty, "relay": relay_url, "shake": shake_on, "fx": fx_level, "paint": paint, "arena_best": arena_best, "daily_day": daily_best_day, "daily_wave": daily_best_wave}))
 
 
 func _load_settings() -> void:
@@ -1703,7 +1725,8 @@ func _load_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.READ)
 	var data = JSON.parse_string(f.get_as_text()) if f != null else null
 	if data is Dictionary:
-		tank_controls = bool(data.get("tank", false))
+		# Settings from before Classic became the default switch over once.
+		tank_controls = bool(data.get("tank", true)) or int(data.get("controls_v", 1)) < 2
 		muted = bool(data.get("muted", false))
 		music_on = bool(data.get("music", true))
 		difficulty = clampi(int(data.get("difficulty", 1)), 0, 2)

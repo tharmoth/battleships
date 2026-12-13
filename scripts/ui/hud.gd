@@ -30,6 +30,8 @@ var pings: Array = []
 var panels_bottom := 215.0
 ## Touch controls are in use: hints talk about thumbs, not keys.
 var touch := false
+## Classic keys (W thrust, A/D turn) rather than twin-stick: the hint says so.
+var classic := true
 ## Radio chatter, bottom left: [callsign, text, colour, age in seconds].
 var comms: Array = []
 
@@ -129,11 +131,16 @@ func _draw() -> void:
 			_bar(Vector2(x, y + 40), 160, s.shield / sm, Color(0.6, 0.55, 1.0) if stormy else Color(0.45, 0.8, 0.85), "SHIELD DOWN: STORM" if stormy and s.shield < sm * 0.5 else "SHIELD %d" % int(s.shield))
 		else:
 			draw_string(font, Vector2(x, y + 51), "no shield", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.5, 0.55, 0.65))
-		var cargo_text := "CARGO  %d scrap" % s.scrap
+		var hold := int(s.stats.get("hold", 0))
+		var cargo_text := "CARGO  %d / %d" % [s.scrap, hold]
+		if hold > 0 and s.scrap >= hold:
+			cargo_text += "  FULL"
 		var tw := world.get_ship(s.tow) if s.tow >= 0 else null
 		if tw != null:
 			cargo_text += "  + TOW ~%d" % SimWorld.salvage_value(tw, "crane" in world.upgrades)
-		draw_string(font, Vector2(x, y + 76), cargo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.85, 0.35))
+		var full := hold > 0 and s.scrap >= hold
+		draw_string(font, Vector2(x, y + 76), cargo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
+			Color(1.0, 0.55, 0.3, 0.7 + 0.3 * sin(t * 5.0)) if full else Color(1.0, 0.85, 0.35))
 	draw_string(font, Vector2(x, y + 98), "BANKED %d scrap" % world.bank, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.85, 0.9))
 	if goals != null and goals.text(world) != "":
 		var gy := y + 120.0
@@ -213,12 +220,17 @@ func _draw() -> void:
 	if pl.state == "dead":
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.1, 0, 0, 0.35))
 		_center_text(size.y * 0.42, "SHIP LOST", 44, Color(1.0, 0.4, 0.35))
-		_center_text(size.y * 0.42 + 44, "Your escape pod is heading home. The cargo you carried is floating where you fell.", 16, Color(1, 0.85, 0.8))
+		if world.arena:
+			_center_text(size.y * 0.42 + 44, "Your escape pod is heading home. The cargo you carried is floating where you fell.", 16, Color(1, 0.85, 0.8))
+		else:
+			_center_text(size.y * 0.42 + 44, "Your escape pod is heading home. The yard will hand you a starter ship,", 16, Color(1, 0.85, 0.8))
+			_center_text(size.y * 0.42 + 66, "or buy your old one back with banked scrap. Your cargo floats where you fell.", 16, Color(1, 0.85, 0.8))
 	if help_time > 0.0 and s != null:
 		var a := clampf(help_time, 0.0, 1.0) * 0.85
 		var lines := ["Left thumb fly   ·   Right thumb aim and fire   ·   Hold BOOST to sprint" if touch else
-			"WASD fly   ·   Mouse aim   ·   Left click fire   ·   Shift boost",
-			"Go farther for richer prizes. Blueprints (cyan ?) unlock new parts."]
+			("W thrust   ·   A/D turn   ·   Mouse aim   ·   Left click fire   ·   Shift boost" if classic else
+			"WASD fly   ·   Mouse aim   ·   Left click fire   ·   Shift boost"),
+			"Fly your intake (bow) into scrap to scoop it up. Bandits pay far more than rocks."]
 		# A dark band behind the hint so station labels and wreckage don't show through.
 		var bw := 0.0
 		for l in lines:

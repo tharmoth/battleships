@@ -284,6 +284,25 @@ func _draw_world() -> void:
 			_draw_shot(sh)
 	_draw_pods()
 	_draw_debris(vis)
+	_draw_lock()
+
+
+## Corner brackets on the enemy your guns are leading (aim assist).
+func _draw_lock() -> void:
+	var mine := world.player_ship(me)
+	if mine == null:
+		return
+	var o := world._assist_target(mine)
+	if o == null:
+		return
+	var r := o.radius + 14.0
+	var k := r * 0.35
+	var col := Color(1.0, 0.8, 0.35, 0.55 + 0.25 * sin(t * 6.0))
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			var c := o.pos + Vector2(sx * r, sy * r)
+			draw_line(c, c - Vector2(sx * k, 0), col, 2.0)
+			draw_line(c, c - Vector2(0, sy * k), col, 2.0)
 
 
 func _visible_rect() -> Rect2:

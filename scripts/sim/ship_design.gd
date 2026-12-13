@@ -76,13 +76,23 @@ static func copy(cells: Dictionary) -> Dictionary:
 ## The design every new captain starts with.
 static func starter() -> Dictionary:
 	return from_array([
-		[0, -1, "hull"],
+		[0, -1, "intake"],
 		[0, 0, "bridge"],
 		[-1, 0, "cannon"], [1, 0, "cannon"],
 		[0, 1, "reactor"],
-		[-1, 1, "hull"], [1, 1, "hull"],
+		[-1, 1, "cargo"], [1, 1, "cargo"],
 		[-1, 2, "engine"], [1, 2, "engine"],
 	])
+
+
+## Whether two designs have the same parts in the same places.
+static func same(a: Dictionary, b: Dictionary) -> bool:
+	if a.size() != b.size():
+		return false
+	for c in a:
+		if not b.has(c) or b[c] != a[c]:
+			return false
+	return true
 
 
 static func cost(cells: Dictionary) -> int:
@@ -171,6 +181,7 @@ static func stats(cells: Dictionary) -> Dictionary:
 		"mass": 0.0, "thrust": 0.0, "torque": 0.0, "gen": 0.0, "cap": 0.0, "shield": 0.0,
 		"magnet": 0.0, "repair": 0.0, "engine_drain": 0.0, "upkeep": 0.0, "hp": 0.0,
 		"weapons": 0, "dps": 0.0, "cost": 0, "cells": cells.size(), "sensor": 0.0, "track": 0.0, "drones": 0,
+		"hold": 0, "intakes": 0,
 	}
 	for c in cells:
 		var d: Dictionary = Parts.get_def(cells[c])
@@ -181,6 +192,9 @@ static func stats(cells: Dictionary) -> Dictionary:
 		s.cap += float(d.get("cap", 0.0))
 		s.shield += float(d.get("shield", 0.0))
 		s.magnet += float(d.get("magnet", 0.0))
+		s.hold += int(d.get("hold", 0))
+		if cells[c] == "intake":
+			s.intakes += 1
 		s.repair += float(d.get("repair", 0.0))
 		s.sensor = minf(s.sensor + float(d.get("sensor", 0.0)), 3.0)
 		s.track = minf(s.track + float(d.get("track", 0.0)), 1.2)
