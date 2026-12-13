@@ -10,6 +10,7 @@ var t: float = 0.0
 var camera: Camera2D
 var fx: FxLayer
 var smoke: SmokeLayer
+var backdrop: Node2D
 ## Delayed secondary explosions: [when, pos, size].
 var booms: Array = []
 var zoom_target := 1.0
@@ -28,6 +29,11 @@ func _ready() -> void:
 	camera.position_smoothing_speed = 7.0
 	add_child(camera)
 	camera.make_current()
+	# Dust and nebula banks sit under the smoke; everything else draws over it.
+	backdrop = Node2D.new()
+	backdrop.show_behind_parent = true
+	backdrop.draw.connect(_draw_backdrop)
+	add_child(backdrop)
 	smoke = SmokeLayer.new()
 	smoke.view = self
 	smoke.show_behind_parent = true
@@ -93,6 +99,7 @@ func _process(delta: float) -> void:
 	fx.step(delta)
 	smoke.step(delta)
 	smoke.queue_redraw()
+	backdrop.queue_redraw()
 	fx.queue_redraw()
 
 
@@ -200,8 +207,6 @@ func _draw() -> void:
 
 func _draw_world() -> void:
 	var vis := _visible_rect()
-	_draw_dust(vis)
-	_draw_nebula(vis)
 	_draw_station()
 	_draw_beacon(vis)
 	for rk in world.rocks:
@@ -416,6 +421,14 @@ func _draw_shot(sh: SimShot) -> void:
 
 
 ## Nebula sectors fill with slow banks of dust and gas.
+func _draw_backdrop() -> void:
+	if world == null:
+		return
+	var vis := _visible_rect()
+	_draw_dust(vis)
+	_draw_nebula(vis)
+
+
 func _draw_nebula(vis: Rect2) -> void:
 	var S := SimWorld.SECTOR
 	var x0 := int(floor(vis.position.x / S)) - 1
@@ -443,7 +456,7 @@ func _draw_nebula(vis: Rect2) -> void:
 				if not vis.grow(rad).has_point(p):
 					continue
 				var col := Color(0.02, 0.02, 0.025, 0.4) if dark else Color(hue * bright, alpha)
-				draw_texture_rect(smoke.glow, Rect2(p + drift - Vector2(rad, rad), Vector2(rad, rad) * 2.0), false, col)
+				backdrop.draw_texture_rect(smoke.glow, Rect2(p + drift - Vector2(rad, rad), Vector2(rad, rad) * 2.0), false, col)
 
 
 ## Tow cables: a sagging line when slack, a straight one when taut.
@@ -487,7 +500,7 @@ func _draw_dust(vis: Rect2) -> void:
 				h = SimRng.mix(h + i)
 				var p := Vector2(tx * tile + float(h & 1023) / 1023.0 * tile, ty * tile + float((h >> 10) & 1023) / 1023.0 * tile)
 				var sz := 1.0 + float((h >> 20) & 3) * 0.5
-				draw_rect(Rect2(p, Vector2(sz, sz)), col)
+				backdrop.draw_rect(Rect2(p, Vector2(sz, sz)), col)
 
 
 # ---------------------------------------------------------------- asteroids
