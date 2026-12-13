@@ -15,6 +15,8 @@ var victory_time: float = -1.0
 var hint := ""
 var goals: Goals = null
 var goal_flash: float = 0.0
+## Red at the screen edges when your ship is hit; fades fast.
+var hurt := 0.0
 var map: MapView = null
 ## Marks captains have pinged: [pos, who, colour, seconds left].
 var pings: Array = []
@@ -40,6 +42,7 @@ func _process(delta: float) -> void:
 	t += delta
 	help_time -= delta
 	goal_flash -= delta
+	hurt = maxf(0.0, hurt - delta * 2.5)
 	for pg in pings:
 		pg[3] -= delta
 	pings = pings.filter(func(pg): return pg[3] > 0.0)
@@ -67,6 +70,10 @@ func _draw() -> void:
 	if world == null:
 		return
 	var size := get_viewport_rect().size
+	if hurt > 0.01:
+		for i in 8:
+			var a := hurt * 0.22 * (1.0 - i / 8.0)
+			draw_rect(Rect2(Vector2(i * 6, i * 6), size - Vector2(i * 12, i * 12)), Color(1.0, 0.1, 0.05, a), false, 6.0)
 	var s := world.player_ship(me)
 	var pl: Dictionary = world.players[me]
 	# Status panel.

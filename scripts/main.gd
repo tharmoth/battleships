@@ -854,6 +854,9 @@ func _handle_events(events: Array) -> void:
 				var lines := ["", "The %s launches fighters from its hangar!", "The %s is breaking up. It throws everything it has left at you!"]
 				hud.message(lines[int(e.phase)] % e.name, Color(1.0, 0.55, 0.2), 5.0)
 				sfx.play("alarm", -10.0, 0.9, 1.0)
+			"hit":
+				if my != null and e.ship == my.id:
+					hud.hurt = minf(1.0, hud.hurt + float(e.dmg) / 30.0)
 			"ping":
 				var who: String = "You" if e.player == me else str(world.players[e.player].name)
 				hud.add_ping(e.pos, who, ShipArt.team_tint(0, "", e.player))
