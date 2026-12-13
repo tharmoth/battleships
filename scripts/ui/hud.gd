@@ -56,6 +56,12 @@ func comm(callsign: String, text: String, col: Color) -> void:
 
 
 func _process(delta: float) -> void:
+	var pt := Probe.t()
+	_process_body(delta)
+	Probe.add("proc.hud", pt)
+
+
+func _process_body(delta: float) -> void:
 	t += delta
 	for c in comms:
 		c[3] += delta
@@ -107,20 +113,26 @@ func _to_screen(p: Vector2) -> Vector2:
 
 
 func _draw() -> void:
+	var pt := Probe.t()
+	_paint()
+	Probe.add("draw.hud", pt)
+
+
+func _paint() -> void:
 	if world == null:
 		return
 	var size := get_viewport_rect().size
 	if hurt > 0.01:
 		for i in 8:
 			var a := hurt * 0.22 * (1.0 - i / 8.0)
-			draw_rect(Rect2(Vector2(i * 6, i * 6), size - Vector2(i * 12, i * 12)), Color(1.0, 0.1, 0.05, a), false, 6.0)
+			ShipArt.frame(self, Rect2(Vector2(i * 6, i * 6), size - Vector2(i * 12, i * 12)), Color(1.0, 0.1, 0.05, a), 6.0)
 	var s := world.player_ship(me)
 	var pl: Dictionary = world.players[me]
 	# Status panel.
 	var x := 16.0
 	var y := 16.0
 	draw_rect(Rect2(x - 8, y - 8, 300, 118), Color(0.02, 0.04, 0.08, 0.7))
-	draw_rect(Rect2(x - 8, y - 8, 300, 118), Color(0.45, 0.8, 0.78, 0.35), false, 1.0)
+	ShipArt.frame(self, Rect2(x - 8, y - 8, 300, 118), Color(0.45, 0.8, 0.78, 0.35), 1.0)
 	if s != null:
 		_bar(Vector2(x, y), 160, s.hp_fraction(), Color(0.55, 0.85, 0.55).lerp(Color(1.0, 0.35, 0.3), clampf(1.0 - s.hp_fraction() * 2.0, 0.0, 1.0)), "HULL %d%%" % int(s.hp_fraction() * 100))
 		var cap: float = maxf(1.0, s.stats.cap)
@@ -149,7 +161,7 @@ func _draw() -> void:
 		var h := 26.0 + lines.size() * 17.0
 		var glow := clampf(goal_flash, 0.0, 1.0)
 		draw_rect(Rect2(x - 8, gy, 300, h), Color(0.02, 0.04, 0.08, 0.7).lerp(Color(0.3, 0.25, 0.05, 0.8), glow))
-		draw_rect(Rect2(x - 8, gy, 300, h), Color(1.0, 0.85, 0.35, 0.35 + 0.5 * glow), false, 1.0)
+		ShipArt.frame(self, Rect2(x - 8, gy, 300, h), Color(1.0, 0.85, 0.35, 0.35 + 0.5 * glow), 1.0)
 		var head := "GOAL  %d / %d" % [goals.step + 1, Goals.STEPS.size()] if goals.step < Goals.STEPS.size() else "HUNT  ·  %d DREADNOUGHT%s DOWN" % [world.boss_level, "" if world.boss_level == 1 else "S"]
 		if world.arena:
 			head = "ARENA  ·  WAVE %d  ·  %d SHIP%s LEFT" % [world.wave, world.lives, "" if world.lives == 1 else "S"]
@@ -213,8 +225,8 @@ func _draw() -> void:
 			var pulse := 0.55 + 0.45 * sin(t * 7.0)
 			for i in 10:
 				var inset := float(i) * 5.0
-				draw_rect(Rect2(inset, inset, size.x - inset * 2.0, size.y - inset * 2.0),
-					Color(1.0, 0.1, 0.08, 0.22 * danger_k * pulse * (1.0 - float(i) / 10.0)), false, 5.0)
+				ShipArt.frame(self, Rect2(inset, inset, size.x - inset * 2.0, size.y - inset * 2.0),
+					Color(1.0, 0.1, 0.08, 0.22 * danger_k * pulse * (1.0 - float(i) / 10.0)), 5.0)
 			if danger_k > 0.5:
 				_center_text(size.y * 0.3, "HULL CRITICAL: get out of there", 18, Color(1.0, 0.4, 0.35, 0.6 + 0.4 * pulse))
 	if pl.state == "dead":
@@ -305,7 +317,7 @@ func _draw_job(x: float, jy: float) -> void:
 	var gold := Color(1.0, 0.85, 0.35)
 	var edge := Color(0.62, 0.78, 0.8)
 	draw_rect(Rect2(x - 8, jy, 300, h), Color(0.02, 0.04, 0.08, 0.7) if not done else Color(0.12, 0.1, 0.02, 0.8))
-	draw_rect(Rect2(x - 8, jy, 300, h), (gold if done else edge) * Color(1, 1, 1, 0.4), false, 1.0)
+	ShipArt.frame(self, Rect2(x - 8, jy, 300, h), (gold if done else edge) * Color(1, 1, 1, 0.4), 1.0)
 	draw_string(font, Vector2(x, jy + 16), "STATION JOB  ·  PAYS %d SCRAP" % SimContracts.payout(world), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, (gold if done else edge) * Color(1, 1, 1, 0.85))
 	draw_string(font, Vector2(x, jy + 34), body, HORIZONTAL_ALIGNMENT_LEFT, 285, 13, gold if done else Color(0.9, 0.88, 0.82))
 	panels_bottom = jy + h
@@ -470,14 +482,14 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 	var k := r / radar_r
 	var home := (Vector2.ZERO - s.pos) * k
 	if home.length() < r:
-		draw_circle(c + home, 4.0, Color(0.45, 0.92, 0.86))
+		ShipArt.dot(self, c + home, 4.0, Color(0.45, 0.92, 0.86))
 		draw_arc(c + home, SimWorld.SAFE_RADIUS * k, 0, TAU, 24, Color(0.45, 0.92, 0.86, 0.3), 1.0)
 	else:
-		draw_circle(c + home.normalized() * r, 3.0, Color(0.45, 0.92, 0.86))
+		ShipArt.dot(self, c + home.normalized() * r, 3.0, Color(0.45, 0.92, 0.86))
 	for rk in world.rocks:
 		var d := (rk.pos - s.pos) * k
 		if d.length() < r:
-			draw_circle(c + d, maxf(1.2, rk.radius * k), Color(1.0, 0.8, 0.3, 0.6) if rk.rich else Color(0.6, 0.55, 0.5, 0.45))
+			ShipArt.dot(self, c + d, maxf(1.2, rk.radius * k), Color(1.0, 0.8, 0.3, 0.6) if rk.rich else Color(0.6, 0.55, 0.5, 0.45))
 	for p in world.pickups:
 		var d := (p.pos - s.pos) * k
 		if d.length() < r:
@@ -489,22 +501,22 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 		var d := (o.pos - s.pos) * k
 		if d.length() > r:
 			if o.kind == "boss":
-				draw_circle(c + d.normalized() * r, 4.0, Color(1.0, 0.55, 0.2))
+				ShipArt.dot(self, c + d.normalized() * r, 4.0, Color(1.0, 0.55, 0.2))
 			continue
 		if o.kind == "mine":
-			draw_circle(c + d, 1.4, Color(1.0, 0.3, 0.25, 0.8))
+			ShipArt.dot(self, c + d, 1.4, Color(1.0, 0.3, 0.25, 0.8))
 			continue
 		var col := ShipArt.team_tint(o.team, o.kind, o.owner, o.faction)
 		var dot := 2.5 + clampf(o.radius / 40.0, 0.0, 4.0)
 		if o.kind == "hauler":
 			col = Color(1.0, 0.85, 0.3)
-		draw_circle(c + d, dot, col)
+		ShipArt.dot(self, c + d, dot, col)
 		if o.ace >= 0:
 			draw_arc(c + d, dot + 3.0, 0.0, TAU, 12, Color(1.0, 0.82, 0.3, 0.9), 1.5)
 	var jc: Dictionary = world.contract
 	if (jc.get("kind", "") == "beacon" or jc.get("kind", "") == "escort") and int(jc.have) < int(jc.need):
 		var bd := ((Vector2(float(jc.x), float(jc.y)) - s.pos) * k).limit_length(r)
-		draw_rect(Rect2(c + bd - Vector2(3.5, 3.5), Vector2(7, 7)), Color(0.62, 0.78, 0.8, 0.6 + 0.4 * sin(t * 5.0)), false, 1.5)
+		ShipArt.frame(self, Rect2(c + bd - Vector2(3.5, 3.5), Vector2(7, 7)), Color(0.62, 0.78, 0.8, 0.6 + 0.4 * sin(t * 5.0)), 1.5)
 	var b := (world.boss_pos - s.pos) * k
 	if not world.boss_defeated and world.boss_id == -1:
 		draw_arc(c + b.limit_length(r), 5.0, 0, TAU, 10, Color(1.0, 0.55, 0.2, 0.5 + 0.3 * sin(t * 4.0)), 1.5)

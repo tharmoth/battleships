@@ -141,6 +141,12 @@ func _decay(arr: Array, k: int, delta: float) -> void:
 
 
 func _draw() -> void:
+	var pt := Probe.t()
+	_paint()
+	Probe.add("draw.fx", pt)
+
+
+func _paint() -> void:
 	if view == null or view.world == null:
 		return
 	var t := view.t

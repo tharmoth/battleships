@@ -37,6 +37,12 @@ static func _h(a: int, b: int, c: int) -> int:
 
 
 func _draw() -> void:
+	var pt := Probe.t()
+	_paint()
+	Probe.add("draw.stars", pt)
+
+
+func _paint() -> void:
 	var size := get_viewport_rect().size
 	var cam := Vector2.ZERO
 	var zoom := 1.0

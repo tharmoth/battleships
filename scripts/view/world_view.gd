@@ -59,6 +59,12 @@ func set_world(w: SimWorld, player: int) -> void:
 
 
 func _process(delta: float) -> void:
+	var pt := Probe.t()
+	_process_body(delta)
+	Probe.add("proc.view", pt)
+
+
+func _process_body(delta: float) -> void:
 	t += delta
 	if world == null:
 		return
@@ -208,27 +214,37 @@ func on_events(events: Array) -> void:
 var draw_us := 0
 
 
+## Off, the world's own layer draws nothing (the frame check, to see what it costs).
+var paint_world := true
+## Parts of the world layer to leave out (the frame check: station, rocks, ships, debris, flash).
+var skip := {}
+
+
 func _draw() -> void:
-	if world == null:
+	if world == null or not paint_world:
 		return
 	var t0 := Time.get_ticks_usec()
+	ShipArt.screen_scale = camera.zoom.x
 	_draw_world()
+	ShipArt.screen_scale = 1.0
 	draw_us = Time.get_ticks_usec() - t0
+	Probe.add("draw.world", t0)
 
 
 func _draw_world() -> void:
 	var vis := _visible_rect()
-	_draw_station()
+	if not skip.has("station"):
+		_draw_station(vis)
 	_draw_beacon(vis)
-	for rk in world.rocks:
-		if vis.grow(rk.radius).has_point(rk.pos):
-			_draw_rock(rk)
+	if not skip.has("rocks"):
+		_draw_rocks(vis)
 	for p in world.pickups:
 		if vis.has_point(p.pos):
 			_draw_pickup(p)
+	_tri_flush()
 	for s in world.ships:
-		if vis.grow(s.radius).has_point(s.pos):
-			ShipArt.draw_ship(self, s, t, flashes.get(s.id, 0.0))
+		if vis.grow(s.radius).has_point(s.pos) and not skip.has("ships"):
+			ShipArt.draw_ship(self, s, t, 0.0 if skip.has("flash") else flashes.get(s.id, 0.0))
 			if s.kind == "wreck":
 				var has_bp := s.blueprint != ""
 				var label := "DERELICT  ?" if has_bp else "DERELICT"
@@ -282,8 +298,10 @@ func _draw_world() -> void:
 	for sh in world.shots:
 		if vis.has_point(sh.pos):
 			_draw_shot(sh)
+	_tri_flush()
 	_draw_pods()
-	_draw_debris(vis)
+	if not skip.has("debris"):
+		_draw_debris(vis)
 	_draw_lock()
 
 
@@ -317,11 +335,14 @@ func _draw_health(s: SimShip) -> void:
 		return
 	var w := clampf(s.radius * 1.4, 40.0, 220.0)
 	var p := s.pos + Vector2(-w * 0.5, s.radius + 10.0)
-	draw_rect(Rect2(p, Vector2(w, 4)), Color(0, 0, 0, 0.6))
-	draw_rect(Rect2(p, Vector2(w * f, 4)), ShipArt.team_tint(s.team, s.kind, s.owner, s.faction))
+	ShipArt.fill(self, Rect2(p, Vector2(w, 4)), Color(0, 0, 0, 0.6))
+	ShipArt.fill(self, Rect2(p, Vector2(w * f, 4)), ShipArt.team_tint(s.team, s.kind, s.owner, s.faction))
 
 
-func _draw_station() -> void:
+func _draw_station(vis: Rect2) -> void:
+	var ring_r := SimWorld.SAFE_RADIUS + 30.0
+	if not vis.intersects(Rect2(-ring_r, -ring_r, ring_r * 2.0, ring_r * 2.0)):
+		return
 	var amber := UiTheme.ACCENT
 	var metal := Color(0.2, 0.205, 0.21)
 	var dark := Color(0.09, 0.09, 0.095)
@@ -330,21 +351,24 @@ func _draw_station() -> void:
 	# Station space: the edge of the guns' cover, where the goal list's first step ends.
 	draw_arc(Vector2.ZERO, SimWorld.SAFE_RADIUS, 0, TAU, 160, Color(amber, 0.16), 2.0)
 	draw_string(ThemeDB.fallback_font, Vector2(-70, -SimWorld.SAFE_RADIUS - 10.0), "STATION SPACE", HORIZONTAL_ALIGNMENT_CENTER, 140, 16, Color(amber, 0.35))
+	# The station itself, only when it's on screen (in batched rects: see ShipArt.fill).
+	if not vis.intersects(Rect2(-300, -300, 600, 600)):
+		return
 	var dash := 48
 	for i in dash:
 		var a0 := TAU * i / dash + t * 0.1
-		draw_arc(Vector2.ZERO, SimWorld.DOCK_RADIUS, a0, a0 + TAU / dash * 0.35, 4, Color(amber, 0.28), 2.0)
+		ShipArt.arc(self, Vector2.ZERO, SimWorld.DOCK_RADIUS, a0, a0 + TAU / dash * 0.35, Color(amber, 0.28), 2.0, 1)
 	# Long solar wings on a fixed spine.
 	for side in [-1.0, 1.0]:
 		for k in 3:
 			var x0: float = side * (80.0 + 64.0 * k)
 			var r := Rect2(Vector2(minf(x0, x0 + side * 56.0), -262), Vector2(56, 34))
-			draw_rect(r, Color(0.1, 0.12, 0.15))
+			ShipArt.fill(self, r, Color(0.1, 0.12, 0.15))
 			for j in 4:
-				draw_line(Vector2(r.position.x, r.position.y + 8.5 * j), Vector2(r.end.x, r.position.y + 8.5 * j), Color(0.2, 0.24, 0.28), 1.0)
-			draw_rect(r, Color(0.3, 0.32, 0.34), false, 1.0)
-	draw_rect(Rect2(-280, -247, 560, 4), metal)
-	draw_rect(Rect2(-4, -247, 8, 185), metal)
+				ShipArt.bar(self, Vector2(r.position.x, r.position.y + 8.5 * j), Vector2(r.end.x, r.position.y + 8.5 * j), Color(0.2, 0.24, 0.28), 1.0)
+			ShipArt.frame(self, r, Color(0.3, 0.32, 0.34), 1.0)
+	ShipArt.fill(self, Rect2(-280, -247, 560, 4), metal)
+	ShipArt.fill(self, Rect2(-4, -247, 8, 185), metal)
 	# Truss arms out to the docking modules, turning slowly.
 	for i in 4:
 		var a := t * 0.15 + TAU * i / 4.0
@@ -352,43 +376,42 @@ func _draw_station() -> void:
 		var p := dir.orthogonal()
 		var e0 := dir * 66.0
 		var e1 := dir * 150.0
-		draw_line(e0 + p * 7, e1 + p * 6, hi, 2.0)
-		draw_line(e0 - p * 7, e1 - p * 6, hi, 2.0)
+		ShipArt.bar(self, e0 + p * 7, e1 + p * 6, hi, 2.0)
+		ShipArt.bar(self, e0 - p * 7, e1 - p * 6, hi, 2.0)
 		for k in 6:
 			var u := float(k) / 6.0
 			var u2 := float(k + 1) / 6.0
 			var w := lerpf(7.0, 6.0, u)
-			draw_line(e0.lerp(e1, u) + p * w, e0.lerp(e1, u2) - p * w, Color(hi, 0.6), 1.0)
+			ShipArt.bar(self, e0.lerp(e1, u) + p * w, e0.lerp(e1, u2) - p * w, Color(hi, 0.6), 1.0)
 		# Docking module: a plated block with a lit bay and nav lights.
 		var c := dir * 168.0
 		var box := PackedVector2Array([c + dir * 18 + p * 16, c + dir * 18 - p * 16, c - dir * 18 - p * 16, c - dir * 18 + p * 16])
-		draw_colored_polygon(box, metal)
+		ShipArt.bar(self, c - dir * 18, c + dir * 18, metal, 32.0)
 		box.append(box[0])
-		draw_polyline(box, dark, 2.0)
-		draw_line(c - dir * 18 + p * 16, c + dir * 18 + p * 16, hi, 1.0)
-		var bay := PackedVector2Array([c + dir * 18 + p * 8, c + dir * 18 - p * 8, c + dir * 8 - p * 8, c + dir * 8 + p * 8])
-		draw_colored_polygon(bay, Color(amber, 0.35 + 0.1 * sin(t * 2.0 + i)))
+		ShipArt.bars(self, box, dark, 2.0)
+		ShipArt.bar(self, c - dir * 18 + p * 16, c + dir * 18 + p * 16, hi, 1.0)
+		ShipArt.bar(self, c + dir * 8, c + dir * 18, Color(amber, 0.35 + 0.1 * sin(t * 2.0 + i)), 16.0)
 		var blink := 1.0 if fmod(t * 0.8 + i * 0.25, 1.0) < 0.12 else 0.15
-		draw_circle(c + dir * 20 + p * 17, 2.5, Color(1.0, 0.25, 0.2, blink))
-		draw_circle(c + dir * 20 - p * 17, 2.5, Color(0.3, 1.0, 0.45, blink))
+		ShipArt.disc(self, c + dir * 20 + p * 17, 2.5, Color(1.0, 0.25, 0.2, blink))
+		ShipArt.disc(self, c + dir * 20 - p * 17, 2.5, Color(0.3, 1.0, 0.45, blink))
 	# The habitat drum: a spinning ring of plated segments with lit windows.
-	draw_circle(Vector2.ZERO, 66, dark)
+	ShipArt.disc(self, Vector2.ZERO, 66, dark)
 	var segs := 16
 	for i in segs:
 		var a0 := -t * 0.3 + TAU * i / segs
 		var a1 := a0 + TAU / segs * 0.9
-		draw_arc(Vector2.ZERO, 58, a0, a1, 6, metal, 14.0)
+		ShipArt.arc(self, Vector2.ZERO, 58, a0, a1, metal, 14.0, 3)
 		if (i * 7) % 3 != 0:
-			draw_arc(Vector2.ZERO, 58, a0 + 0.08, a1 - 0.08, 4, Color(1.0, 0.82, 0.5, 0.55), 2.0)
-	draw_arc(Vector2.ZERO, 66, 0, TAU, 64, hi, 1.5)
-	draw_arc(Vector2.ZERO, 50, 0, TAU, 64, Color(0.05, 0.05, 0.05), 2.0)
+			ShipArt.arc(self, Vector2.ZERO, 58, a0 + 0.08, a1 - 0.08, Color(1.0, 0.82, 0.5, 0.55), 2.0, 2)
+	ShipArt.arc(self, Vector2.ZERO, 66, 0, TAU, hi, 1.5, 32)
+	ShipArt.arc(self, Vector2.ZERO, 50, 0, TAU, Color(0.05, 0.05, 0.05), 2.0, 32)
 	# Spokes and hub.
 	for i in 3:
 		var a := -t * 0.3 + TAU * i / 3.0
-		draw_line(Vector2.from_angle(a) * 20.0, Vector2.from_angle(a) * 50.0, metal, 5.0)
-	draw_circle(Vector2.ZERO, 22, metal)
-	draw_arc(Vector2.ZERO, 22, 0, TAU, 32, hi, 1.5)
-	draw_circle(Vector2.ZERO, 9, Color(amber, 0.55 + 0.15 * sin(t * 2.0)))
+		ShipArt.bar(self, Vector2.from_angle(a) * 20.0, Vector2.from_angle(a) * 50.0, metal, 5.0)
+	ShipArt.disc(self, Vector2.ZERO, 22, metal)
+	ShipArt.ring(self, Vector2.ZERO, 22, hi, 1.5)
+	ShipArt.disc(self, Vector2.ZERO, 9, Color(amber, 0.55 + 0.15 * sin(t * 2.0)))
 	draw_string(font, Vector2(-80, -84), "KESTREL-9 STATION", HORIZONTAL_ALIGNMENT_CENTER, 160, 12, Color(amber, 0.55))
 
 
@@ -428,8 +451,7 @@ func _draw_pickup(p: SimPickup) -> void:
 	var size := 3.0 + minf(float(p.value), 12.0) * 0.45
 	var a := t * 3.0 + float(p.id)
 	var d := Vector2(cos(a), sin(a)) * size
-	var pts := PackedVector2Array([p.pos + d, p.pos + d.orthogonal() * 0.6, p.pos - d, p.pos - d.orthogonal() * 0.6])
-	draw_colored_polygon(pts, Color(1.0, 0.8, 0.3, fade))
+	_tri_poly(PackedVector2Array([p.pos + d, p.pos + d.orthogonal() * 0.6, p.pos - d, p.pos - d.orthogonal() * 0.6]), Color(1.0, 0.8, 0.3, fade))
 
 
 func _draw_shot(sh: SimShot) -> void:
@@ -442,29 +464,29 @@ func _draw_shot(sh: SimShot) -> void:
 			draw_line(sh.pos - dir * 30.0, sh.pos - dir * 8.0, Color(tc, 0.3), 2.0)
 			draw_line(sh.pos - dir * 9.0, sh.pos, Color(1.0, 0.95, 0.85) if sh.team == 0 else tc.lightened(0.3), 3.0)
 		"flak":
-			draw_circle(sh.pos, 2.5, col)
+			_tri_disc(sh.pos, 2.5, col)
 		"pdc":
 			draw_line(sh.pos - dir * 6.0, sh.pos, Color(col, 0.8), 1.5)
 		"rocket":
 			var rcol := Color(1.0, 0.65, 0.35) if sh.team == 0 else Color(1.0, 0.45, 0.3)
 			draw_line(sh.pos - dir * 10.0, sh.pos + dir * 4.0, rcol, 4.0)
-			draw_circle(sh.pos - dir * 11.0, 3.0, Color(1.0, 0.9, 0.5, 0.8))
+			_tri_disc(sh.pos - dir * 11.0, 3.0, Color(1.0, 0.9, 0.5, 0.8))
 		"rail":
 			var rc := Color(0.66, 0.84, 0.82) if sh.team == 0 else Color(1.0, 0.6, 0.9)
 			draw_line(sh.pos - dir * 70.0, sh.pos, Color(rc, 0.35), 5.0)
 			draw_line(sh.pos - dir * 40.0, sh.pos, rc, 2.5)
 		"ion":
 			var ic := Color(0.55, 0.78, 0.8) if sh.team == 0 else Color(0.8, 0.5, 1.0)
-			draw_circle(sh.pos, 5.0, Color(ic, 0.3))
-			draw_circle(sh.pos, 2.5, ic.lightened(0.4))
+			_tri_disc(sh.pos, 5.0, Color(ic, 0.3))
+			_tri_disc(sh.pos, 2.5, ic.lightened(0.4))
 			draw_line(sh.pos - dir * 14.0, sh.pos, Color(ic, 0.5), 2.0)
 		"missile":
 			var p := dir.orthogonal()
 			var tri := PackedVector2Array([sh.pos + dir * 8.0, sh.pos - dir * 6.0 + p * 4.0, sh.pos - dir * 6.0 - p * 4.0])
-			draw_colored_polygon(tri, Color(0.62, 0.62, 0.6))
-			draw_circle(sh.pos - dir * 7.0, 2.5, Color(1.0, 0.75, 0.4) if sh.team == 0 else Color(1.0, 0.4, 0.3))
+			_tri_poly(tri, Color(0.62, 0.62, 0.6))
+			_tri_disc(sh.pos - dir * 7.0, 2.5, Color(1.0, 0.75, 0.4) if sh.team == 0 else Color(1.0, 0.4, 0.3))
 		_:
-			draw_circle(sh.pos, 2.0, col)
+			_tri_disc(sh.pos, 2.0, col)
 
 
 ## Dust and nebula banks, on their own layer under the smoke.
@@ -613,35 +635,62 @@ func _rock_shape(rk: SimRock) -> PackedVector2Array:
 	return pts
 
 
-func _draw_rock(rk: SimRock) -> void:
-	var base := _rock_shape(rk)
-	var spin := t * (0.05 + float(rk.look % 7) * 0.012) * (1.0 if rk.look % 2 == 0 else -1.0)
+## Every rock on screen in two draw calls: their faces in one triangle array, then
+## every edge, rim, crater, crack and vein as lines (Godot batches runs of lines; each
+## polygon, polyline or arc would be a call of its own, and a browser pays per call).
+func _draw_rocks(vis: Rect2) -> void:
+	var shown: Array = []
+	for rk in world.rocks:
+		if not vis.grow(rk.radius).has_point(rk.pos):
+			continue
+		var base := _rock_shape(rk)
+		var spin := t * (0.05 + float(rk.look % 7) * 0.012) * (1.0 if rk.look % 2 == 0 else -1.0)
+		var c := cos(spin)
+		var sn := sin(spin)
+		var pts := PackedVector2Array()
+		for v in base:
+			pts.append(rk.pos + Vector2(v.x * c - v.y * sn, v.x * sn + v.y * c))
+		var fl: float = rock_flash.get(rk.id, 0.0)
+		var deep := clampf(rk.tier / 5.0, 0.0, 1.0)
+		_tri_fan(rk.pos, pts, Color(0.1, 0.095, 0.09).lerp(Color(0.13, 0.08, 0.07), deep).lerp(Color(0.35, 0.3, 0.28), fl * 0.5))
+		shown.append([rk, pts, spin, fl, deep])
+	_tri_flush()
+	# Seen from far off, the outline is all that shows.
+	var near := camera.zoom.x > 0.3
+	for e in shown:
+		_draw_rock_lines(e[0], e[1], e[2], e[3], e[4], near)
+
+
+func _draw_rock_lines(rk: SimRock, pts: PackedVector2Array, spin: float, fl: float, deep: float, near: bool) -> void:
 	var c := cos(spin)
 	var sn := sin(spin)
-	var pts := PackedVector2Array()
-	for v in base:
-		pts.append(rk.pos + Vector2(v.x * c - v.y * sn, v.x * sn + v.y * c))
-	var fl: float = rock_flash.get(rk.id, 0.0)
-	var deep := clampf(rk.tier / 5.0, 0.0, 1.0)
-	var fill := Color(0.1, 0.095, 0.09).lerp(Color(0.13, 0.08, 0.07), deep).lerp(Color(0.35, 0.3, 0.28), fl * 0.5)
 	var edge := Color(0.3, 0.28, 0.26).lerp(Color(0.4, 0.26, 0.22), deep).lerp(Color(1, 0.9, 0.8), fl)
 	var lit := Color(0.62, 0.57, 0.5).lerp(Color(0.7, 0.48, 0.38), deep).lerp(Color(1, 0.9, 0.8), fl)
-	draw_colored_polygon(pts, fill)
-	pts.append(pts[0])
-	draw_polyline(pts, edge, 1.5, true)
+	var n := pts.size()
+	var ring := PackedVector2Array()
+	for i in n:
+		ring.append(pts[i])
+		ring.append(pts[(i + 1) % n])
+	draw_multiline(ring, edge, 1.5, true)
 	# Sunlit rim on the faces turned toward the star (upper left, like the planets).
-	for i in pts.size() - 1:
-		var seg := pts[i + 1] - pts[i]
-		var n := Vector2(seg.y, -seg.x).normalized()
-		var k := n.dot(Vector2(-0.6, -0.8))
+	for i in n:
+		var seg := pts[(i + 1) % n] - pts[i]
+		var k := Vector2(seg.y, -seg.x).normalized().dot(Vector2(-0.6, -0.8))
 		if k > 0.2:
-			draw_line(pts[i], pts[i + 1], Color(lit, k), 2.0, true)
+			draw_line(pts[i], pts[(i + 1) % n], Color(lit, k), 2.0, true)
+	if not near:
+		return
 	# A few craters, then cracks as it takes damage.
 	var r := SimRng.new(rk.look + 7)
 	for i in 1 + int(rk.radius / 30.0):
 		var off := Vector2(r.range_f(-0.5, 0.5), r.range_f(-0.5, 0.5)) * rk.radius
 		off = Vector2(off.x * c - off.y * sn, off.x * sn + off.y * c)
-		draw_arc(rk.pos + off, rk.radius * r.range_f(0.1, 0.2), 0.0, TAU, 10, edge * Color(1, 1, 1, 0.35), 1.5)
+		var cr := rk.radius * r.range_f(0.1, 0.2)
+		var arc := PackedVector2Array()
+		for k in 10:
+			arc.append(rk.pos + off + Vector2.from_angle(TAU * k / 10.0) * cr)
+			arc.append(rk.pos + off + Vector2.from_angle(TAU * (k + 1) / 10.0) * cr)
+		draw_multiline(arc, edge * Color(1, 1, 1, 0.35), 1.5)
 	var dmg := 1.0 - rk.hp / rk.max_hp
 	if dmg > 0.15:
 		var cracks := int(dmg * 5.0)
@@ -659,7 +708,62 @@ func _draw_rock(rk: SimRock) -> void:
 			var p1 := p0 + Vector2(cos(a + 1.2), sin(a + 1.2)) * rk.radius * vr.range_f(0.25, 0.45)
 			var glint := 0.55 + 0.35 * sin(t * 3.0 + float(i) * 1.7 + float(rk.look % 11))
 			draw_line(p0, p1, Color(1.0, 0.82, 0.3, glint), 2.5)
-		draw_polyline(pts, Color(1.0, 0.8, 0.35, 0.35), 1.0, true)
+		draw_multiline(ring, Color(1.0, 0.8, 0.35, 0.35), 1.0, true)
+
+
+# ---------------------------------------------------------------- triangle batch
+
+## Filled shapes gathered up and drawn as one triangle array (one draw call) by _tri_flush.
+var _tri := PackedVector2Array()
+var _tri_col := PackedColorArray()
+var _tri_idx := PackedInt32Array()
+
+
+## A polygon that every point of can see `center` (a rock, a disc), as a fan.
+func _tri_fan(center: Vector2, pts: PackedVector2Array, col: Color) -> void:
+	var b := _tri.size()
+	var n := pts.size()
+	_tri.append(center)
+	_tri.append_array(pts)
+	for i in n + 1:
+		_tri_col.append(col)
+	for i in n:
+		_tri_idx.append(b)
+		_tri_idx.append(b + 1 + i)
+		_tri_idx.append(b + 1 + (i + 1) % n)
+
+
+## A convex polygon (a fan from its first point).
+func _tri_poly(pts: PackedVector2Array, col: Color) -> void:
+	var b := _tri.size()
+	_tri.append_array(pts)
+	for i in pts.size():
+		_tri_col.append(col)
+	for i in range(1, pts.size() - 1):
+		_tri_idx.append(b)
+		_tri_idx.append(b + i)
+		_tri_idx.append(b + i + 1)
+
+
+## A small disc (an octagon).
+func _tri_disc(c: Vector2, r: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for k in 8:
+		pts.append(c + DISC[k] * r)
+	_tri_poly(pts, col)
+
+
+const DISC := [Vector2(1, 0), Vector2(0.7071, 0.7071), Vector2(0, 1), Vector2(-0.7071, 0.7071),
+	Vector2(-1, 0), Vector2(-0.7071, -0.7071), Vector2(0, -1), Vector2(0.7071, -0.7071)]
+
+
+func _tri_flush() -> void:
+	if _tri_idx.is_empty():
+		return
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _tri_idx, _tri, _tri_col)
+	_tri = PackedVector2Array()
+	_tri_col = PackedColorArray()
+	_tri_idx = PackedInt32Array()
 
 
 # ---------------------------------------------------------------- escape pods
@@ -727,7 +831,9 @@ func _draw_debris(vis: Rect2) -> void:
 		if not vis.has_point(d[0]):
 			continue
 		var k: float = clampf(d[4] / 1.2, 0.0, 1.0)
-		draw_set_transform(d[0], d[2], Vector2.ONE * (0.4 + 0.6 * k))
+		ShipArt.xf = Transform2D(d[2], Vector2.ONE * (0.4 + 0.6 * k), 0.0, d[0])
+		draw_set_transform_matrix(ShipArt.xf)
 		ShipArt.draw_part(self, d[5], Vector2.ZERO, d[6], t, Vector2(0, -1), 0.0, 0.25)
+	ShipArt.xf = Transform2D.IDENTITY
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	debris = keep

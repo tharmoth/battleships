@@ -37,6 +37,8 @@ downloadable artifact (see [Web build](#web-build)), or run it from source with 
 | Zoom | Mouse wheel | |
 | Mute | F2 | |
 | Hide the HUD (photo mode) | F9 | |
+| Frame meter (fps, frame time, draw calls) | F3 | |
+| Report lag or a bug (saves a file to send) | F8, or the pause menu | |
 
 With a gamepad, the menus and shipyard buttons take focus as soon as you press
 anything on the pad. Move with the stick or d-pad and press A. In the shipyard the
@@ -411,6 +413,41 @@ godot --headless --path . --script res://tools/net_smoke.gd
 
 This runs two real WebSocket clients against a running relay and checks that they
 stay in sync.
+
+### Frame times and lag reports
+
+```bash
+GODOT=godot python3 tools/frame_check.py
+```
+
+This flies scripted scenes (`home`, `home_far`, `high`, `high_far`, `severe_far`: the bot at
+the helm of a late-game ship, kept whole, at the normal zoom and zoomed right out) with
+`--fixed-fps 60`, so each run is the same. For each scene it prints the draw calls a frame,
+the frames over 20, 33 and 50 ms, and where the script time went (each part of the
+simulation, each layer's drawing). It runs under `xvfb-run` with the GL renderer so draw
+calls are counted (frame times there include software rasterising, so compare them only with
+each other); `--headless` gives scripts' time alone. `--check` fails if a scene's draw calls or
+worst frames are over its limits in `tools/frames/limits.json`; `--hide hud,smoke` leaves layers out to see what
+each costs.
+
+Draw calls are what a browser pays for most. Godot batches runs of filled rects (and runs of
+lines), but every outline rect, polyline, polygon, circle and arc is a call of its own. So
+ships, the station and the radar are drawn as textured rects from one small atlas
+(`ShipArt.fill`, `disc`, `ring`, `bar`, `arc`), rocks and pickups as one triangle array, and
+ships seen from far off in rects alone.
+
+In the game, F3 shows the frame meter and F8 (or "Report lag" in the pause menu) writes a
+report: a gzipped JSON with the frame times from the player's machine (a histogram, the
+slowest frames with where the ship was and what was on screen, a sample every five seconds)
+and a replay of the solo flight (the seed, the save it began from, and every tick's input).
+On the web it downloads; elsewhere it goes to `user://reports/`. Then:
+
+```bash
+GODOT=godot python3 tools/frame_check.py --report battleships-report-....json.gz
+```
+
+This prints the player's numbers and plays the flight again here, timed, from ten seconds
+before their slowest frame. `godot --path . -- --replay=FILE` plays it on screen.
 
 ## How it is built
 

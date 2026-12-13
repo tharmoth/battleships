@@ -300,6 +300,7 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 	for i in players.size():
 		_control_player(i, inputs[i] if i < inputs.size() else null)
 	SimDrones.step(self)
+	var pt := Probe.t()
 	# Over a copy: a mine that goes off mid-loop mustn't make the next ship miss its turn.
 	for s in ships.duplicate():
 		if not s.alive:
@@ -330,21 +331,34 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 			continue
 		if s.face != Vector2.ZERO:
 			s.face = steer_around_rocks(s.pos, s.radius, s.face)
+	Probe.add("sim.ai", pt)
+	pt = Probe.t()
 	for s in ships:
 		if s.alive:
 			_step_ship(s)
 	_step_tows()
 	_station_guns()
+	Probe.add("sim.ships", pt)
+	pt = Probe.t()
 	_step_shots()
 	_process_blasts()
+	Probe.add("sim.shots", pt)
+	pt = Probe.t()
 	_separate_ships()
 	_rock_collisions()
+	Probe.add("sim.collide", pt)
+	pt = Probe.t()
 	_step_pickups()
+	Probe.add("sim.pickups", pt)
+	pt = Probe.t()
 	_structure()
 	_flush_rocks()
 	_respawns()
+	Probe.add("sim.structure", pt)
 	if tick % 30 == 1:
+		pt = Probe.t()
 		_manage_sectors()
+		Probe.add("sim.sectors", pt)
 		if arena:
 			SimArena.step(self)
 		else:

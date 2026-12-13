@@ -4,3 +4,4 @@
 *.tmp
 # Exports are built by tools/build_web.sh; build/web is kept out unless published on purpose.
 build/
+__pycache__/

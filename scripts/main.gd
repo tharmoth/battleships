@@ -138,6 +138,9 @@ func _ready() -> void:
 	ui.add_child(ui_root)
 	hud = Hud.new()
 	ui_root.add_child(hud)
+	perf_meter = PerfMeter.new()
+	ui_root.add_child(perf_meter)
+	perf_meter.context_source = _perf_context
 	map_view = MapView.new()
 	ui_root.add_child(map_view)
 	hud.map = map_view
@@ -190,6 +193,7 @@ func _ready() -> void:
 	menu.help_pressed.connect(func():
 		menu.hide()
 		help_panel.open())
+	menu.report_pressed.connect(write_report)
 	menu.records_pressed.connect(func():
 		menu.hide()
 		help_panel.open_records(world.profile() if paused_mode_menu() else _read_save(), not paused_mode_menu()))
@@ -270,6 +274,31 @@ func _debug_args() -> void:
 			paint = int(a.substr(8))
 		elif a.begins_with("--dock-at="):
 			dock_frame = int(a.substr(10))
+		elif a.begins_with("--frame-check="):
+			fc_name = a.substr(14)
+		elif a.begins_with("--frames="):
+			fc_frames = int(a.substr(9))
+		elif a.begins_with("--frame-out="):
+			fc_out = a.substr(12)
+		elif a.begins_with("--fc-hide="):
+			fc_hide = a.substr(10).split(",")
+		elif a.begins_with("--replay="):
+			replay_path = a.substr(9)
+		elif a.begins_with("--from="):
+			fc_from = int(a.substr(7))
+		elif a.begins_with("--report-at="):
+			report_frame = int(a.substr(12))
+	if replay_path != "":
+		if not _replay_setup(replay_path):
+			get_tree().quit(2)
+			return
+		if fc_out != "":
+			fc_name = "replay"
+			_fps_checked = true
+		return
+	if fc_name != "":
+		_frame_check_setup(args)
+		return
 	bot = "--bot" in args
 	if "--records" in args:
 		menu.hide()
@@ -374,6 +403,12 @@ var perf_n := 0
 
 
 func _process(_d: float) -> void:
+	var pt := Probe.t()
+	_process_body(_d)
+	Probe.add("proc.main", pt)
+
+
+func _process_body(_d: float) -> void:
 	frames += 1
 	_watch_frame_rate(_d)
 	if world != null:
@@ -384,7 +419,7 @@ func _process(_d: float) -> void:
 	_pad_focus()
 	shipyard.grid.pad_enabled = not menu_open and not help_panel.visible and not online_panel.visible and not shipyard.prize_open()
 	var flying: bool = mode == Mode.PLAYING and not menu_open and world.players[me].state == "flying"
-	if mode == Mode.PLAYING and not map_view.visible and not hud.visible and world.players[me].state != "docked":
+	if mode == Mode.PLAYING and not map_view.visible and not hud.visible and world.players[me].state != "docked" and not fc_hide.has("hud"):
 		hud.visible = true
 	if touch.visible != flying:
 		touch.visible = flying
@@ -482,6 +517,9 @@ func _process(_d: float) -> void:
 			print("perf: draw %.2f ms avg, fps %d, ships %d, cells %d, shots %d" % [perf_draw / 120000.0, Engine.get_frames_per_second(), world.ships.size(), cells, world.shots.size()])
 			perf_draw = 0
 			perf_n = 0
+	if report_frame > 0 and frames == report_frame:
+		write_report()
+		get_tree().quit()
 	if shot_frame > 0 and frames == shot_frame:
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(shot_path)
@@ -489,8 +527,380 @@ func _process(_d: float) -> void:
 		get_tree().quit()
 
 
+# ---------------------------------------------------------------- reports
+
+var perf_meter: PerfMeter
+## The flight so far, for a report: the seed and save the session began from, and each
+## tick's input (as co-op sends it: NetSession.encode_input) and actions, kept only
+## when they change. The game is deterministic, so this plays the flight again exactly
+## (--replay, tools/frame_check.py --report). Solo campaigns only.
+var rec: Dictionary = {}
+var _rec_enc := {}
+var _rec_zoom := -1.0
+## A report being played again (--replay=FILE): its replay, and how far through.
+var replay: Dictionary = {}
+var _replay_i := 0
+var _replay_enc := {}
+const REPORT_DIR := "user://reports"
+## Rows kept at most (several hours of flying); past that a report has no replay end.
+const REC_MAX := 2000000
+
+
+func _rec_begin(world_seed: int, prof: Dictionary, resume: bool) -> void:
+	rec = {}
+	if world.arena or net != null:
+		return
+	rec = {"seed": world_seed, "profile": prof.duplicate(true), "resume": resume, "difficulty": world.difficulty, "start_tick": world.tick,
+		"window": [get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y], "ticks": PackedStringArray()}
+	_rec_enc = {}
+	_rec_zoom = -1.0
+
+
+## A change between ticks that isn't input (difficulty): played back at the same tick.
+func _rec_note(key: String, value) -> void:
+	if not rec.is_empty():
+		rec.ticks.append(JSON.stringify([world.tick, null, null, null, {key: value}]))
+
+
+## Records this tick and returns the input as the world will get it (rounded as co-op rounds
+## it, so the recording plays back the same).
+func _rec_tick(inp: Dictionary, acts: Array) -> Dictionary:
+	var enc := NetSession.encode_input(inp)
+	var z := snappedf(view.zoom_target, 0.001)
+	var row := [world.tick, null, null, null]
+	var keep := false
+	if enc != _rec_enc:
+		row[1] = enc
+		_rec_enc = enc
+		keep = true
+	if not acts.is_empty():
+		row[2] = var_to_str(acts)
+		keep = true
+	if z != _rec_zoom:
+		row[3] = z
+		_rec_zoom = z
+		keep = true
+	# Each row as compact JSON text: an hour's flight is a few hundred thousand of them.
+	if keep and rec.ticks.size() < REC_MAX:
+		rec.ticks.append(JSON.stringify(row))
+	return NetSession.decode_input(enc)
+
+
+## Where things stand, to tell whether a replay kept to the recording.
+func _replay_check() -> Dictionary:
+	var s := world.player_ship(me)
+	return {"tick": world.tick, "ships": world.ships.size(), "bank": world.bank, "kills": int(world.totals.get("kills", 0)),
+		"x": snappedf(s.pos.x, 0.01) if s != null else 0.0, "y": snappedf(s.pos.y, 0.01) if s != null else 0.0,
+		"scrap": s.scrap if s != null else -1}
+
+
+func _replay_row(i: int) -> Array:
+	var row = replay.ticks[i]
+	if row is String:
+		row = JSON.parse_string(row)
+		replay.ticks[i] = row
+	return row
+
+
+## The next tick of the report being played: [input, actions].
+func _replay_tick() -> Array:
+	var end: Dictionary = replay.get("end", {})
+	if not end.is_empty() and world.tick == int(end.tick):
+		var now := _replay_check()
+		var same := true
+		for k in end:
+			if str(end[k]) != str(now[k]) and not (end[k] is float and absf(float(end[k]) - float(now[k])) < 0.02):
+				same = false
+		print("replay: %s at tick %d" % ["matches the recording" if same else "PARTED from the recording %s vs %s" % [now, end], world.tick])
+	var acts: Array = []
+	var ticks: Array = replay.ticks
+	while _replay_i < ticks.size() and int(_replay_row(_replay_i)[0]) <= world.tick:
+		var row: Array = _replay_row(_replay_i)
+		_replay_i += 1
+		if int(row[0]) < world.tick:
+			continue
+		if row[1] != null:
+			_replay_enc = row[1]
+		if row[2] != null:
+			acts.append_array(str_to_var(row[2]))
+		if row[3] != null:
+			view.zoom_target = float(row[3])
+		if row.size() > 4 and row[4] is Dictionary and row[4].has("d"):
+			world.difficulty = int(row[4].d)
+	if fc_name == "" and _replay_i >= ticks.size() and world.tick == int(replay.get("end", {}).get("tick", -1)):
+		hud.message("Replay finished: from here the ship is yours.")
+	return [NetSession.decode_input(_replay_enc), acts]
+
+
+## What the frame meter notes with a slow frame: where the ship was and what was around.
+func _perf_context() -> Dictionary:
+	if mode != Mode.PLAYING or world == null or world.players[me].state != "flying":
+		return {}
+	var s := world.player_ship(me)
+	if s == null:
+		return {}
+	var cells := 0
+	for o in world.ships:
+		cells += o.cells.size()
+	return {"tick": world.tick, "x": int(s.pos.x), "y": int(s.pos.y), "km": snappedf(s.pos.length() / 1000.0, 0.1),
+		"danger": snappedf(SimWorld.tier_at(s.pos), 0.1), "zoom": snappedf(view.camera.zoom.x, 0.01),
+		"ships": world.ships.size(), "cells": cells, "my_cells": s.cells.size(), "shots": world.shots.size(),
+		"pickups": world.pickups.size(), "rocks": world.rocks.size(), "smoke": view.smoke.puffs.size(),
+		"fx": fx_level, "grade": post.visible}
+
+
+## F8 or the pause menu: writes what an agent needs to see the lag (or bug) the player saw,
+## gzipped JSON: the frame meter's numbers and the flight's replay. On the web it downloads.
+func write_report() -> void:
+	if not rec.is_empty():
+		rec["end"] = _replay_check() if rec.ticks.size() < REC_MAX else {}
+	var info := {
+		"format": 1, "written": Time.get_datetime_string_from_system(true),
+		"version": str(ProjectSettings.get_setting("application/config/version", "")),
+		"engine": Engine.get_version_info().string,
+		"settings": {"fx": fx_level, "grade": post.visible, "shake": view.shake_scale, "classic": tank_controls, "difficulty": difficulty},
+		"perf": perf_meter.snapshot(),
+		"replay": rec,
+	}
+	var bytes := JSON.stringify(info).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP)
+	var stamp := Time.get_datetime_string_from_system().replace(":", "").replace("-", "").replace("T", "-")
+	var name := "battleships-report-%s.json.gz" % stamp
+	if OS.has_feature("web"):
+		JavaScriptBridge.download_buffer(bytes, name, "application/gzip")
+		_report_note("Report downloaded: %s. Send it over and the flight can be played back." % name)
+		return
+	DirAccess.make_dir_recursive_absolute(REPORT_DIR)
+	var path := REPORT_DIR + "/" + name
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		hud.message("Couldn't write the report.", UiTheme.MUTED)
+		return
+	f.store_buffer(bytes)
+	f.close()
+	print("report written: ", ProjectSettings.globalize_path(path))
+	_report_note("Report saved: %s" % ProjectSettings.globalize_path(path))
+
+
+func _report_note(text: String) -> void:
+	hud.message(text, UiTheme.GOLD, 6.0)
+	if menu.visible:
+		menu.summary_note(text)
+
+
+## --replay=FILE: plays a report's flight again from the start (with the frame check's
+## timing if --frame-out is given too).
+func _replay_setup(path: String) -> bool:
+	var raw := FileAccess.get_file_as_bytes(path)
+	if raw.is_empty():
+		push_error("can't read report " + path)
+		return false
+	var text := raw.decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP).get_string_from_utf8() if path.ends_with(".gz") else raw.get_string_from_utf8()
+	var info = JSON.parse_string(text)
+	if not info is Dictionary or not info.get("replay", {}) is Dictionary or info.replay.is_empty():
+		push_error("no replay in report " + path)
+		return false
+	var r: Dictionary = info.replay
+	world = SimWorld.new(int(r.seed))
+	me = world.add_player("Captain")
+	var prof: Dictionary = r.get("profile", {})
+	var resume := bool(r.get("resume", not prof.is_empty()))
+	if resume:
+		world.load_profile(prof)
+	world.difficulty = int(r.get("difficulty", 1))
+	net = null
+	_enter_game(prof, resume)
+	# _enter_game queues the save's paint; the recording has it already.
+	pending_actions.clear()
+	replay = r
+	_replay_i = 0
+	_replay_enc = {}
+	return true
+
+
+## --frame-check=NAME (tools/frame_check.py): a scripted flight, the bot at the helm and
+## its ship kept whole, that records each frame's time and where it went (Probe) to JSON.
+## Run with --fixed-fps 60 so every frame is one tick and a run is the same every time.
+const FRAME_CHECKS := {
+	# The first minutes: the starter ship by the station.
+	"home": {"pos": Vector2(0, 700), "far": false, "big": false},
+	"home_far": {"pos": Vector2(0, 700), "far": true, "big": false},
+	# High danger (tier 3) in a late-game ship, at the usual zoom and zoomed right out.
+	"high": {"pos": Vector2(0, -6100), "far": false, "big": true},
+	"high_far": {"pos": Vector2(0, -6100), "far": true, "big": true},
+	# Severe (tier 4), zoomed out.
+	"severe_far": {"pos": Vector2(4400, -6200), "far": true, "big": true},
+}
+const FC_SHIP := [
+	"...CCJCC...",
+	".ACCCCCCCA.",
+	"ACRCRCRCRCA",
+	"ACRSTBTSRCA",
+	"ACOOTRTOOCA",
+	"..CTGTGTC..",
+	"..EHEHEHE..",
+]
+const FC_WARMUP := 300
+var fc_name := ""
+var fc_frames := 1800
+var fc_out := ""
+var fc_n := -1
+var fc_last := 0
+var fc_rows: Array = []
+var replay_path := ""
+## --report-at=N: write a report at frame N and quit (to test reports and replays).
+var report_frame := -1
+## --from=TICK: a replay runs the world alone (not drawn) up to this tick, then is timed.
+var fc_from := -1
+## Layers to hide (to see what each costs): world, fx, smoke, dust, stars, hud, post,
+## layers (every canvas layer), or parts of the world (station, rocks, ships, debris, flash).
+var fc_hide := PackedStringArray()
+
+
+func _frame_check_setup(_args: PackedStringArray) -> void:
+	var sc: Dictionary = FRAME_CHECKS.get(fc_name, {})
+	if sc.is_empty():
+		push_error("unknown frame check: " + fc_name)
+		get_tree().quit(2)
+		return
+	bot = true
+	# The film grade stays as set: the frame-rate watch would turn it off mid-run.
+	_fps_checked = true
+	_start(false)
+	world.unlocks = Parts.ORDER.duplicate()
+	world.bank = 5000
+	world.license = SimWorld.LICENSE_CELLS.size() - 1
+	_sync_screens(true)
+	var ld := ShipDesign.to_array(EnemyDesigner.from_rows(FC_SHIP)) if sc.big else []
+	pending_actions.append({"type": "launch", "player": me, "design": ld})
+
+
+func _frame_check_tick() -> void:
+	var now := Time.get_ticks_usec()
+	if fc_name == "replay":
+		_frame_check_replay(now)
+		return
+	var sc: Dictionary = FRAME_CHECKS[fc_name]
+	var s := world.player_ship(me) if world != null else null
+	if s == null:
+		return
+	if fc_n < 0:
+		# Launched: off to the scene, and start counting.
+		s.pos = sc.pos
+		fc_n = 0
+		Probe.on = true
+	# Kept whole and light, so the bot keeps fighting all run.
+	for c in s.cells:
+		s.cells[c].hp = s.cells[c].max
+	s.scrap = mini(s.scrap, 10)
+	_fc_hides()
+	if sc.far:
+		view.zoom_target = 0.0
+		view.zoom_by(1.0)
+	fc_n += 1
+	_frame_check_row(now, fc_n > FC_WARMUP)
+	if fc_n >= FC_WARMUP + fc_frames:
+		_frame_check_finish()
+
+
+## Leaves out the layers --fc-hide names, to see what each costs.
+func _fc_hides() -> void:
+	var layers := {"fx": view.fx, "smoke": view.smoke, "dust": view.backdrop, "stars": starfield, "hud": hud, "post": post}
+	for k in fc_hide:
+		if layers.has(k):
+			layers[k].visible = false
+		elif k == "world":
+			view.paint_world = false
+		elif k in ["station", "rocks", "ships", "debris", "flash"]:
+			view.skip[k] = true
+		elif k == "layers":
+			for n in get_children():
+				if n is CanvasLayer:
+					n.visible = false
+
+
+## A replay under the frame check: fast-forward to --from, then time every frame until
+## the recording (or --frames) runs out.
+func _frame_check_replay(now: int) -> void:
+	if fc_n < 0:
+		var ticks: Array = replay.ticks
+		var to := fc_from if fc_from >= 0 else int(replay.get("start_tick", 0))
+		while world.tick < to and _replay_i < ticks.size():
+			var r := _replay_tick()
+			var inputs := []
+			inputs.resize(world.players.size())
+			inputs[me] = r[0]
+			world.step(inputs, r[1])
+		print("replay: timing from tick ", world.tick)
+		fc_n = 0
+		Probe.on = true
+		fc_last = now
+		return
+	fc_n += 1
+	_fc_hides()
+	_frame_check_row(now, true)
+	if fc_n >= fc_frames or _replay_done():
+		_frame_check_finish()
+
+
+## Every row played and the recording's last tick reached.
+func _replay_done() -> bool:
+	var end: Dictionary = replay.get("end", {})
+	return _replay_i >= replay.ticks.size() and world.tick > int(end.get("tick", -1))
+
+
+func _frame_check_row(now: int, keep: bool) -> void:
+	var took := Probe.take()
+	if keep:
+		var cells := 0
+		for o in world.ships:
+			cells += o.cells.size()
+		took["frame"] = now - fc_last
+		took["eng.process"] = int(Performance.get_monitor(Performance.TIME_PROCESS) * 1000000.0)
+		took["eng.physics"] = int(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000000.0)
+		took["eng.objects"] = int(Performance.get_monitor(Performance.OBJECT_COUNT))
+		took["eng.nodes"] = int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+		took["draw_calls"] = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		took["primitives"] = int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+		took["gpu_us"] = int(RenderingServer.get_frame_setup_time_cpu() * 1000.0)
+		took["ships"] = world.ships.size()
+		took["cells"] = cells
+		took["shots"] = world.shots.size()
+		took["pickups"] = world.pickups.size()
+		took["rocks"] = world.rocks.size()
+		took["puffs"] = view.smoke.puffs.size()
+		took["tick"] = world.tick
+		took["zoom"] = snappedf(view.camera.zoom.x, 0.01)
+		fc_rows.append(took)
+	fc_last = now
+
+
+func _frame_check_finish() -> void:
+	if "--fc-tree" in OS.get_cmdline_user_args():
+		_fc_dump(get_tree().root)
+	var f := FileAccess.open(fc_out if fc_out != "" else "user://frame_check.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify({"name": fc_name, "frames": fc_rows}))
+	f.close()
+	get_tree().quit()
+
+
+func _fc_dump(n: Node) -> void:
+	if n is CanvasItem and not (n as CanvasItem).is_visible_in_tree():
+		return
+	if n is CanvasItem:
+		print("visible: ", n.get_path(), " ", n.get_class())
+	for k in n.get_children():
+		_fc_dump(k)
+
+
 ## The headless playtest pilot flies (and refits) the local ship.
 func _bot_input() -> Dictionary:
+	var pt := Probe.t()
+	var r := _bot_input_body()
+	Probe.add("bot", pt)
+	return r
+
+
+func _bot_input_body() -> Dictionary:
 	if pilot == null:
 		pilot = BotPilot.new(me)
 		pilot.wingmen = true
@@ -510,7 +920,7 @@ func _setup_input() -> void:
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"boost": [KEY_SHIFT], "dock": [KEY_E], "pause": [KEY_ESCAPE, KEY_P],
 		"fire_key": [KEY_SPACE], "mute": [KEY_F2], "photo": [KEY_F9], "map": [KEY_TAB], "ping": [KEY_Q], "cut_tow": [KEY_T], "autopilot": [KEY_H],
-		"strafe_left": [KEY_Z], "strafe_right": [KEY_C],
+		"strafe_left": [KEY_Z], "strafe_right": [KEY_C], "perf_meter": [KEY_F3], "report": [KEY_F8],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -832,6 +1242,12 @@ func _unhandled_input(e: InputEvent) -> void:
 		music.muted = muted or not music_on
 		menu.set_sound_label(_sound_text())
 		hud.message("Sound off" if muted else "Sound on")
+	if e.is_action_pressed("perf_meter"):
+		perf_meter.toggle()
+		get_viewport().set_input_as_handled()
+	if e.is_action_pressed("report"):
+		write_report()
+		get_viewport().set_input_as_handled()
 	if e.is_action_pressed("photo"):
 		# Photo mode: hide the HUD for a clean screenshot (F9 again brings it back).
 		photo_mode = not photo_mode
@@ -867,7 +1283,7 @@ func _start(resume: bool) -> void:
 	daily_day = -1
 	# The old campaign is kept, in case starting over was a mistake: the backup holds
 	# whichever campaign has the most flying time, so starting over twice keeps it.
-	if not resume and FileAccess.file_exists(SAVE_PATH):
+	if not resume and fc_name == "" and FileAccess.file_exists(SAVE_PATH):
 		var old := FileAccess.get_file_as_string(SAVE_PATH)
 		var prev = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH + ".bak")) if FileAccess.file_exists(SAVE_PATH + ".bak") else null
 		var cur = JSON.parse_string(old)
@@ -880,6 +1296,8 @@ func _start(resume: bool) -> void:
 	var world_seed := int(prof.get("seed", 0))
 	if world_seed == 0:
 		world_seed = int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
+	if fc_name != "":
+		world_seed = 7
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="):
 			world_seed = int(arg.substr(7))
@@ -888,6 +1306,7 @@ func _start(resume: bool) -> void:
 	if resume:
 		world.load_profile(prof)
 	world.difficulty = difficulty
+	_rec_begin(world_seed, prof, resume)
 	net = null
 	_enter_game(prof, resume)
 
@@ -1094,6 +1513,7 @@ func _cycle_difficulty() -> void:
 	difficulty = (difficulty + 1) % 3
 	if mode == Mode.PLAYING:
 		world.difficulty = difficulty
+		_rec_note("d", difficulty)
 		_save()
 	menu.set_difficulty_label(_difficulty_text())
 	_save_settings()
@@ -1161,6 +1581,8 @@ func _controls_text() -> String:
 
 
 func _physics_process(_delta: float) -> void:
+	if fc_name != "":
+		_frame_check_tick()
 	if mode == Mode.TITLE:
 		_title_attract()
 		return
@@ -1180,14 +1602,24 @@ func _physics_process(_delta: float) -> void:
 	if net != null:
 		_net_tick(inp, acts)
 		return
+	if not replay.is_empty() and not _replay_done():
+		var r := _replay_tick()
+		inp = r[0]
+		acts = r[1]
+	elif not rec.is_empty():
+		inp = _rec_tick(inp, acts)
 	var inputs := []
 	inputs.resize(world.players.size())
 	inputs[me] = inp
+	var pt := Probe.t()
 	world.step(inputs, acts)
+	Probe.add("sim", pt)
+	pt = Probe.t()
 	view.on_events(world.events)
 	_handle_events(world.events)
 	_sync_screens()
 	_after_step()
+	Probe.add("ui.events", pt)
 
 
 func _net_tick(inp: Dictionary, acts: Array) -> void:
@@ -1607,7 +2039,7 @@ func _handle_events(events: Array) -> void:
 # ---------------------------------------------------------------- saving
 
 func _save() -> void:
-	if world == null or mode != Mode.PLAYING or world.arena:
+	if world == null or mode != Mode.PLAYING or world.arena or fc_name != "":
 		return
 	# In co-op only the host keeps the campaign.
 	if net != null and not net.is_host():

@@ -71,6 +71,12 @@ func step(delta: float) -> void:
 
 
 func _draw() -> void:
+	var pt := Probe.t()
+	_paint()
+	Probe.add("draw.smoke", pt)
+
+
+func _paint() -> void:
 	for p in puffs:
 		var k: float = p[2] / p[3]
 		var r: float = p[4] * (2.2 - 1.2 * k)
