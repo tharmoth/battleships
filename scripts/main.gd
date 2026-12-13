@@ -674,9 +674,28 @@ func _after_step() -> void:
 		sfx.play("alarm", -6.0, 1.2, 1.0)
 	was_critical = critical
 	music.intensity = _threat(s)
+	_band_warning(s)
 	# The shipyard's goal line counts down to the next Dreadnought.
 	if frames % 30 == 0 and goals != null and world.players[me].state == "docked":
 		shipyard.set_goal(goals.text(world))
+
+
+## Warns once each time a captain crosses into a band of danger beyond their ship.
+var last_band := 0
+
+
+func _band_warning(s: SimShip) -> void:
+	if s == null:
+		last_band = 0
+		return
+	var band := mini(int(SimWorld.tier_at(s.pos)), SimWorld.DANGER.size() - 1)
+	if band > last_band:
+		var fit := SimWorld.fit_tier(ShipDesign.cost(world.players[me].design))
+		if band > fit:
+			hud.message("Entering %s space. Your ship is built for %s space." % [SimWorld.DANGER[band], SimWorld.DANGER[fit]], Color(1.0, 0.55, 0.4), 5.0)
+		elif band == fit and band >= 2:
+			hud.message("Entering %s space: as deep as your ship should go." % SimWorld.DANGER[band], Color(1.0, 0.85, 0.4), 4.0)
+	last_band = band
 
 
 ## How hard the music should drive: enemies hunting this ship, more for the boss.
