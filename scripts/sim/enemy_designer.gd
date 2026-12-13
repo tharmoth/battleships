@@ -67,7 +67,7 @@ static var force_layout := -1
 const DREADNOUGHT_NAMES := ["Dreadnought", "Carrier", "Lancer"]
 const GLYPHS := {"A": "armor", "B": "bridge", "H": "hull", "E": "engine", "G": "gyro",
 	"R": "reactor", "T": "battery", "C": "cannon", "L": "laser", "M": "missile",
-	"F": "flak", "P": "pdc", "S": "shield", "X": "tractor", "Q": "repair", "W": "railgun", "K": "rocket", "N": "antenna", "Y": "tracker", "I": "ion", "Z": "plate", "U": "fusion", "D": "drone_bay", "V": "prow", "J": "intake", "O": "cargo"}
+	"F": "flak", "P": "pdc", "S": "shield", "X": "tractor", "Q": "repair", "W": "railgun", "K": "rocket", "N": "antenna", "Y": "tracker", "I": "ion", "Z": "plate", "U": "fusion", "D": "drone_bay", "V": "prow", "J": "intake", "O": "cargo", "r": "rcs"}
 
 
 ## Who flies out here. Each sector belongs to one faction; each builds and fights its own way.

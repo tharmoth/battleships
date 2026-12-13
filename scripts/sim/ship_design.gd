@@ -85,6 +85,19 @@ static func starter() -> Dictionary:
 	])
 
 
+## Intakes with at least one open side (only those can take scrap in).
+static func open_intakes(cells: Dictionary) -> int:
+	var n := 0
+	for c in cells:
+		if cells[c] != "intake":
+			continue
+		for nb in NEIGHBOURS:
+			if not cells.has(c + nb):
+				n += 1
+				break
+	return n
+
+
 ## Whether two designs have the same parts in the same places.
 static func same(a: Dictionary, b: Dictionary) -> bool:
 	if a.size() != b.size():
@@ -181,7 +194,7 @@ static func stats(cells: Dictionary) -> Dictionary:
 		"mass": 0.0, "thrust": 0.0, "torque": 0.0, "gen": 0.0, "cap": 0.0, "shield": 0.0,
 		"magnet": 0.0, "repair": 0.0, "engine_drain": 0.0, "upkeep": 0.0, "hp": 0.0,
 		"weapons": 0, "dps": 0.0, "cost": 0, "cells": cells.size(), "sensor": 0.0, "track": 0.0, "drones": 0,
-		"hold": 0, "intakes": 0,
+		"hold": 0, "intakes": 0, "strafe": 0.0,
 	}
 	for c in cells:
 		var d: Dictionary = Parts.get_def(cells[c])
@@ -193,6 +206,7 @@ static func stats(cells: Dictionary) -> Dictionary:
 		s.shield += float(d.get("shield", 0.0))
 		s.magnet += float(d.get("magnet", 0.0))
 		s.hold += int(d.get("hold", 0))
+		s.strafe += float(d.get("strafe", 0.0))
 		if cells[c] == "intake":
 			s.intakes += 1
 		s.repair += float(d.get("repair", 0.0))

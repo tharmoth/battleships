@@ -13,6 +13,8 @@ signal difficulty_toggled
 signal help_pressed
 signal shake_toggled
 signal records_pressed
+## "Report lag": the game writes (or, on the web, downloads) a report to send.
+signal report_pressed
 signal arena_pressed
 signal daily_pressed
 signal abandon_pressed
@@ -175,9 +177,10 @@ func _rebuild() -> void:
 			var ab := _small("Abandon ship: the pod flies home, the hold stays in the wreck", func(): abandon_pressed.emit())
 			ab.add_theme_color_override("font_color", Color(1.0, 0.55, 0.4))
 			buttons.add_child(ab)
+		buttons.add_child(_small("Report lag or a bug: saves a file to send  [F8]", func(): report_pressed.emit()))
 		var leave := "Leave game" if online else ("End the run" if arena else "Save and quit to title")
 		buttons.add_child(_big(leave, func(): quit_to_title.emit()))
-		footer.text = "Classic: W thrusts along the ship's heading, S reverses, A/D turn.\nTwin-stick: WASD moves the way you press, the ship turns to follow.\nEither way: mouse aims, left click fires, Shift boosts, E docks, wheel zooms."
+		footer.text = "Classic: W thrusts along the ship's heading, S reverses, A/D turn (it keeps spinning until you counter-turn, unless a gyro holds it). Z / C strafe.\nTwin-stick: WASD moves the way you press, the ship turns to follow.\nEither way: mouse aims, left click fires, Shift boosts, E docks, wheel zooms."
 	else:
 		if has_save:
 			buttons.add_child(_big("Continue campaign  [C]", func(): continue_pressed.emit()))
@@ -285,8 +288,10 @@ func _draw() -> void:
 	# A soft dark pool so the gunmetal hull reads over the station behind.
 	for i in 6:
 		draw_circle(c, 120.0 - 16.0 * i, Color(0, 0, 0, 0.12))
-	draw_set_transform(c, PI * 0.5 + sin(t * 0.4) * 0.12, Vector2.ONE * showcase_scale)
+	ShipArt.xf = Transform2D(PI * 0.5 + sin(t * 0.4) * 0.12, Vector2.ONE * showcase_scale, 0.0, c)
+	draw_set_transform_matrix(ShipArt.xf)
 	ShipArt.draw_design(self, showcase, Vector2.ZERO, 1.0, t, 1)
+	ShipArt.xf = Transform2D.IDENTITY
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

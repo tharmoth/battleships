@@ -116,11 +116,20 @@ func think(w: SimWorld) -> Array:
 		inp["fire"] = d < 680.0
 	elif pick != null:
 		# Fly the intake, not the middle of the ship, onto the scrap.
+		# Come in slowly, nose (and intake) first: a bump with the hull sends it flying.
 		var mouth := _intake(s)
 		var to_pick := pick.pos - (s.pos + mouth)
-		inp["move"] = to_pick.normalized()
-		if to_pick.length() < 140.0 and s.vel.length() > 160.0 and s.vel.dot(to_pick) > 0.0:
-			inp["move"] = (to_pick.normalized() - s.vel.normalized() * 0.6).normalized()
+		var dist := to_pick.length()
+		var dir := to_pick / maxf(dist, 1.0)
+		var rel := s.vel - pick.vel
+		var closing := rel.dot(dir)
+		var drift := rel - dir * closing
+		var want := clampf(dist * 0.9, 50.0, 260.0)
+		var mv := dir * clampf((want - closing) / 120.0, 0.0, 1.0) - drift / 260.0
+		inp["move"] = mv.limit_length(1.0) if mv.length() > 0.12 else Vector2.ZERO
+		if dist < 220.0 and s.f.dot(dir) < 0.8:
+			# Line up first.
+			inp["move"] = dir * 0.15
 	elif civ != null:
 		var spot := civ.pos + civ.vel * 1.5 + VMath.right_of(civ.f) * 220.0
 		var to_spot := spot - s.pos
@@ -167,8 +176,11 @@ func _nearest_enemy(w: SimWorld, s: SimShip, r: float) -> SimShip:
 	var best: SimShip = null
 	var bd := r * r
 	for o in w.ships:
-		if o.team == 1 and o.alive:
+		if o.team == 1 and o.alive and o.kind != "wreck" and o.kind != "cache":
 			var d := (o.pos - s.pos).length_squared()
+			# Scavengers bolt: only worth a shot when they come close.
+			if o.kind == "scavenger" and d > (650.0 * 650.0 if int(o.stats.get("weapons", 0)) > 0 else 400.0 * 400.0):
+				continue
 			if d < bd:
 				bd = d
 				best = o
@@ -229,7 +241,7 @@ static func score(d: Dictionary) -> float:
 			raw *= 0.5
 		if int(wpn.get("pierce", 0)) > 1:
 			raw *= 2.0
-		dps += raw * clampf(float(wpn.range) / 620.0, 0.3, 1.0)
+		dps += raw * clampf(float(wpn.get("reach", wpn.range)) / 620.0, 0.3, 1.0)
 	return dps * eff * sqrt(hp) * mob * maxf(0.3, 1.0 - exposed * 0.03)
 
 
@@ -253,7 +265,8 @@ func refit(w: SimWorld) -> Dictionary:
 			var nd := d.duplicate()
 			nd[c] = "cargo"
 			nd[ShipDesign.mirrored(c)] = "cargo"
-			if nd.size() <= w.max_cells() and ShipDesign.errors(nd, w.unlocks, true, w.max_cells()).is_empty():
+			if nd.size() <= w.max_cells() and ShipDesign.errors(nd, w.unlocks, true, w.max_cells()).is_empty() \
+					and (ShipDesign.open_intakes(nd) > 0 or ShipDesign.open_intakes(d) == 0):
 				spot = c
 		if spot.x == 999:
 			break
@@ -280,6 +293,9 @@ func refit(w: SimWorld) -> Dictionary:
 				if c.x != 0:
 					nd[ShipDesign.mirrored(c)] = part
 				if nd.size() > w.max_cells() or not ShipDesign.errors(nd, w.unlocks, true, w.max_cells()).is_empty():
+					continue
+				# Never wall in the intake.
+				if ShipDesign.open_intakes(nd) == 0 and ShipDesign.open_intakes(d) > 0:
 					continue
 				# Compact ships hold together better than long spines.
 				var gain := (score(nd) - base) / float(cost * n) / (1.0 + 0.25 * Vector2(c).length())

@@ -8,6 +8,7 @@
 ##   gen       energy generated per second
 ##   cap       energy storage
 ##   thrust    forward force (engines)
+##   strafe    sideways force (manoeuvring thrusters)
 ##   torque    turning force
 ##   drain     energy per second while thrusting (engines) or working (repair, shield regen)
 ##   weapon    a weapon block (see WEAPON fields below)
@@ -24,7 +25,10 @@
 ##
 ## WEAPON fields: kind (cannon, laser, missile, rocket, pdc, flak, rail), cooldown (s), damage,
 ##   speed (shot speed), ttl (s), spread (rad), energy (per shot), range, turn (turret rad/s),
-##   splash (radius), auto (fires on its own at nearby threats), pierce (parts a shot passes through).
+##   splash (radius), auto (fires on its own at nearby threats), pierce (parts a shot passes through),
+##   drift (rad/s a round wanders in flight), falloff (share of damage lost by the end of its flight),
+##   homing (rad/s a rocket steers toward the locked target), reach (where it still hits
+##   hard: raiders close to this rather than its full range).
 class_name Parts
 extends RefCounted
 
@@ -55,7 +59,12 @@ const DEFS := {
 	"gyro": {
 		"name": "Gyro", "cost": 10, "mass": 1.0, "hp": 14, "torque": 9.0,
 		"color": Color(0.6, 0.9, 0.5), "start": false,
-		"desc": "Turns the ship faster.",
+		"desc": "Turns the ship faster, and holds it steady: without one, a ship keeps spinning after you let go of the turn.",
+	},
+	"rcs": {
+		"name": "Thrusters", "cost": 12, "mass": 0.8, "hp": 10, "torque": 4.0, "strafe": 1800.0,
+		"color": Color(0.75, 0.85, 1.0), "start": true,
+		"desc": "Manoeuvring thrusters: a strong sideways push (Z / C) and a little extra turn. They don't stop a spin; a gyro does.",
 	},
 	"reactor": {
 		"name": "Reactor", "cost": 24, "mass": 3.0, "hp": 30, "gen": 9.0, "explode": [50.0, 16.0],
@@ -69,10 +78,10 @@ const DEFS := {
 	},
 	"cannon": {
 		"name": "Cannon", "cost": 16, "mass": 2.0, "hp": 18,
-		"weapon": {"kind": "cannon", "cooldown": 0.32, "damage": 6.0, "speed": 760.0, "ttl": 0.85,
-			"spread": 0.035, "energy": 1.4, "range": 620.0, "turn": 5.0},
+		"weapon": {"kind": "cannon", "cooldown": 0.24, "damage": 5.0, "speed": 820.0, "ttl": 1.1,
+			"spread": 0.02, "energy": 1.1, "range": 860.0, "reach": 480.0, "turn": 6.0, "drift": 0.45, "falloff": 0.55},
 		"color": Color(0.95, 0.75, 0.35), "start": true,
-		"desc": "Fast turret shots. The workhorse.",
+		"desc": "A rapid little defence gun: long reach, tight and hard-hitting up close, wandering and weak far out. Knocks down rockets and missiles too.",
 	},
 	"laser": {
 		"name": "Laser", "cost": 32, "mass": 2.0, "hp": 14,
@@ -82,10 +91,10 @@ const DEFS := {
 	},
 	"rocket": {
 		"name": "Rocket Pod", "cost": 22, "mass": 2.2, "hp": 16,
-		"weapon": {"kind": "rocket", "cooldown": 1.5, "damage": 22.0, "speed": 430.0, "ttl": 1.9,
-			"spread": 0.02, "energy": 3.0, "range": 780.0, "turn": 4.0, "splash": 26.0},
+		"weapon": {"kind": "rocket", "cooldown": 1.5, "damage": 22.0, "speed": 470.0, "ttl": 2.0,
+			"spread": 0.02, "energy": 3.0, "range": 820.0, "turn": 4.0, "splash": 26.0, "homing": 1.8},
 		"color": Color(1.0, 0.6, 0.35), "start": false,
-		"desc": "Unguided rockets: slow and hard-hitting, with a small blast. Lead your target. Point defence can shoot them down.",
+		"desc": "Hard-hitting rockets with a small blast. They lock onto the enemy nearest your cursor and curve after it, more lazily than missiles. Point defence can shoot them down.",
 	},
 	"missile": {
 		"name": "Missile Rack", "cost": 38, "mass": 2.8, "hp": 16,
@@ -97,7 +106,7 @@ const DEFS := {
 	"flak": {
 		"name": "Flak", "cost": 26, "mass": 2.6, "hp": 20,
 		"weapon": {"kind": "flak", "cooldown": 0.9, "damage": 4.0, "speed": 620.0, "ttl": 0.55,
-			"spread": 0.22, "energy": 3.0, "range": 340.0, "turn": 4.0, "pellets": 5},
+			"spread": 0.22, "energy": 3.0, "range": 340.0, "turn": 4.0, "pellets": 5, "falloff": 0.4},
 		"color": Color(1.0, 0.85, 0.55), "start": false,
 		"desc": "A short-range shotgun burst. Shreds hulls up close.",
 	},
@@ -185,7 +194,7 @@ const DEFS := {
 }
 
 ## The order parts appear in the shipyard palette.
-const ORDER := ["bridge", "hull", "armor", "engine", "gyro", "reactor", "battery", "intake", "cargo",
+const ORDER := ["bridge", "hull", "armor", "engine", "rcs", "gyro", "reactor", "battery", "intake", "cargo",
 	"cannon", "flak", "laser", "rocket", "ion", "missile", "railgun", "pdc", "shield", "tractor", "repair",
 	"drone_bay", "antenna", "tracker", "plate", "prow", "fusion"]
 

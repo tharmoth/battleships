@@ -31,7 +31,17 @@ const LOST_CARGO_TIME := 300.0
 const SECTOR_RESPAWN := 75.0
 const PICKUP_RADIUS := 140.0
 ## How far an intake draws scrap in, and how close it must come to be swallowed.
-const INTAKE_PULL := 50.0
+const INTAKE_PULL := 32.0
+## Mass each scrap carried adds to a captain's ship.
+const CARGO_MASS := 0.06
+## How lively scrap is off the hull (1 = a perfect bounce).
+const SCRAP_BOUNCE := 0.9
+## Sideways push from the bridge's own jets, as a share of the main thrust.
+const STRAFE_BASE := 0.12
+## How quickly a captain's ship spins up (times its top turn rate, per second), and
+## the spin below which it settles by itself with no gyro aboard.
+const SPIN_ACCEL := 2.5
+const SPIN_SETTLE := 0.35
 const INTAKE_MOUTH := 20.0
 ## Share of a part's cost dropped as scrap when it is shot away, or falls off whole.
 const DROP_DESTROYED := 0.12
@@ -290,6 +300,7 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 	for i in players.size():
 		_control_player(i, inputs[i] if i < inputs.size() else null)
 	SimDrones.step(self)
+	var pt := Probe.t()
 	# Over a copy: a mine that goes off mid-loop mustn't make the next ship miss its turn.
 	for s in ships.duplicate():
 		if not s.alive:
@@ -304,6 +315,11 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 		elif s.kind == "mine":
 			_mine_ai(s)
 			continue
+		elif s.kind == "cache":
+			SimScavengers.hold_still(s)
+			continue
+		elif s.kind == "scavenger":
+			SimScavengers.think(self, s)
 		elif s.kind == "civilian":
 			if SimEscort.is_escort(self, s):
 				SimEscort.think(self, s)
@@ -315,21 +331,34 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 			continue
 		if s.face != Vector2.ZERO:
 			s.face = steer_around_rocks(s.pos, s.radius, s.face)
+	Probe.add("sim.ai", pt)
+	pt = Probe.t()
 	for s in ships:
 		if s.alive:
 			_step_ship(s)
 	_step_tows()
 	_station_guns()
+	Probe.add("sim.ships", pt)
+	pt = Probe.t()
 	_step_shots()
 	_process_blasts()
+	Probe.add("sim.shots", pt)
+	pt = Probe.t()
 	_separate_ships()
 	_rock_collisions()
+	Probe.add("sim.collide", pt)
+	pt = Probe.t()
 	_step_pickups()
+	Probe.add("sim.pickups", pt)
+	pt = Probe.t()
 	_structure()
 	_flush_rocks()
 	_respawns()
+	Probe.add("sim.structure", pt)
 	if tick % 30 == 1:
+		pt = Probe.t()
 		_manage_sectors()
+		Probe.add("sim.sectors", pt)
 		if arena:
 			SimArena.step(self)
 		else:
@@ -570,13 +599,20 @@ func _step_ship(s: SimShip) -> void:
 			var cell: Dictionary = s.cells[worst]
 			cell.hp = minf(cell.max * cap, cell.hp + rep * 0.25)
 			s.energy -= rep * 0.25 * 0.5
+	# A hold full of scrap is heavy: slower to push and to turn.
+	var mass: float = maxf(float(st.mass), 0.5)
+	if s.kind == "player":
+		mass += float(s.scrap) * CARGO_MASS
 	# Turning.
-	var rate := s.turn_rate()
 	var before := s.f
-	if s.face != Vector2.ZERO:
-		s.f = VMath.turn_toward(s.f, s.face.normalized(), rate * DT)
-	elif s.turn != 0.0:
-		s.f = VMath.rotate_small(s.f, s.turn * rate * DT).normalized()
+	if s.kind == "player":
+		_spin_player(s, ShipDesign.turn_rate(float(st.torque), mass))
+	else:
+		var rate := s.turn_rate()
+		if s.face != Vector2.ZERO:
+			s.f = VMath.turn_toward(s.f, s.face.normalized(), rate * DT)
+		elif s.turn != 0.0:
+			s.f = VMath.rotate_small(s.f, s.turn * rate * DT).normalized()
 	s.turning = VMath.side(before, s.f) / DT
 	# Thrust.
 	var t := clampf(s.thrust, -0.5, 1.0)
@@ -592,14 +628,40 @@ func _step_ship(s: SimShip) -> void:
 			mult *= 0.35
 			s.energy = 0.0
 	s.burning = power > 0.05
-	var mass: float = maxf(float(st.mass), 0.5)
 	if not perks.is_empty() and s.kind == "player" and "thrusters" in perks:
 		mult *= SimPerks.THRUST
-	var acc := (s.f * t + VMath.right_of(s.f) * s.strafe * 0.5) * float(st.thrust) * mult * s.drive / mass
+	# Sideways: weak bridge jets, unless the ship carries manoeuvring thrusters.
+	var side_force := float(st.thrust) * STRAFE_BASE + float(st.get("strafe", 0.0))
+	var acc := (s.f * t * float(st.thrust) + VMath.right_of(s.f) * s.strafe * side_force) * mult * s.drive / mass
 	s.vel += acc * DT
 	s.vel -= s.vel * ShipDesign.DRAG * DT
 	s.pos += s.vel * DT
 	_ship_weapons(s)
+
+
+## A captain's ship turns with momentum. Turning spins it up; let go and it keeps
+## spinning, unless a gyro holds it steady (or it is barely turning, and settles).
+## Pointing at something (stick, touch, autopilot) flies the turn and catches it.
+func _spin_player(s: SimShip, rate: float) -> void:
+	var accel := rate * SPIN_ACCEL
+	var gyros := ShipDesign.count(s.design(), "gyro")
+	if s.face != Vector2.ZERO:
+		var want := s.face.normalized()
+		var err := VMath.angle_to(s.f, want)
+		# The fastest spin that can still be stopped in time.
+		var stop := sqrt(2.0 * accel * absf(err)) * signf(err)
+		s.spin = move_toward(s.spin, clampf(stop, -rate, rate), accel * DT)
+		if absf(err) < 0.02 and absf(s.spin) < 0.3:
+			s.spin = 0.0
+			s.f = want
+	elif s.turn != 0.0:
+		s.spin = clampf(s.spin + s.turn * accel * DT, -rate, rate)
+	elif gyros > 0:
+		s.spin = move_toward(s.spin, 0.0, accel * (1.0 + 0.5 * float(gyros)) * DT)
+	elif absf(s.spin) < SPIN_SETTLE:
+		s.spin = move_toward(s.spin, 0.0, SPIN_SETTLE * 3.0 * DT)
+	s.spin = clampf(s.spin, -rate, rate)
+	s.f = VMath.rotate_small(s.f, s.spin * DT).normalized()
 
 
 func _ship_weapons(s: SimShip) -> void:
@@ -707,6 +769,14 @@ func _fire(s: SimShip, wp: Vector2, dir: Vector2, w: Dictionary, target: SimShip
 		sh.speed = speed * (1.0 + (rng.rand_float() - 0.5) * (0.15 if pellets > 1 else 0.0))
 		sh.ttl = float(w.ttl)
 		sh.damage = float(w.damage)
+		sh.base_damage = sh.damage
+		sh.falloff = float(w.get("falloff", 0.0))
+		sh.drift = float(w.get("drift", 0.0)) * (rng.rand_float() - 0.5) * 2.0
+		sh.carry = s.vel
+		# Raider rockets track more lazily than a captain's.
+		sh.homing = float(w.get("homing", 0.0)) * (0.6 if s.team == 1 else 1.0)
+		if sh.homing > 0.0:
+			sh.target_id = target.id if target != null else s.target_id
 		sh.gunnery = gun
 		sh.splash = float(w.get("splash", 0.0))
 		sh.pierce = int(w.get("pierce", 0))
@@ -918,6 +988,14 @@ func _step_shots() -> void:
 			continue
 		if sh.kind == "missile":
 			_steer_missile(sh)
+		elif sh.homing > 0.0:
+			_steer_rocket(sh)
+		sh.age += DT
+		if sh.drift != 0.0:
+			sh.vel = sh.carry + VMath.rotate_small(sh.vel - sh.carry, sh.drift * DT)
+		if sh.falloff > 0.0:
+			var flown := clampf(sh.age / maxf(sh.age + sh.ttl, 0.01), 0.0, 1.0)
+			sh.damage = sh.base_damage * (1.0 - sh.falloff * clampf((flown - 0.3) / 0.7, 0.0, 1.0))
 		var prev := sh.pos
 		sh.pos += sh.vel * DT
 		sh.ttl -= DT
@@ -954,6 +1032,21 @@ func _steer_missile(sh: SimShot) -> void:
 		dir = VMath.turn_toward(dir, want, 3.2 * DT)
 	speed = minf(sh.speed, speed + sh.speed * 1.5 * DT)
 	sh.vel = dir * speed
+
+
+## A rocket curves after its lock at a fixed speed (relative to the ship that fired it).
+func _steer_rocket(sh: SimShot) -> void:
+	var t := get_ship(sh.target_id)
+	if t == null or not t.alive or sh.age < 0.12:
+		return
+	var own := sh.vel - sh.carry
+	var speed := own.length()
+	if speed < 1.0:
+		return
+	var dir := own / speed
+	var at := VMath.lead(sh.pos, t.pos, t.vel - sh.carry, speed)
+	dir = VMath.turn_toward(dir, (at - sh.pos).normalized(), sh.homing * DT)
+	sh.vel = sh.carry + dir * speed
 
 
 func _shot_hits(sh: SimShot, prev: Vector2) -> void:
@@ -1142,8 +1235,9 @@ func _structure() -> void:
 			_spill_cargo(s)
 		# No guns and no engines left: the crew abandons ship, and whoever crippled it
 		# gets the kill (rather than chasing a bare bridge round the sector).
+		# So does a crew left with no guns and a third of their ship shot away.
 		if s.team == 1 and s.last_hit_by >= 0 and s.kind in ABANDONS and int(s.stats.get("weapons", 0)) == 0 \
-				and ShipDesign.count(s.design(), "engine") == 0:
+				and (ShipDesign.count(s.design(), "engine") == 0 or s.cells.size() <= int(s.ai.get("n0", 99)) * 2 / 3):
 			dead.append(s)
 	for s in dead:
 		_kill(s)
@@ -1175,7 +1269,7 @@ func _kill(s: SimShip) -> void:
 				pickups[k].lost = true
 				pickups[k].ttl = LOST_CARGO_TIME
 	# Breaking up a derelict isn't a kill: no tally, medal or job credit for it.
-	var crewed := s.kind != "wreck"
+	var crewed := s.kind != "wreck" and s.kind != "cache"
 	# A bandit crew's stash: what makes hunting pay far better than mining.
 	if s.team == 1 and s.kind in ABANDONS and not arena:
 		_drop_scrap(s.pos, s.vel, int(float(s.ai.get("worth", 0)) * BOUNTY_SHARE))
@@ -1316,7 +1410,7 @@ func _contact_cell(s: SimShip, toward: Vector2) -> Vector2i:
 func _drop_scrap(at: Vector2, base_vel: Vector2, value: int) -> void:
 	if value <= 0:
 		return
-	var pieces := clampi(int(ceil(float(value) / 6.0)), 1, 6)
+	var pieces := clampi(int(ceil(float(value) / 12.0)), 1, 5)
 	var left := value
 	for i in pieces:
 		var v := left / (pieces - i)
@@ -1337,7 +1431,7 @@ func _step_pickups() -> void:
 	# Where each captain's intakes are this tick.
 	var mouths: Array = []
 	for s in ships:
-		if s.alive and s.kind == "player":
+		if s.alive and (s.kind == "player" or s.kind == "scavenger"):
 			collectors.append(s)
 			var m: Array = []
 			for c in s.cells:
@@ -1361,6 +1455,9 @@ func _step_pickups() -> void:
 		for k in collectors.size():
 			var s := collectors[k]
 			var d := s.pos - p.pos
+			var captain := s.kind == "player"
+			if p.kind != "scrap" and not captain:
+				continue
 			if p.kind != "scrap":
 				# Plans are light: any part of the ship catches them.
 				var pull: float = PICKUP_RADIUS + float(s.stats.magnet) + s.radius
@@ -1377,7 +1474,7 @@ func _step_pickups() -> void:
 				else:
 					p.vel += d / maxf(dist, 1.0) * 1500.0 * DT
 				break
-			var reach := INTAKE_PULL * (SimPerks.MAGNET if magnet_perk else 1.0) + float(s.stats.magnet)
+			var reach := INTAKE_PULL * (SimPerks.MAGNET if magnet_perk and captain else 1.0) + float(s.stats.magnet)
 			if d.length_squared() > (s.radius + reach) * (s.radius + reach):
 				continue
 			var room := int(s.stats.get("hold", 0)) - s.scrap
@@ -1398,6 +1495,11 @@ func _step_pickups() -> void:
 						p.alive = false
 					# A captain's own lost hold was counted when first picked up.
 					var gain := got
+					if not captain:
+						# A scavenger's: stolen, and back out when it is shot.
+						s.scrap = mini(s.scrap + got, int(s.stats.get("hold", 0)))
+						events.append({"t": "stolen", "ship": s.id, "value": got, "pos": p.pos})
+						break
 					if salvage_perk and not p.lost:
 						gain = int(round(float(got) * SimPerks.SALVAGE))
 					s.scrap = mini(s.scrap + gain, int(s.stats.get("hold", 0)))
@@ -1407,7 +1509,7 @@ func _step_pickups() -> void:
 				else:
 					p.vel += (mouth - p.pos) / maxf(dist, 1.0) * 1500.0 * DT
 				break
-			if _bounce_off_hull(s, p) and (room <= 0 or int(s.stats.intakes) == 0) and s.owner >= 0 and s.owner < players.size():
+			if _bounce_off_hull(s, p) and captain and (room <= 0 or int(s.stats.intakes) == 0) and s.owner >= 0 and s.owner < players.size():
 				var pl: Dictionary = players[s.owner]
 				if tick >= int(pl.get("full_note", 0)):
 					pl["full_note"] = tick + 6 * TICK_RATE
@@ -1442,11 +1544,12 @@ func _bounce_off_hull(s: SimShip, p: SimPickup) -> bool:
 		n = p.pos - s.pos
 	n = n.normalized() if n.length_squared() > 0.01 else s.f
 	p.pos = cw + n * Parts.CELL * 0.8
+	# Knocked away, harder the faster you hit it: miss the intake and it goes flying.
 	var rel := p.vel - s.vel
 	var vn := rel.dot(n)
 	if vn < 0.0:
-		p.vel -= n * vn * 1.4
-	p.vel += n * 20.0
+		p.vel -= n * vn * (1.0 + SCRAP_BOUNCE)
+	p.vel += n * (12.0 + absf(vn) * 0.5)
 	return true
 
 
@@ -1630,7 +1733,7 @@ func _spawn_enemy(design: Dictionary, at: Vector2, kind: String, tier: float, se
 		var w := Parts.weapon(s.cells[c].id)
 		if w.is_empty() or w.get("auto", false):
 			continue
-		lo = minf(lo, float(w.range))
+		lo = minf(lo, float(w.get("reach", w.range)))
 		hi = maxf(hi, float(w.range))
 	if hi == 0.0:
 		lo = 300.0
@@ -1790,6 +1893,16 @@ func _ensure_sector(sc: Vector2i) -> void:
 	elif has_fort(sc) and not SimOutposts.alive(self, sc):
 		n = mini(n, 0 if green else 2)
 		sec.ids.append(SimOutposts.spawn(self, sc, srng, faction).id)
+	# Nearest home only scavengers work; a band out, packs of them (one armed) share
+	# the space with lone raiders.
+	var scav := tier < SimScavengers.BAND or (tier < SimScavengers.ARMED_BAND and srng.chance(0.5))
+	if scav and ace < 0 and not has_fort(sc) and not has_graveyard(sc):
+		var count := 1 + srng.range_i(0, 1 if green else 2)
+		if n == 0 and srng.chance(0.4):
+			count = 0
+		if count > 0:
+			sec.ids.append_array(SimScavengers.spawn_pack(self, sc, srng, tier, tier >= SimScavengers.BAND, count))
+		n = 0
 	for i in n:
 		var role := "hauler" if srng.chance(0.12) else "raider"
 		var budget := int(enemy_budget(tier) * srng.range_f(0.85, 1.15))

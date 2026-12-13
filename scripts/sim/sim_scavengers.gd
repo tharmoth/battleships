@@ -1,0 +1,158 @@
+## Scavengers: little scrap thieves that work the space nearest the station.
+## They don't fight (the ones a band farther out carry one gun); they race captains to
+## floating scrap, follow a captain who is breaking rocks, and run full loads back to a
+## cache in their sector. Shoot one and everything it stole spills out; break open the
+## cache and you get the lot.
+class_name SimScavengers
+extends RefCounted
+
+## Below this danger tier only scavengers fly; below ARMED_BAND, packs of armed
+## scavengers share the space with lone raiders.
+const BAND := 0.75
+const ARMED_BAND := 1.5
+## Most a cache holds.
+const CACHE_CAP := 240
+## How far a scavenger looks for scrap, and how close a captain gets before it bolts.
+const SNIFF := 900.0
+const SHY := 240.0
+## How far a scavenger trails a captain, waiting for something to fall out of a rock.
+const TRAIL := 420.0
+## How close a captain comes before an armed scavenger opens fire.
+const SNAP := 380.0
+
+const UNARMED := [[0, -1, "intake"], [0, 0, "bridge"], [-1, 0, "cargo"], [1, 0, "hull"], [0, 1, "engine"]]
+const ARMED := [[0, -1, "intake"], [0, 0, "bridge"], [-1, 0, "cargo"], [1, 0, "cannon"], [0, 1, "engine"]]
+const CACHE := [[0, 0, "bridge"], [-1, 0, "cargo"], [1, 0, "cargo"], [0, -1, "cargo"], [0, 1, "cargo"],
+	[-1, -1, "hull"], [1, -1, "hull"], [-1, 1, "hull"], [1, 1, "hull"]]
+
+
+## Fills a sector with a scavenger pack and its cache. Returns the ids it made.
+static func spawn_pack(w: SimWorld, sc: Vector2i, srng: SimRng, tier: float, armed: bool, count: int) -> Array:
+	var ids: Array = []
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR
+	var spot := center + Vector2(srng.range_f(-500.0, 500.0), srng.range_f(-500.0, 500.0))
+	for k in 6:
+		if w.rock_at(spot, 90.0) == null and spot.length() > SimWorld.SAFE_RADIUS + 400.0:
+			break
+		spot = center + Vector2(srng.range_f(-600.0, 600.0), srng.range_f(-600.0, 600.0))
+	var cache := w._spawn_enemy(ShipDesign.from_array(CACHE), spot, "cache", tier, sc)
+	cache.ai = {}
+	cache.vel = Vector2.ZERO
+	cache.energy = 0.0
+	cache.scrap = int(12.0 + tier * 18.0)
+	cache.name = "Scavenger cache"
+	ids.append(cache.id)
+	for i in count:
+		var d := ShipDesign.from_array(ARMED if armed and i == 0 else UNARMED)
+		var at := spot + VMath.rotate(Vector2(0, -1), srng.range_f(0.0, 6.28)) * srng.range_f(120.0, 380.0)
+		var s := w._spawn_enemy(d, at, "scavenger", tier, sc)
+		s.faction = "scrappers"
+		s.ai["cache"] = cache.id
+		s.ai["mode"] = "forage"
+		s.scrap = srng.range_i(2, 8)
+		ids.append(s.id)
+	return ids
+
+
+## One scavenger's turn.
+static func think(w: SimWorld, s: SimShip) -> void:
+	s.clear_controls()
+	var ai := s.ai
+	var hold := int(s.stats.get("hold", 0))
+	var cache := w.get_ship(int(ai.get("cache", -1)))
+	var armed := int(s.stats.get("weapons", 0)) > 0
+	var captain := _nearest_captain(w, s.pos, 1400.0)
+	var near := captain != null and (captain.pos - s.pos).length() < (SHY * 1.6 if s.hp_fraction() < 0.6 else SHY)
+	if s.scrap >= hold or (near and not armed and s.scrap > hold / 2):
+		ai["mode"] = "home"
+	var want := Vector2.ZERO
+	var slow := false
+	if ai.get("mode", "forage") == "home" and cache != null:
+		var to := cache.pos - s.pos
+		want = to
+		slow = to.length() < 200.0
+		if to.length() < cache.radius + s.radius + 30.0:
+			cache.scrap = mini(cache.scrap + s.scrap, CACHE_CAP)
+			s.scrap = 0
+			ai["mode"] = "forage"
+	else:
+		ai["mode"] = "forage"
+		var p := _nearest_scrap(w, s, SNIFF) if s.scrap < hold else null
+		if near and not armed and (p == null or (p.pos - s.pos).length() > (captain.pos - s.pos).length()):
+			# Too close for comfort: off it goes, then circles back.
+			want = s.pos - captain.pos
+		elif p != null:
+			# Fly the intake onto the scrap, easing off as it closes.
+			var mouth := _mouth(s)
+			want = p.pos - (s.pos + mouth)
+			slow = want.length() < 160.0
+		elif captain != null:
+			# Nothing loose: trail the captain at a distance and wait for scraps.
+			var off := s.pos - captain.pos
+			var spot := captain.pos + off.normalized() * TRAIL
+			want = spot - s.pos
+			slow = want.length() < 150.0
+		else:
+			var home := cache.pos if cache != null else s.home
+			want = home + VMath.rotate(Vector2(0, -260), float((w.tick / 240 + s.id) % 6)) - s.pos
+			slow = true
+	# An armed scavenger snaps at a captain who comes close, or who shot at it lately.
+	if armed and captain != null:
+		var dc := (captain.pos - s.pos).length()
+		var provoked := s.last_hit_by == captain.id and s.calm < 6.0
+		if dc < SNAP or (provoked and dc < SNAP * 1.6):
+			s.target_id = captain.id
+			s.fire = true
+	# Never into the station's guns.
+	if (s.pos + want.limit_length(300.0)).length() < SimWorld.SAFE_RADIUS + 150.0:
+		want = s.pos.normalized() * 300.0 + VMath.right_of(s.pos.normalized()) * 200.0
+	if want.length_squared() > 1.0:
+		var dir := want.normalized()
+		s.face = dir
+		var dot := s.f.dot(dir)
+		s.thrust = clampf((dot - 0.3) / 0.5, 0.0, 1.0)
+		if slow:
+			# Brake: don't overshoot the scrap (or the cache).
+			var closing := s.vel.dot(dir)
+			if closing > want.length() * 1.6 + 40.0:
+				s.thrust = 0.0
+				s.face = -s.vel.normalized() if s.vel.length() > 30.0 else dir
+
+
+## Where the intake sits, relative to the ship's centre.
+static func _mouth(s: SimShip) -> Vector2:
+	for c in s.cells:
+		if s.cells[c].id == "intake":
+			return s.cell_world(c) - s.pos
+	return s.f * s.radius
+
+
+static func _nearest_scrap(w: SimWorld, s: SimShip, r: float) -> SimPickup:
+	var best: SimPickup = null
+	var bd := r * r
+	for p in w.pickups:
+		if p.kind != "scrap" or p.pos.length() < SimWorld.SAFE_RADIUS + 100.0:
+			continue
+		var d := (p.pos - s.pos).length_squared()
+		if d < bd:
+			bd = d
+			best = p
+	return best
+
+
+static func _nearest_captain(w: SimWorld, at: Vector2, r: float) -> SimShip:
+	var best: SimShip = null
+	var bd := r * r
+	for o in w.ships:
+		if o.alive and o.team == 0 and (o.kind == "player" or o.kind == "wingman"):
+			var d := (o.pos - at).length_squared()
+			if d < bd:
+				bd = d
+				best = o
+	return best
+
+
+## A cache just sits there.
+static func hold_still(s: SimShip) -> void:
+	s.clear_controls()
+	s.vel = Vector2.ZERO

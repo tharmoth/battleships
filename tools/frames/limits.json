@@ -1,0 +1,27 @@
+{
+  "high": {
+    "draw_calls": 153,
+    "max": 65.4,
+    "p99": 63.3
+  },
+  "high_far": {
+    "draw_calls": 93,
+    "max": 79.5,
+    "p99": 77.0
+  },
+  "home": {
+    "draw_calls": 94,
+    "max": 56.4,
+    "p99": 54.2
+  },
+  "home_far": {
+    "draw_calls": 82,
+    "max": 64.9,
+    "p99": 59.2
+  },
+  "severe_far": {
+    "draw_calls": 84,
+    "max": 108.8,
+    "p99": 92.7
+  }
+}

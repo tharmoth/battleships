@@ -24,7 +24,7 @@ downloadable artifact (see [Web build](#web-build)), or run it from source with 
 
 | Action | Keyboard and mouse | Gamepad |
 |---|---|---|
-| Fly | W thrusts along the ship's heading, S reverses, A/D turn (arrow keys too) | Left stick (the ship flies the way you push) |
+| Fly | W thrusts along the ship's heading, S reverses, A/D turn (arrow keys too). The ship turns with momentum: let go and it keeps spinning unless it has a gyro, so tap the other way to stop. Z / C strafe | Left stick (the ship flies the way you push) |
 | Aim | Mouse | Right stick |
 | Fire | Left mouse button or Space | Right trigger |
 | Boost (uses energy) | Shift | Left trigger |
@@ -37,6 +37,8 @@ downloadable artifact (see [Web build](#web-build)), or run it from source with 
 | Zoom | Mouse wheel | |
 | Mute | F2 | |
 | Hide the HUD (photo mode) | F9 | |
+| Frame meter (fps, frame time, draw calls) | F3 | |
+| Report lag or a bug (saves a file to send) | F8, or the pause menu | |
 
 With a gamepad, the menus and shipyard buttons take focus as soon as you press
 anything on the pad. Move with the stick or d-pad and press A. In the shipyard the
@@ -67,11 +69,13 @@ The title and pause menus also offer:
 1. Start at the station with the starter ship. Fly out and break up asteroids.
 2. Shooting a part destroys it. A part cut off from the bridge breaks away. Both
    drop scrap. Scrap only comes aboard through an **Intake** (the striped ring
-   at your bow): fly the intake into it and it is drawn in. Anywhere else it bounces
-   off the hull.
+   at your bow): fly the intake into it and it is drawn in from a short way off.
+   Bump it with the hull anywhere else and it goes flying, harder the faster you hit
+   it, so come in slow and nose first.
 3. You can carry only what your **Cargo Holds** fit (30 scrap each; the starter has
-   two). A full hold takes nothing more, and a hold shot away spills what no longer
-   fits. Rocks pay a little (a whole field is about 20 scrap), enough to fit out a
+   two). You can see the scrap heaped in each hold. A full hold takes nothing more, a
+   hold shot away spills what no longer fits, and every scrap aboard adds weight: a
+   loaded ship is slower to push and to turn. Rocks pay a little (a whole field is about 20 scrap), enough to fit out a
    first ship. **Bandits** pay far more: a raider near home is worth a whole field,
    80 to 120 farther out. So mine to start, then go hunting.
 4. Scrap is cargo until you bank it. Fly home and press **E** inside the ring.
@@ -95,6 +99,12 @@ On your first campaign, a **Goal** panel walks you through these steps.
 **What's out there**
 
 - **Three factions** hold regions of space, and each builds and fights its own way:
+  - **Scavengers** (dull yellow) work the space nearest the station. They don't fight:
+    they race you to floating scrap, trail you while you break rocks, and haul full
+    loads back to a **cache** in their sector. Shoot one and everything it stole spills
+    out; break open the cache for the lot. A band farther out (past about 2.2 km) they
+    fly in packs with one armed ship that shoots back if you get close, sharing the
+    space with lone raiders. Beyond about 3.5 km it's raiders.
   - **Scrappers** (rust red) work close to home with cannons and flak. Farther out,
     some weld a ram prow to the bow and come straight at you.
   - **Corsairs** (magenta) are fast, and use lasers to hit and run.
@@ -105,6 +115,8 @@ On your first campaign, a **Goal** panel walks you through these steps.
 
   The top of the screen names whose space you are in.
 - **Haulers** (yellow on radar) flee rather than fight, and are full of scrap.
+- A raider, hauler or escort left with no guns gives up once it has lost its engines or a
+  third of its ship: the crew abandons it and it counts as your kill.
 - **Asteroid fields** block shots and ships, so you can use them as cover. Shoot rocks
   apart for a little scrap. Big rocks split into smaller ones. One field in eight
   is veined with gold metal and pays two and a half times as much. A field you pick clean drifts
@@ -191,10 +203,13 @@ Ships turn more slowly as they get heavier, so gyros help.
 |---|---|
 | Bridge | Your ship. Lose it and you die. It has weak thrusters, so a wreck can still limp home. |
 | Hull, Armor | Structure. Armor cuts kinetic damage in half and blasts and lasers by a quarter. |
-| Engine, Gyro | Thrust and turning. |
+| Engine | Thrust. |
+| Gyro | Faster turning, and it holds the ship steady: without one, a ship keeps spinning after you let go. |
+| Thrusters | A strong sideways push (Z / C) and a little extra turn. They don't stop a spin. |
 | Reactor, Battery | Energy generation and storage. A reactor explodes when destroyed. |
-| Cannon, Flak, Laser | Guns that track your aim. Flak fires a spread; lasers hit instantly. |
-| Rocket Pod | Unguided rockets: slow, hard-hitting, with a small blast. |
+| Cannon | A rapid little defence gun with long reach: tight and hard-hitting up close, wandering and weak far out. Knocks down rockets and missiles. |
+| Flak, Laser | Flak fires a short-range spread (weaker at the edge of its reach); lasers hit instantly. |
+| Rocket Pod | Hard-hitting rockets with a small blast that lock onto the enemy nearest your cursor and curve after it, more lazily than missiles. |
 | Ion Cannon | Bolts that do four times the damage to shields and drain the target's energy. Weak against bare hull. |
 | Missile | Homing missiles with splash damage. |
 | Railgun | A slow-turning, energy-hungry gun with the longest reach. Its slug punches through up to three parts in a line. Found deep. |
@@ -398,6 +413,41 @@ godot --headless --path . --script res://tools/net_smoke.gd
 
 This runs two real WebSocket clients against a running relay and checks that they
 stay in sync.
+
+### Frame times and lag reports
+
+```bash
+GODOT=godot python3 tools/frame_check.py
+```
+
+This flies scripted scenes (`home`, `home_far`, `high`, `high_far`, `severe_far`: the bot at
+the helm of a late-game ship, kept whole, at the normal zoom and zoomed right out) with
+`--fixed-fps 60`, so each run is the same. For each scene it prints the draw calls a frame,
+the frames over 20, 33 and 50 ms, and where the script time went (each part of the
+simulation, each layer's drawing). It runs under `xvfb-run` with the GL renderer so draw
+calls are counted (frame times there include software rasterising, so compare them only with
+each other); `--headless` gives scripts' time alone. `--check` fails if a scene's draw calls or
+worst frames are over its limits in `tools/frames/limits.json`; `--hide hud,smoke` leaves layers out to see what
+each costs.
+
+Draw calls are what a browser pays for most. Godot batches runs of filled rects (and runs of
+lines), but every outline rect, polyline, polygon, circle and arc is a call of its own. So
+ships, the station and the radar are drawn as textured rects from one small atlas
+(`ShipArt.fill`, `disc`, `ring`, `bar`, `arc`), rocks and pickups as one triangle array, and
+ships seen from far off in rects alone.
+
+In the game, F3 shows the frame meter and F8 (or "Report lag" in the pause menu) writes a
+report: a gzipped JSON with the frame times from the player's machine (a histogram, the
+slowest frames with where the ship was and what was on screen, a sample every five seconds)
+and a replay of the solo flight (the seed, the save it began from, and every tick's input).
+On the web it downloads; elsewhere it goes to `user://reports/`. Then:
+
+```bash
+GODOT=godot python3 tools/frame_check.py --report battleships-report-....json.gz
+```
+
+This prints the player's numbers and plays the flight again here, timed, from ten seconds
+before their slowest frame. `godot --path . -- --replay=FILE` plays it on screen.
 
 ## How it is built
 

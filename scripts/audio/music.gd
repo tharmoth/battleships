@@ -58,6 +58,12 @@ func _new_track(notes: Array) -> Dictionary:
 
 
 func _process(delta: float) -> void:
+	var pt := Probe.t()
+	_process_body(delta)
+	Probe.add("proc.music", pt)
+
+
+func _process_body(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	for tr in _tracks:
 		if tr.ready:

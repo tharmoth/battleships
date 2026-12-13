@@ -160,7 +160,9 @@ func test_scrap_is_collected() -> void:
 		check(not me.cells.has(me.cell_at(p.pos)), "pushed out of the hull")
 	# At the intake it is drawn in.
 	w.pickups.clear()
-	w._drop_scrap(me.cell_world(Vector2i(0, -1)) + me.f * 40.0, Vector2.ZERO, 12)
+	w._drop_scrap(me.cell_world(Vector2i(0, -1)) + me.f * 26.0, Vector2.ZERO, 12)
+	for p in w.pickups:
+		p.vel = Vector2.ZERO
 	for i in 120:
 		w.step([{}])
 	check_eq(me.scrap, 12, "in through the intake")
@@ -2209,7 +2211,7 @@ func test_a_green_crew_meets_lone_small_ships_near_home() -> void:
 				var per := 0
 				for id in w.sectors[sc].ids:
 					var e := w.get_ship(int(id))
-					if e != null and e.kind != "wreck" and e.ace < 0 and e.kind != "outpost":
+					if e != null and e.kind != "wreck" and e.ace < 0 and e.kind != "outpost" and e.kind != "cache" and e.kind != "scavenger":
 						per += 1
 				if green and SimWorld.tier_at((Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR) < 2.0:
 					check(per <= 1, "one ship at most per sector near home for a green crew")
@@ -2353,3 +2355,177 @@ func test_a_lost_ship_and_the_loaner_survive_a_save() -> void:
 	check(ShipDesign.same(v.players[0].lost, big), "lost ship kept")
 	check_eq(int(v.players[0].credit), ShipDesign.cost(ShipDesign.starter()), "the starter is still on loan")
 	check_eq(v.buyback_price(0), w.buyback_price(0))
+
+
+func _flying(design: Array) -> Array:
+	var w := _world()
+	w.unlocks = Parts.ORDER.duplicate()
+	w.bank = 2000
+	w.step([], [{"type": "launch", "player": 0, "design": design}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(4000, 4000)
+	_quiet(w, me.pos)
+	me.vel = Vector2.ZERO
+	return [w, me]
+
+
+func test_a_ship_keeps_spinning_unless_a_gyro_holds_it() -> void:
+	var plain := ShipDesign.to_array(ShipDesign.starter())
+	var r := _flying(plain)
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	for i in 30:
+		w.step([{"turn": 1.0}])
+	var spin := me.spin
+	check(spin > 0.5, "turning spins it up (%.2f)" % spin)
+	for i in 60:
+		w.step([{}])
+	check(me.spin > spin * 0.9, "let go and it keeps spinning")
+	var gd := ShipDesign.starter()
+	gd[Vector2i(-2, 0)] = "gyro"
+	gd[Vector2i(2, 0)] = "gyro"
+	r = _flying(ShipDesign.to_array(gd))
+	w = r[0]
+	me = r[1]
+	for i in 30:
+		w.step([{"turn": 1.0}])
+	for i in 60:
+		w.step([{}])
+	check_eq(me.spin, 0.0, "a gyro stops it")
+	# A barely-turning ship settles by itself.
+	r = _flying(plain)
+	w = r[0]
+	me = r[1]
+	me.spin = 0.2
+	for i in 30:
+		w.step([{}])
+	check_eq(me.spin, 0.0, "a slow drift settles")
+
+
+func test_thrusters_push_sideways() -> void:
+	var r := _flying(ShipDesign.to_array(ShipDesign.starter()))
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	for i in 60:
+		w.step([{"strafe": 1.0}])
+	var plain := me.vel.dot(VMath.right_of(me.f))
+	var d := ShipDesign.starter()
+	d[Vector2i(-2, 0)] = "rcs"
+	d[Vector2i(2, 0)] = "rcs"
+	r = _flying(ShipDesign.to_array(d))
+	w = r[0]
+	me = r[1]
+	for i in 60:
+		w.step([{"strafe": 1.0}])
+	check(me.vel.dot(VMath.right_of(me.f)) > plain * 2.0, "thrusters strafe much harder (%.0f vs %.0f)" % [me.vel.dot(VMath.right_of(me.f)), plain])
+
+
+func test_a_full_hold_is_heavy() -> void:
+	var r := _flying(ShipDesign.to_array(ShipDesign.starter()))
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	for i in 60:
+		w.step([{"thrust": 1.0}])
+	var empty := me.vel.length()
+	r = _flying(ShipDesign.to_array(ShipDesign.starter()))
+	w = r[0]
+	me = r[1]
+	me.scrap = 60
+	for i in 60:
+		w.step([{"thrust": 1.0}])
+	check(me.vel.length() < empty * 0.93, "loaded ships are slower (%.0f vs %.0f)" % [me.vel.length(), empty])
+
+
+func test_cannon_rounds_wander_and_weaken_far_out() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	_quiet(w, me.pos)
+	w._fire(me, me.pos, Vector2(0, -1), Parts.weapon("cannon"), null)
+	var sh: SimShot = w.shots[w.shots.size() - 1]
+	var dmg0 := sh.base_damage
+	var dir0 := (sh.vel - sh.carry).normalized()
+	while sh.alive and sh.ttl > 0.1:
+		w._step_shots()
+	check(sh.damage < dmg0 * 0.6, "weaker at the end of its flight (%.1f of %.1f)" % [sh.damage, dmg0])
+	check(absf(sh.drift) < 0.001 or (sh.vel - sh.carry).normalized().dot(dir0) < 0.9999, "it wandered off line")
+
+
+func test_rockets_lock_on() -> void:
+	var w := _world()
+	w.unlocks = Parts.ORDER.duplicate()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(4000, 4000)
+	_quiet(w, me.pos)
+	var e := w._spawn_enemy(ShipDesign.from_array([[0, 0, "bridge"], [0, 1, "engine"]]), me.pos + Vector2(250, -500), "raider", 1.0, Vector2i(50, 50))
+	w._fire(me, me.pos, Vector2(0, -1), Parts.weapon("rocket"), e)
+	var sh: SimShot = w.shots[w.shots.size() - 1]
+	var hit := false
+	for i in 150:
+		e.vel = Vector2.ZERO
+		e.pos = me.pos + Vector2(250, -500)
+		w._step_shots()
+		if not sh.alive:
+			hit = true
+			break
+	w._process_blasts()
+	check(hit and (e.cells.size() < 2 or e.hp_fraction() < 1.0), "a rocket fired straight up curves onto a target off to the side")
+
+
+func test_scavengers_steal_scrap_and_stash_it() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	var sc := Vector2i(1, 0)
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR
+	me.pos = center + Vector2(0, 1600)
+	_quiet(w, center)
+	w.rocks.clear()
+	var ids := SimScavengers.spawn_pack(w, sc, SimRng.new(3), 0.5, false, 2)
+	var cache := w.get_ship(int(ids[0]))
+	check_eq(cache.kind, "cache")
+	var stash := cache.scrap
+	w._drop_scrap(cache.pos + Vector2(300, 150), Vector2.ZERO, 36)
+	w._drop_scrap(cache.pos + Vector2(-250, 200), Vector2.ZERO, 36)
+	for i in 60 * 40:
+		me.pos = center + Vector2(0, 1600)
+		me.vel = Vector2.ZERO
+		w.step([{}])
+	var floating := 0
+	for p in w.pickups:
+		floating += p.value
+	check(floating < 20, "the scavengers took it (%d left)" % floating)
+	check(cache.scrap > stash, "and stashed some at their cache")
+	var kills := int(w.totals.kills)
+	var before := 0
+	for p in w.pickups:
+		before += p.value
+	var load := cache.scrap
+	w._destroy_cell(cache, cache.bridge_cell(), me.id)
+	w._structure()
+	var after := 0
+	for p in w.pickups:
+		after += p.value
+	check(after - before >= load, "a broken cache spills its stash")
+	check_eq(int(w.totals.kills), kills, "a cache is not a kill")
+
+
+func test_scavengers_fly_nearest_home() -> void:
+	var near := 0
+	var raiders_near := 0
+	for sd in range(1, 13):
+		var w := SimWorld.new(sd)
+		w.add_player("A")
+		w.totals.kills = 10
+		for x in range(-3, 4):
+			for y in range(-3, 4):
+				w._ensure_sector(Vector2i(x, y))
+		for s in w.ships:
+			if SimWorld.tier_at(s.pos) < SimScavengers.BAND - 0.1 and s.team == 1 and s.ace < 0:
+				if s.kind == "scavenger":
+					near += 1
+				elif s.kind == "raider" or s.kind == "hauler":
+					raiders_near += 1
+	check(near > 0, "scavengers near home (%d)" % near)
+	check_eq(raiders_near, 0, "no raiders in the scavengers' band")
