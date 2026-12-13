@@ -68,6 +68,10 @@ func think(w: SimWorld) -> Array:
 	var max_tier := float(worth) / 70.0
 	if e != null and SimWorld.tier_at(e.pos) > max_tier and (e.pos - s.pos).length() > 500.0:
 		e = null
+	# On an escort job, stay with the freighter: fight what threatens it, nothing else.
+	var civ := w.get_ship(int(w.escort.get("civ", -1)))
+	if civ != null and e != null and (e.pos - civ.pos).length() > 900.0:
+		e = null
 	var boss := w.get_ship(w.boss_id)
 	if boss != null and (boss.pos - s.pos).length() < 1400.0:
 		e = boss
@@ -80,6 +84,8 @@ func think(w: SimWorld) -> Array:
 		elif w.tick - chase_since > 8 * SimWorld.TICK_RATE:
 			ignored[pick.id] = true
 	if pick != null and ignored.has(pick.id):
+		pick = null
+	if pick != null and civ != null and (pick.pos - civ.pos).length() > 450.0:
 		pick = null
 	if e != null or pick != null:
 		idle_since = w.tick
@@ -98,6 +104,12 @@ func think(w: SimWorld) -> Array:
 		inp["fire"] = d < 680.0
 	elif pick != null:
 		inp["move"] = (pick.pos - s.pos).normalized()
+	elif civ != null:
+		var spot := civ.pos + civ.vel * 1.5 + VMath.right_of(civ.f) * 220.0
+		var to_spot := spot - s.pos
+		inp["move"] = to_spot.normalized() if to_spot.length() > 60.0 else Vector2.ZERO
+		if to_spot.length() < 200.0 and s.vel.length() > civ.vel.length() + 40.0:
+			inp["move"] = -(s.vel - civ.vel).normalized()
 	else:
 		# Explore outward, but only as far as the ship is strong. Nothing around for a
 		# while: try another heading.

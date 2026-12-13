@@ -80,8 +80,8 @@ static func _maybe_start(world: SimWorld) -> void:
 	civ.name = str(world.rng.pick(NAMES))
 	civ.tier = SimWorld.tier_at(dest)
 	for c in civ.cells:
-		civ.cells[c].hp = float(civ.cells[c].hp) * 4.0
-		civ.cells[c].max = float(civ.cells[c].max) * 4.0
+		civ.cells[c].hp = float(civ.cells[c].hp) * 2.5
+		civ.cells[c].max = float(civ.cells[c].max) * 2.5
 	world.escort = {"civ": civ.id, "stage": 0, "name": civ.name}
 	world.events.append({"t": "escort_start", "name": civ.name, "player": who.owner})
 
@@ -92,11 +92,14 @@ static func _ambush(world: SimWorld, civ: SimShip, dest: Vector2) -> void:
 	var sc := Vector2i(int(floor(civ.pos.x / SimWorld.SECTOR)), int(floor(civ.pos.y / SimWorld.SECTOR)))
 	var faction := world.faction_at(sc)
 	var ahead := (dest - civ.pos).normalized()
-	var n := 2 if tier < 1.8 else 3
+	# The second strike closes in from behind.
+	if int(world.escort.stage) == 2:
+		ahead = -ahead
+	var n := 3 if tier < 1.8 else 4
 	for k in n:
-		var design := EnemyDesigner.build(rng, int(SimWorld.enemy_budget(tier) * 0.8), tier, "raider", faction)
-		var side := VMath.rotate(ahead, (float(k) - float(n - 1) * 0.5) * 0.9)
-		var r := world._spawn_enemy(design, civ.pos + side * rng.range_f(700.0, 850.0), "raider", tier, SECTOR)
+		var design := EnemyDesigner.build(rng, int(SimWorld.enemy_budget(tier)), tier, "raider", faction)
+		var side := VMath.rotate(ahead, (float(k) - float(n - 1) * 0.5) * 0.8)
+		var r := world._spawn_enemy(design, civ.pos + side * rng.range_f(560.0, 680.0), "raider", tier, SECTOR)
 		r.faction = faction
 		r.ai["target"] = civ.id
 		r.ai["hunt"] = true
