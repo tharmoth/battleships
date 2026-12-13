@@ -94,6 +94,9 @@ func _draw() -> void:
 	var loc := "%.1f km from home   ·   Danger: %s" % [pos.length() / 1000.0, dname]
 	if pos.length() < SimWorld.SAFE_RADIUS:
 		loc = "Station space   ·   Safe"
+	elif pos.length() > SimWorld.SAFE_RADIUS + 600.0:
+		var sc := Vector2i(int(floor(pos.x / SimWorld.SECTOR)), int(floor(pos.y / SimWorld.SECTOR)))
+		loc += "   ·   %s space" % EnemyDesigner.FACTIONS[world.faction_at(sc)].name
 	var lw := font.get_string_size(loc, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	var dcol := Color(0.6, 1.0, 0.8).lerp(Color(1.0, 0.35, 0.3), clampf(tier / 5.0, 0.0, 1.0))
 	draw_string(font, Vector2(size.x * 0.5 - lw * 0.5, 26), loc, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, dcol)
@@ -219,7 +222,7 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 			if o.kind == "boss":
 				draw_circle(c + d.normalized() * r, 4.0, Color(1.0, 0.55, 0.2))
 			continue
-		var col := ShipArt.team_tint(o.team, o.kind, o.owner)
+		var col := ShipArt.team_tint(o.team, o.kind, o.owner, o.faction)
 		var dot := 2.5 + clampf(o.radius / 40.0, 0.0, 4.0)
 		if o.kind == "hauler":
 			col = Color(1.0, 0.85, 0.3)

@@ -35,6 +35,26 @@ const GLYPHS := {"A": "armor", "B": "bridge", "H": "hull", "E": "engine", "G": "
 	"F": "flak", "P": "pdc", "S": "shield", "X": "tractor", "Q": "repair"}
 
 
+## Who flies out here. Each sector belongs to one faction; each builds and fights its own way.
+const FACTIONS := {
+	"scrappers": {"name": "Scrappers", "weapons": ["cannon", "flak"], "speed": 280.0, "armor": 0.3,
+		"tint": Color(1.0, 0.4, 0.3), "pref": 0.9, "tiers": [0.0, 2.6]},
+	"corsairs": {"name": "Corsairs", "weapons": ["laser", "cannon", "missile"], "speed": 390.0, "armor": 0.15,
+		"tint": Color(1.0, 0.3, 0.62), "pref": 1.25, "tiers": [0.8, 99.0]},
+	"bastion": {"name": "Bastion", "weapons": ["missile", "laser", "flak"], "speed": 230.0, "armor": 0.75,
+		"tint": Color(0.62, 0.45, 1.0), "pref": 1.0, "tiers": [2.4, 99.0]},
+}
+
+
+static func factions_at(tier: float) -> Array:
+	var out: Array = []
+	for f in ["scrappers", "corsairs", "bastion"]:
+		var r: Array = FACTIONS[f].tiers
+		if tier >= float(r[0]) and tier < float(r[1]):
+			out.append(f)
+	return out
+
+
 ## Turns rows of glyphs into a design, centred on the bridge.
 static func from_rows(rows: Array) -> Dictionary:
 	var cells := {}
@@ -66,7 +86,8 @@ static func parts_for_tier(tier: float) -> Array:
 
 
 ## role: "raider", "hauler", "boss", "escort".
-static func build(rng: SimRng, budget: int, tier: float, role: String) -> Dictionary:
+static func build(rng: SimRng, budget: int, tier: float, role: String, faction := "") -> Dictionary:
+	var fdef: Dictionary = FACTIONS.get(faction, {})
 	var allowed := parts_for_tier(tier)
 	var cells := {Vector2i(0, 0): "bridge"}
 	var half := 4 + int(budget / 220)
@@ -80,16 +101,26 @@ static func build(rng: SimRng, budget: int, tier: float, role: String) -> Dictio
 		want_speed = 150.0
 	elif role == "hauler":
 		want_speed = 230.0
+	elif not fdef.is_empty():
+		want_speed = float(fdef.speed) + rng.range_f(-30.0, 30.0)
 	# Each ship gets a personality: which weapon it favours.
 	var weapons: Array = []
 	for w in ["cannon", "flak", "laser", "missile"]:
 		if w in allowed:
 			weapons.append(w)
 	var fav: String = rng.pick(weapons)
+	if not fdef.is_empty():
+		var mine: Array = []
+		for w in fdef.weapons:
+			if w in allowed:
+				mine.append(w)
+		if not mine.is_empty():
+			fav = rng.pick(mine)
+	var armor_k: float = fdef.get("armor", 0.5)
 	while remaining > 0 and guard < 400:
 		guard += 1
 		var st := ShipDesign.stats(cells)
-		var part := _choose(rng, st, allowed, role, fav, want_speed, cells)
+		var part := _choose(rng, st, allowed, role, fav, want_speed, cells, armor_k)
 		var c: Variant = _place(rng, cells, part, half)
 		if c == null:
 			# Nowhere fits this part; try a plain hull to grow the frame.
@@ -123,7 +154,7 @@ static func build(rng: SimRng, budget: int, tier: float, role: String) -> Dictio
 
 
 static func _choose(rng: SimRng, st: Dictionary, allowed: Array, role: String, fav: String,
-		want_speed: float, cells: Dictionary) -> String:
+		want_speed: float, cells: Dictionary, armor_k := 0.5) -> String:
 	var speed: float = ShipDesign.top_speed(st.thrust, st.mass + 4.0)
 	if speed < want_speed:
 		return "engine"
@@ -140,7 +171,7 @@ static func _choose(rng: SimRng, st: Dictionary, allowed: Array, role: String, f
 		return "hull"
 	var roll := rng.rand_float()
 	if st.weapons == 0 or roll < 0.34:
-		if rng.chance(0.6):
+		if rng.chance(0.7):
 			return fav
 		var weapons: Array = []
 		for w in ["cannon", "flak", "laser", "missile", "pdc"]:
@@ -148,7 +179,7 @@ static func _choose(rng: SimRng, st: Dictionary, allowed: Array, role: String, f
 				weapons.append(w)
 		return rng.pick(weapons)
 	if roll < 0.52:
-		return "armor" if ("armor" in allowed and rng.chance(0.5)) else "hull"
+		return "armor" if ("armor" in allowed and rng.chance(armor_k)) else "hull"
 	if roll < 0.6 and st.cap < 40.0 + st.upkeep * 2.0:
 		return "battery"
 	if roll < 0.68 and "gyro" in allowed and st.turn < 2.0:

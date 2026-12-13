@@ -52,6 +52,7 @@ func think(w: SimWorld) -> Array:
 			inp["aim"] = threat.pos + threat.vel * 0.3
 			inp["fire"] = true
 		inp["move"] = w.steer_around_rocks(s.pos, s.radius, inp["move"])
+		_unstick(w, s, inp)
 		if s.pos.length() < SimWorld.DOCK_RADIUS * 0.8:
 			actions.append({"type": "dock", "player": player})
 		return [inp, actions]
@@ -91,7 +92,24 @@ func think(w: SimWorld) -> Array:
 			out = (-s.pos.normalized() + VMath.right_of(s.pos.normalized())).normalized()
 		inp["move"] = (out + VMath.right_of(s.pos.normalized()) * 0.3).normalized()
 	inp["move"] = w.steer_around_rocks(s.pos, s.radius, inp["move"])
+	_unstick(w, s, inp)
 	return [inp, actions]
+
+
+## Wedged against rocks and barely moving: shoot the way clear.
+func _unstick(w: SimWorld, s: SimShip, inp: Dictionary) -> void:
+	if s.vel.length() > 40.0:
+		return
+	var near := w.rocks_near(s.pos, s.radius + 30.0)
+	if near.is_empty():
+		return
+	var want: Vector2 = inp.get("move", Vector2.ZERO)
+	var best: SimRock = near[0]
+	for rk in near:
+		if (rk.pos - s.pos).normalized().dot(want) > (best.pos - s.pos).normalized().dot(want):
+			best = rk
+	inp["aim"] = best.pos
+	inp["fire"] = true
 
 
 func _nearest_enemy(w: SimWorld, s: SimShip, r: float) -> SimShip:
@@ -127,9 +145,9 @@ const CANDIDATES := ["cannon", "reactor", "engine", "armor", "hull", "laser", "m
 static func score(d: Dictionary) -> float:
 	var st := ShipDesign.stats(d)
 	var use: float = st.upkeep + st.engine_drain * 0.6
-	var eff := 1.0 if use <= 0.0 else clampf((st.gen * 1.25 + st.cap * 0.02) / use, 0.0, 1.0)
+	var eff := 1.0 if use <= 0.0 else sqrt(clampf((st.gen * 1.25 + st.cap * 0.02) / use, 0.0, 1.0))
 	var hp: float = st.hp + st.shield * 1.5
-	var mob := clampf(st.top_speed / 300.0, 0.25, 1.0) * clampf(st.turn / 1.6, 0.5, 1.0)
+	var mob := clampf(st.top_speed / 260.0, 0.25, 1.0) * clampf(st.turn / 1.6, 0.5, 1.0)
 	# Reactors and the bridge on the outside of the hull get shot first.
 	var exposed := 0.0
 	for c in d:

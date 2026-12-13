@@ -98,7 +98,7 @@ func _rebuild() -> void:
 		buttons.add_child(_big("Online co-op  [O]", func(): online_pressed.emit()))
 		buttons.add_child(_big(controls_label, func(): controls_toggled.emit()))
 		buttons.add_child(_big(sound_label, func(): sound_toggled.emit()))
-		footer.text = "WASD fly · Mouse aim · Click fire · Shift boost · E dock · Esc pause\nA Dreadnought waits far out in the dark. Build a ship that can kill it."
+		footer.text = "WASD fly · Mouse aim · Click fire · Shift boost · E dock · Esc pause\nA Dreadnought waits in the dark. Build a ship that can kill it."
 
 
 func _big(text: String, cb: Callable) -> Button:

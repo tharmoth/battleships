@@ -13,13 +13,15 @@ const BOSS_TINT := Color(1.0, 0.55, 0.15)
 const CAPTAIN_TINTS := [Color(0.3, 0.9, 1.0), Color(0.55, 1.0, 0.4), Color(1.0, 0.5, 0.95), Color(1.0, 0.85, 0.3)]
 
 
-static func team_tint(team: int, kind: String = "", owner: int = 0) -> Color:
+static func team_tint(team: int, kind: String = "", owner: int = 0, faction := "") -> Color:
 	if kind == "boss":
 		return BOSS_TINT
 	if kind == "wreck":
 		return Color(0.45, 0.45, 0.5)
 	if team == 0:
 		return CAPTAIN_TINTS[clampi(owner, 0, CAPTAIN_TINTS.size() - 1)]
+	if faction != "" and kind != "hauler":
+		return EnemyDesigner.FACTIONS[faction].tint
 	return ENEMY_TINT
 
 
@@ -150,7 +152,7 @@ static func heading_angle(f: Vector2) -> float:
 
 ## Draws a whole simulated ship in world coordinates.
 static func draw_ship(ci: CanvasItem, s: SimShip, t: float, flash: float = 0.0) -> void:
-	var tint := team_tint(s.team, s.kind, s.owner)
+	var tint := team_tint(s.team, s.kind, s.owner, s.faction)
 	var ang := heading_angle(s.f)
 	ci.draw_set_transform(s.pos, ang, Vector2.ONE)
 	var right := VMath.right_of(s.f)

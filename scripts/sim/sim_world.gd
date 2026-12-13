@@ -1016,14 +1016,17 @@ func _ensure_sector(sc: Vector2i) -> void:
 	if srng.chance(0.3 if tier >= 1.5 else 0.45):
 		n = 0
 	sec.ids = []
+	var faction := faction_at(sc)
 	for i in n:
 		var role := "hauler" if srng.chance(0.12) else "raider"
 		var budget := int((25.0 + tier * 35.0 + tier * tier * 6.0) * srng.range_f(0.85, 1.15))
 		if role == "hauler":
 			budget = int(budget * 0.8)
-		var design := EnemyDesigner.build(srng, budget, tier, role)
+		var design := EnemyDesigner.build(srng, budget, tier, role, faction)
 		var at := center + Vector2(srng.range_f(-550.0, 550.0), srng.range_f(-550.0, 550.0))
 		var s := _spawn_enemy(design, at, role, tier, sc)
+		s.faction = faction
+		s.ai.pref = float(s.ai.pref) * float(EnemyDesigner.FACTIONS[faction].pref)
 		if role == "hauler":
 			s.scrap = int(15.0 + tier * 12.0)
 		s.blueprint = _pick_blueprint(srng, design, tier, role)
@@ -1081,8 +1084,9 @@ func _spawn_boss() -> void:
 	s.tier = 3.0
 	boss_id = s.id
 	for i in 2:
-		var ed := EnemyDesigner.build(srng, 110, 3.0, "raider")
+		var ed := EnemyDesigner.build(srng, 110, 3.0, "raider", "bastion")
 		var e := _spawn_enemy(ed, boss_pos + Vector2(-320.0 + 640.0 * i, 260.0), "escort", 4.0, Vector2i(999999, 999999))
+		e.faction = "bastion"
 		e.home = boss_pos
 	events.append({"t": "boss", "pos": boss_pos})
 
@@ -1153,6 +1157,17 @@ func state_hash() -> String:
 
 # ---------------------------------------------------------------- asteroids
 
+## The faction that holds a sector: neighbouring sectors tend to agree (regions of
+## 3x3 sectors share an owner), and deeper space belongs to tougher crews.
+func faction_at(sc: Vector2i) -> String:
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
+	var options := EnemyDesigner.factions_at(tier_at(center))
+	if options.is_empty():
+		return "scrappers"
+	var region := SimRng.hash3(seed_value ^ 0xFAC7, int(floor(sc.x / 3.0)), int(floor(sc.y / 3.0)))
+	return options[region % options.size()]
+
+
 ## Scatters this sector's asteroid field (if it has one). The layout comes from the
 ## sector alone, so a field looks the same every time it is rebuilt.
 func _spawn_rocks(sc: Vector2i, center: Vector2) -> void:
@@ -1174,7 +1189,8 @@ func _spawn_rocks(sc: Vector2i, center: Vector2) -> void:
 			continue
 		var clash := false
 		for o in placed:
-			if (o.pos - at).length() < o.radius + r + 30.0:
+			# Gaps are either wide enough to fly through or closed: no wedges.
+			if (o.pos - at).length() < o.radius + r + 130.0:
 				clash = true
 				break
 		if clash:

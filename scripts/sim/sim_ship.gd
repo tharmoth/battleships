@@ -13,6 +13,8 @@ var kind: String = "raider"
 ## Player index for player ships, otherwise -1.
 var owner: int = -1
 var name: String = ""
+## Enemy faction (see EnemyDesigner.FACTIONS); empty for players.
+var faction: String = ""
 
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO

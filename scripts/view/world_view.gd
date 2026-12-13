@@ -183,7 +183,7 @@ func _draw_health(s: SimShip) -> void:
 	var w := clampf(s.radius * 1.4, 40.0, 220.0)
 	var p := s.pos + Vector2(-w * 0.5, s.radius + 10.0)
 	draw_rect(Rect2(p, Vector2(w, 4)), Color(0, 0, 0, 0.6))
-	draw_rect(Rect2(p, Vector2(w * f, 4)), ShipArt.team_tint(s.team, s.kind, s.owner))
+	draw_rect(Rect2(p, Vector2(w * f, 4)), ShipArt.team_tint(s.team, s.kind, s.owner, s.faction))
 
 
 func _draw_station() -> void:

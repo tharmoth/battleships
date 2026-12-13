@@ -63,9 +63,10 @@ func test_enemy_designs_are_valid() -> void:
 			var r := SimRng.new(i * 31 + int(tier * 10))
 			for role in ["raider", "hauler"]:
 				var budget := int(40 + tier * 45)
-				var d := EnemyDesigner.build(r, budget, tier, role)
+				var faction: String = ["", "scrappers", "corsairs", "bastion"][i % 4]
+				var d := EnemyDesigner.build(r, budget, tier, role, faction)
 				var errs := ShipDesign.errors(d, null, false)
-				check(errs.is_empty(), "tier %s %s: %s" % [tier, role, errs])
+				check(errs.is_empty(), "tier %s %s %s: %s" % [tier, role, faction, errs])
 				check(ShipDesign.cost(d) <= budget + 30, "budget kept: %d > %d" % [ShipDesign.cost(d), budget])
 	var boss := EnemyDesigner.dreadnought()
 	check(ShipDesign.errors(boss, null, false).is_empty())
