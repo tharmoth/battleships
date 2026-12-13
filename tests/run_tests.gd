@@ -3,6 +3,16 @@
 extends SceneTree
 
 
+## Collects engine and script errors, so a test that crashes part-way fails.
+class ErrorCatcher extends Logger:
+	var errors: Array[String] = []
+
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool, error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_WARNING:
+			return
+		errors.append("%s (%s:%d)" % [rationale if rationale != "" else code, file, line])
+
+
 func _init() -> void:
 	var filter := ""
 	var args := OS.get_cmdline_user_args()
@@ -17,6 +27,8 @@ func _init() -> void:
 	var passed := 0
 	var failed := 0
 	var start := Time.get_ticks_msec()
+	var catcher := ErrorCatcher.new()
+	OS.add_logger(catcher)
 	for f in files:
 		var script: GDScript = load("res://tests/" + f)
 		if script == null:
@@ -35,7 +47,10 @@ func _init() -> void:
 			var t: TestCase = script.new()
 			t.current = label
 			var t0 := Time.get_ticks_msec()
+			catcher.errors.clear()
 			t.call(n)
+			for e in catcher.errors:
+				t.failures.append("%s: error: %s" % [label, e])
 			var ms := Time.get_ticks_msec() - t0
 			if t.failures.is_empty():
 				passed += 1

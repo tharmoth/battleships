@@ -225,7 +225,7 @@ func test_rocks_stop_shots_and_break_into_scrap() -> void:
 	me.pos = Vector2(5000, 5000)
 	_quiet(w, me.pos)
 	w.rocks.clear()
-	var rk := w._add_rock(me.pos + Vector2(0, -260), 60.0, 3, Vector2i(9, 9), 1.0)
+	var rk := w._add_rock(me.pos + Vector2(0, -260), 60.0, 3, Vector2i(2, 2), 1.0)
 	var broke := false
 	var hits := 0
 	for i in 1200:
@@ -252,7 +252,7 @@ func test_ships_bounce_off_rocks() -> void:
 	me.pos = Vector2(5000, 5000)
 	_quiet(w, me.pos)
 	w.rocks.clear()
-	var rk := w._add_rock(Vector2(5000, 4800), 50.0, 1, Vector2i(9, 9), 1.0)
+	var rk := w._add_rock(Vector2(5000, 4800), 50.0, 1, Vector2i(2, 2), 1.0)
 	for i in 120:
 		w.step([{"thrust": 1.0}])
 	check(me.pos.distance_to(rk.pos) > rk.radius, "never inside the rock")
@@ -271,6 +271,22 @@ func test_rock_fields_are_repeatable() -> void:
 		check_eq(a.rocks[i].pos, b.rocks[i].pos)
 	for rk in a.rocks:
 		check(rk.pos.length() > SimWorld.SAFE_RADIUS, "no rocks in the safe zone")
+
+
+func test_rock_fields_never_stack_on_revisit() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var ship := w.player_ship(0)
+	# Wander out and back along a line a few times; every field must exist once.
+	for dir in [Vector2(1, 0.3), Vector2(-0.4, 1), Vector2(-1, -0.6), Vector2(0.2, -1)]:
+		for step in range(-50, 51):
+			ship.pos = dir.normalized() * (5000.0 - absf(float(step)) * 100.0) + Vector2(1200, 900)
+			w._manage_sectors()
+	var seen := {}
+	for rk in w.rocks:
+		var key := "%d,%d,%d" % [rk.pos.x, rk.pos.y, rk.radius]
+		check(not seen.has(key), "rock %s exists once" % key)
+		seen[key] = true
 
 
 func test_derelicts_drift_harmlessly() -> void:

@@ -16,7 +16,10 @@ const STATION_GUN_RANGE := 820.0
 ## Every TIER_DIST units beyond the safe zone the enemies get one tier tougher.
 const TIER_DIST := 1700.0
 const BOSS_DIST := 9000.0
-const BOSS_PLATING := 1.0
+## Capital-ship plating on the Dreadnought's parts, and how hard its guns hit
+## (variables so balance tools can sweep them).
+var boss_plating := 1.3
+var boss_damage := 0.8
 const DESPAWN_DIST := 4200.0
 const RESPAWN_TIME := 3.0
 const SECTOR_RESPAWN := 75.0
@@ -620,6 +623,8 @@ func _damage_cell(o: SimShip, c: Vector2i, dmg: float, kind: String, source: int
 	o.last_hit_by = source
 	if o.team == 0:
 		dmg *= DIFF_DAMAGE[clampi(difficulty, 0, 2)]
+		if source == boss_id and source != -1:
+			dmg *= boss_damage
 	if o.team == 1 and o.ai.get("target", -1) == -1:
 		var src := get_ship(source)
 		if src != null and src.team == 0:
@@ -834,6 +839,14 @@ func _step_pickups() -> void:
 			p.vel += d / maxf(dist, 1.0) * 1500.0 * DT
 			break
 		p.pos += p.vel * DT
+		# Scrap bounces off rocks instead of hiding inside them.
+		var rk := rock_at(p.pos, 6.0)
+		if rk != null:
+			var n := (p.pos - rk.pos).normalized() if p.pos != rk.pos else Vector2(0, -1)
+			p.pos = rk.pos + n * (rk.radius + 6.0)
+			var vn := p.vel.dot(n)
+			if vn < 0.0:
+				p.vel -= n * vn * 1.5
 	var keep: Array[SimPickup] = []
 	for p in pickups:
 		if p.alive:
@@ -892,7 +905,8 @@ func _ai(s: SimShip) -> void:
 	var to := tgt.pos - s.pos
 	var dist := to.length()
 	var dir := to / maxf(dist, 1.0)
-	if s.kind == "hauler":
+	# Haulers never fight; crippled raiders (no guns left) run for it too.
+	if s.kind == "hauler" or (s.kind == "raider" and s.stats.weapons == 0):
 		s.face = -dir
 		s.thrust = 1.0 if s.f.dot(s.face) > 0.3 else 0.3
 		s.boost = dist < 400.0
@@ -957,13 +971,21 @@ func _manage_sectors() -> void:
 				_spawn_boss()
 				break
 	# Rocks nobody is near go too; their sector rebuilds them on the next visit.
+	# A sector's rocks go all together, so a revisit never stacks a second copy.
 	var far_rocks := false
+	var keep := {}
 	for rk in rocks:
+		if keep.has(rk.sector):
+			if not keep[rk.sector]:
+				rk.alive = false
+			continue
+		var center := (Vector2(rk.sector) + Vector2(0.5, 0.5)) * SECTOR
 		var near_r := false
 		for a in anchors:
-			if (rk.pos - a).length() < DESPAWN_DIST + 800.0:
+			if (center - a).length() < DESPAWN_DIST + 800.0 + SECTOR:
 				near_r = true
 				break
+		keep[rk.sector] = near_r
 		if not near_r:
 			rk.alive = false
 			far_rocks = true
@@ -1084,8 +1106,8 @@ func _spawn_boss() -> void:
 	s.name = "Dreadnought"
 	# Capital-ship plating: every part is much tougher than its small-ship version.
 	for c in s.cells:
-		s.cells[c].hp = float(s.cells[c].hp) * BOSS_PLATING
-		s.cells[c].max = float(s.cells[c].max) * BOSS_PLATING
+		s.cells[c].hp = float(s.cells[c].hp) * boss_plating
+		s.cells[c].max = float(s.cells[c].max) * boss_plating
 	s.ai.pref = 420.0
 	s.scrap = 500
 	# Big guns are slow to track: aim like a mid-tier crew.

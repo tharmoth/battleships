@@ -58,6 +58,13 @@ func _process(delta: float) -> void:
 	var fit := 1.0
 	if s != null:
 		fit = clampf(190.0 / (s.radius + 110.0), 0.55, 1.15)
+		# Keep the Dreadnought in frame while fighting it.
+		var boss := world.get_ship(world.boss_id)
+		if boss != null:
+			var bd := (boss.pos - s.pos).length()
+			if bd < 1100.0:
+				fit = minf(fit, clampf(330.0 / (bd * 0.5 + boss.radius * 0.6 + 80.0), 0.42, 1.15))
+				target = target.lerp((s.pos + boss.pos) * 0.5, 0.35)
 	var z := lerpf(camera.zoom.x, zoom_target * fit, minf(1.0, delta * 4.0))
 	camera.zoom = Vector2(z, z)
 	shake = maxf(0.0, shake - delta * 3.0)

@@ -7,6 +7,9 @@ extends RefCounted
 
 var player: int = 0
 var mode := "hunt"
+var chase_id := -1
+var chase_since := 0
+var ignored := {}
 var explore_dir := Vector2(1, -0.4).normalized()
 var last_refit := ""
 ## How bold the bot is: the cargo it carries before heading home.
@@ -65,6 +68,15 @@ func think(w: SimWorld) -> Array:
 	if boss != null and (boss.pos - s.pos).length() < 1400.0:
 		e = boss
 	var pick := _nearest_pickup(w, s, 600.0)
+	# Give up on scrap it can't seem to reach.
+	if pick != null:
+		if pick.id != chase_id:
+			chase_id = pick.id
+			chase_since = w.tick
+		elif w.tick - chase_since > 8 * SimWorld.TICK_RATE:
+			ignored[pick.id] = true
+	if pick != null and ignored.has(pick.id):
+		pick = null
 	if e != null and (pick == null or (e.pos - s.pos).length() < 650.0):
 		var to := e.pos - s.pos
 		var d := to.length()

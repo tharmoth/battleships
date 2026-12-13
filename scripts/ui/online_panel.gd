@@ -14,6 +14,7 @@ var join_button: Button
 var start_button: Button
 var session: NetSession
 var t := 0.0
+var copied := 0.0
 
 
 func _ready() -> void:
@@ -82,6 +83,27 @@ func open(relay_url: String) -> void:
 	show()
 
 
+## Joins a room straight away (from an invite link).
+func join_room(code: String) -> void:
+	code_edit.text = code.to_upper()
+	_join()
+
+
+## A link that opens the game and joins this room (web only).
+func invite_link() -> String:
+	if not OS.has_feature("web") or session == null:
+		return ""
+	var page := str(JavaScriptBridge.eval("location.origin + location.pathname"))
+	return "%s?room=%s&relay=%s" % [page, session.code, _relay().uri_encode()]
+
+
+func _copy_invite() -> void:
+	var link := invite_link()
+	if link != "":
+		DisplayServer.clipboard_set(link)
+		copied = 2.5
+
+
 func _reset() -> void:
 	if session != null and session.state != "playing":
 		session.close()
@@ -128,6 +150,7 @@ func _back() -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	copied -= delta
 	if session == null or not visible:
 		return
 	session.poll()
@@ -146,6 +169,8 @@ func _process(delta: float) -> void:
 			lines.append("Aboard: " + ", ".join(names))
 			if session.is_host():
 				lines.append("[color=#8899aa]Start when everyone is in. Your campaign is the one you'll play.[/color]")
+				if OS.has_feature("web"):
+					lines.append("[color=#8899aa]Or send an invite link: press L to copy it.%s[/color]" % ("  [color=#66ff99]Copied![/color]" if copied > 0.0 else ""))
 			else:
 				lines.append("[color=#8899aa]Waiting for the host to start%s[/color]" % ".".repeat(int(t * 3.0) % 4))
 		"playing":
@@ -173,6 +198,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			_host()
 		KEY_J:
 			code_edit.grab_focus()
+		KEY_L:
+			_copy_invite()
 		KEY_ENTER, KEY_SPACE:
 			_start()
 		KEY_ESCAPE:

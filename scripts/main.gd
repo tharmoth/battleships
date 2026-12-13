@@ -90,6 +90,7 @@ func _ready() -> void:
 	menu.set_controls_label(_controls_text())
 	menu.set_sound_label(_sound_text())
 	menu.set_difficulty_label(_difficulty_text())
+	_web_params()
 	sfx = Sfx.new()
 	add_child(sfx)
 	sfx.muted = muted
@@ -138,6 +139,8 @@ func _debug_args() -> void:
 		_sync_screens(true)
 		if "--launch" in args:
 			pending_actions.append({"type": "launch", "player": me, "design": []})
+		if "--near-boss" in args:
+			_debug_pos = world.boss_pos - world.boss_pos.normalized() * 1000.0
 		for a in args:
 			if a.begins_with("--pos="):
 				var xy := a.substr(6).split(",")
@@ -408,6 +411,27 @@ func _cycle_sound() -> void:
 	music.muted = muted or not music_on
 	menu.set_sound_label(_sound_text())
 	_save_settings()
+
+
+## On the web: ?relay=wss://... picks the relay, ?room=ABCD joins a room at once
+## (the host's invite link). Otherwise a page served from a real host defaults to a
+## relay on that same host.
+func _web_params() -> void:
+	if not OS.has_feature("web"):
+		return
+	var q := func(k: String) -> String:
+		return str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('%s') || ''" % k))
+	var relay: String = q.call("relay")
+	var host := str(JavaScriptBridge.eval("location.hostname"))
+	if relay != "":
+		relay_url = relay
+	elif relay_url == "ws://localhost:8765" and host != "" and host != "localhost" and host != "127.0.0.1":
+		relay_url = "ws://%s:8765" % host
+	var room: String = q.call("room")
+	if room.length() == 4:
+		menu.hide()
+		online_panel.open(relay_url)
+		online_panel.join_room(room)
 
 
 func _cycle_difficulty() -> void:

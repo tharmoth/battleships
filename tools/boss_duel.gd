@@ -23,6 +23,16 @@ const DESIGNS := {
 		".ARGHGRA.",
 		".EHEHEHE.",
 	],
+	# A maxed-out 64-part gun platform, like the bot builds late on.
+	"maxed": [
+		"...CCCCC...",
+		".ACCCCCCCA.",
+		"ACRCRCRCRCA",
+		"ACRSTBTSRCA",
+		"ACRRTRTRRCA",
+		"..CTGTGTC..",
+		"..EHEHEHE..",
+	],
 	# ~1500 scrap: missiles and point defence too.
 	"dreadnought_hunter": [
 		"...AAAAA...",
@@ -41,7 +51,12 @@ func _init() -> void:
 	var which: String = args[0] if args.size() > 0 else "battleship"
 	var seeds := int(args[1]) if args.size() > 1 else 6
 	verbose = "-v" in args
-	var first := int(args[2]) if args.size() > 2 and args[2] != "-v" else 1
+	for a in args:
+		if a.begins_with("--plating="):
+			plating = float(a.substr(10))
+		elif a.begins_with("--damage="):
+			bdamage = float(a.substr(9))
+	var first := int(args[2]) if args.size() > 2 and args[2].is_valid_int() else 1
 	var design := EnemyDesigner.from_rows(DESIGNS[which])
 	var errs := ShipDesign.errors(design)
 	if not errs.is_empty():
@@ -55,16 +70,27 @@ func _init() -> void:
 		print("  seed %d: %s" % [sd, r])
 		if r.begins_with("WIN"):
 			wins += 1
-	print("%s won %d / %d" % [which, wins, seeds])
+			win_times.append(float(r.split(" ")[2]))
+	var avg := 0.0
+	for x in win_times:
+		avg += x / win_times.size()
+	print("%s won %d / %d (average win %.0f s)" % [which, wins, seeds, avg])
 	quit()
 
 
 var verbose := false
+var win_times: Array = []
+var plating := -1.0
+var bdamage := -1.0
 var dmg_by := {}
 
 
 func _duel(design: Dictionary, sd: int) -> String:
 	var w := SimWorld.new(sd)
+	if plating > 0.0:
+		w.boss_plating = plating
+	if bdamage > 0.0:
+		w.boss_damage = bdamage
 	w.add_player("Duelist")
 	w.unlocks = Parts.ORDER.duplicate()
 	w.bank = 99999
