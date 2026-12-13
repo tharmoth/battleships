@@ -170,6 +170,10 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 		draw_arc(c + home, SimWorld.SAFE_RADIUS * k, 0, TAU, 24, Color(0.4, 1.0, 1.0, 0.3), 1.0)
 	else:
 		draw_circle(c + home.normalized() * r, 3.0, Color(0.4, 1.0, 1.0))
+	for rk in world.rocks:
+		var d := (rk.pos - s.pos) * k
+		if d.length() < r:
+			draw_circle(c + d, maxf(1.2, rk.radius * k), Color(0.6, 0.55, 0.5, 0.45))
 	for p in world.pickups:
 		var d := (p.pos - s.pos) * k
 		if d.length() < r:

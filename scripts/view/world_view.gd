@@ -63,6 +63,10 @@ func _process(delta: float) -> void:
 		flashes[k] -= delta * 5.0
 		if flashes[k] <= 0.0:
 			flashes.erase(k)
+	for k in rock_flash.keys():
+		rock_flash[k] -= delta * 6.0
+		if rock_flash[k] <= 0.0:
+			rock_flash.erase(k)
 	queue_redraw()
 	fx.step(delta)
 	fx.queue_redraw()
@@ -110,6 +114,18 @@ func on_events(events: Array) -> void:
 			"blueprint":
 				fx.text(p, "BLUEPRINT: " + Parts.display_name(e.part), Color(0.4, 1.0, 1.0), 2.5)
 				fx.ring(p, 10.0, 160.0, 0.8, Color(0.4, 1.0, 1.0))
+			"rock_hit":
+				if near:
+					fx.sparks(p, 2, Color(0.75, 0.68, 0.6))
+				rock_flash[e.rock] = 1.0
+			"rock_break":
+				if near:
+					fx.debris(p, float(e.radius))
+					if my != null and (p - my.pos).length() < 600.0:
+						shake = minf(1.0, shake + 0.05 + float(e.radius) * 0.002)
+			"bump":
+				if my != null and e.ship == my.id:
+					shake = minf(1.0, shake + 0.3)
 			"kill":
 				fx.ring(p, 20.0, 220.0, 0.6, Color(1.0, 0.6, 0.3))
 			"died":
@@ -125,6 +141,9 @@ func _draw() -> void:
 	var vis := _visible_rect()
 	_draw_dust(vis)
 	_draw_station()
+	for rk in world.rocks:
+		if vis.grow(rk.radius).has_point(rk.pos):
+			_draw_rock(rk)
 	for p in world.pickups:
 		if vis.has_point(p.pos):
 			_draw_pickup(p)
@@ -242,3 +261,55 @@ func _draw_dust(vis: Rect2) -> void:
 				var p := Vector2(tx * tile + float(h & 1023) / 1023.0 * tile, ty * tile + float((h >> 10) & 1023) / 1023.0 * tile)
 				var sz := 1.0 + float((h >> 20) & 3) * 0.5
 				draw_rect(Rect2(p, Vector2(sz, sz)), col)
+
+
+# ---------------------------------------------------------------- asteroids
+
+var rock_shapes: Dictionary = {}
+var rock_flash: Dictionary = {}
+
+
+func _rock_shape(rk: SimRock) -> PackedVector2Array:
+	var key := rk.look * 1000 + int(rk.radius)
+	if rock_shapes.has(key):
+		return rock_shapes[key]
+	var r := SimRng.new(rk.look + 1)
+	var n := 9 + int(rk.radius / 10.0)
+	var pts := PackedVector2Array()
+	for i in n:
+		var a := TAU * (float(i) + r.range_f(-0.3, 0.3)) / float(n)
+		var d := rk.radius * r.range_f(0.86, 1.08)
+		pts.append(Vector2(cos(a), sin(a)) * d)
+	rock_shapes[key] = pts
+	return pts
+
+
+func _draw_rock(rk: SimRock) -> void:
+	var base := _rock_shape(rk)
+	var spin := t * (0.05 + float(rk.look % 7) * 0.012) * (1.0 if rk.look % 2 == 0 else -1.0)
+	var c := cos(spin)
+	var sn := sin(spin)
+	var pts := PackedVector2Array()
+	for v in base:
+		pts.append(rk.pos + Vector2(v.x * c - v.y * sn, v.x * sn + v.y * c))
+	var fl: float = rock_flash.get(rk.id, 0.0)
+	var deep := clampf(rk.tier / 5.0, 0.0, 1.0)
+	var fill := Color(0.11, 0.1, 0.11).lerp(Color(0.16, 0.08, 0.1), deep).lerp(Color(0.35, 0.3, 0.28), fl * 0.5)
+	var edge := Color(0.55, 0.5, 0.47).lerp(Color(0.75, 0.45, 0.42), deep).lerp(Color(1, 0.9, 0.8), fl)
+	draw_colored_polygon(pts, fill)
+	pts.append(pts[0])
+	draw_polyline(pts, edge, 2.0, true)
+	# A few craters, then cracks as it takes damage.
+	var r := SimRng.new(rk.look + 7)
+	for i in 1 + int(rk.radius / 30.0):
+		var off := Vector2(r.range_f(-0.5, 0.5), r.range_f(-0.5, 0.5)) * rk.radius
+		off = Vector2(off.x * c - off.y * sn, off.x * sn + off.y * c)
+		draw_arc(rk.pos + off, rk.radius * r.range_f(0.1, 0.2), 0.0, TAU, 10, edge * Color(1, 1, 1, 0.35), 1.5)
+	var dmg := 1.0 - rk.hp / rk.max_hp
+	if dmg > 0.15:
+		var cracks := int(dmg * 5.0)
+		for i in cracks:
+			var a := spin + r.range_f(0.0, TAU)
+			var p0 := rk.pos + Vector2(cos(a), sin(a)) * rk.radius * 0.95
+			var p1 := rk.pos + Vector2(cos(a + 0.4), sin(a + 0.4)) * rk.radius * r.range_f(0.2, 0.5)
+			draw_line(p0, p1, Color(1.0, 0.75, 0.45, 0.35 + dmg * 0.4), 1.5)

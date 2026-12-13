@@ -49,6 +49,7 @@ func think(w: SimWorld) -> Array:
 		if threat != null:
 			inp["aim"] = threat.pos + threat.vel * 0.3
 			inp["fire"] = true
+		inp["move"] = w.steer_around_rocks(s.pos, s.radius, inp["move"])
 		if s.pos.length() < SimWorld.DOCK_RADIUS * 0.8:
 			actions.append({"type": "dock", "player": player})
 		return [inp, actions]
@@ -87,6 +88,7 @@ func think(w: SimWorld) -> Array:
 		if here > reach:
 			out = (-s.pos.normalized() + VMath.right_of(s.pos.normalized())).normalized()
 		inp["move"] = (out + VMath.right_of(s.pos.normalized()) * 0.3).normalized()
+	inp["move"] = w.steer_around_rocks(s.pos, s.radius, inp["move"])
 	return [inp, actions]
 
 

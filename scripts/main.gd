@@ -256,6 +256,9 @@ func _start(resume: bool) -> void:
 	var world_seed := int(prof.get("seed", 0))
 	if world_seed == 0:
 		world_seed = int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):
+			world_seed = int(arg.substr(7))
 	world = SimWorld.new(world_seed)
 	me = world.add_player("Captain")
 	if resume:

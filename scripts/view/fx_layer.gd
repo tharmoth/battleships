@@ -67,6 +67,16 @@ func explosion(pos: Vector2, size: float, team: int) -> void:
 	_add(pos, Vector2.ZERO, 0.25, Color(1, 0.9, 0.7), -18.0 * size - 12.0)
 
 
+## Rock fragments and dust when an asteroid breaks.
+func debris(pos: Vector2, radius: float) -> void:
+	var n := int(clampf(radius / 3.0, 6.0, 30.0))
+	for i in n:
+		var a := randf() * TAU
+		_add(pos + Vector2(cos(a), sin(a)) * randf() * radius * 0.6, Vector2(cos(a), sin(a)) * randf_range(30, 140),
+			randf_range(0.5, 1.4), Color(0.7, 0.62, 0.55).lerp(Color(1.0, 0.75, 0.4), randf() * 0.4), randf_range(2.0, 5.0))
+	rings.append([pos, radius * 0.5, radius * 1.6, 0.4, 0.4, Color(0.8, 0.7, 0.6, 0.6)])
+
+
 func beam(from: Vector2, to: Vector2, col: Color) -> void:
 	beams.append([from, to, 0.18, col])
 

@@ -206,3 +206,56 @@ func test_bot_finds_fights() -> void:
 	var w := _run_bot(5, 60 * 90)
 	check(w.totals.kills + w.totals.deaths > 0, "something happened in 90 s: %s" % str(w.totals))
 	check(w.ships.size() < 40, "world stays small: %d ships" % w.ships.size())
+
+
+func test_rocks_stop_shots_and_break_into_scrap() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(5000, 5000)
+	w.rocks.clear()
+	var rk := w._add_rock(me.pos + Vector2(0, -260), 60.0, 3, Vector2i(9, 9), 1.0)
+	var broke := false
+	var hits := 0
+	for i in 1200:
+		me.pos = Vector2(5000, 5000)
+		me.vel = Vector2.ZERO
+		w.step([{"aim": rk.pos, "fire": true}])
+		for ev in w.events:
+			if ev.t == "rock_hit":
+				hits += 1
+			if ev.t == "rock_break" and ev.rock == rk.id:
+				broke = true
+		if broke:
+			break
+	check(hits > 0, "shots hit the rock")
+	check(broke, "the rock broke")
+	check(w.rocks.size() >= 2, "a big rock splits: %d" % w.rocks.size())
+	check(w.pickups.size() > 0 or me.scrap > 0, "breaking it drops scrap")
+
+
+func test_ships_bounce_off_rocks() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(5000, 5000)
+	w.rocks.clear()
+	var rk := w._add_rock(Vector2(5000, 4800), 50.0, 1, Vector2i(9, 9), 1.0)
+	for i in 120:
+		w.step([{"thrust": 1.0}])
+	check(me.pos.distance_to(rk.pos) > rk.radius, "never inside the rock")
+	check(me.pos.y > rk.pos.y, "stopped on the near side")
+
+
+func test_rock_fields_are_repeatable() -> void:
+	var a := SimWorld.new(77)
+	var b := SimWorld.new(77)
+	for sc in [Vector2i(2, 0), Vector2i(-3, 1), Vector2i(1, 4), Vector2i(-2, -2)]:
+		a._spawn_rocks(sc, (Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR)
+		b._spawn_rocks(sc, (Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR)
+	check(a.rocks.size() > 0, "some sectors have fields")
+	check_eq(a.rocks.size(), b.rocks.size())
+	for i in a.rocks.size():
+		check_eq(a.rocks[i].pos, b.rocks[i].pos)
+	for rk in a.rocks:
+		check(rk.pos.length() > SimWorld.SAFE_RADIUS, "no rocks in the safe zone")

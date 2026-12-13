@@ -36,6 +36,14 @@ var ships: Array[SimShip] = []
 var ship_by_id: Dictionary = {}
 var shots: Array[SimShot] = []
 var pickups: Array[SimPickup] = []
+var rocks: Array[SimRock] = []
+## Bucket -> indexes into rocks, rebuilt whenever rocks change.
+var rock_grid: Dictionary = {}
+var _rocks_dirty := true
+var _rocks_changed := false
+var _rock_spawns: Array = []
+const ROCK_CELL := 256.0
+const ROCK_MAX_R := 95.0
 ## Things that happened this tick, for the view, sounds and tests.
 var events: Array = []
 
@@ -103,6 +111,8 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 	for s in ships:
 		if s.team == 1 and s.alive:
 			_ai(s)
+			if s.face != Vector2.ZERO:
+				s.face = steer_around_rocks(s.pos, s.radius, s.face)
 	for s in ships:
 		if s.alive:
 			_step_ship(s)
@@ -110,8 +120,10 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 	_step_shots()
 	_process_blasts()
 	_separate_ships()
+	_rock_collisions()
 	_step_pickups()
 	_structure()
+	_flush_rocks()
 	_respawns()
 	if tick % 30 == 1:
 		_manage_sectors()
@@ -424,7 +436,26 @@ func _laser(s: SimShip, from: Vector2, dir: Vector2, w: Dictionary) -> void:
 				hit_cell = c
 				break
 			t += Parts.CELL * 0.4
+	var rock_hit: SimRock = null
+	for rk in rocks:
+		if not rk.alive:
+			continue
+		var rel2 := rk.pos - from
+		var along2 := rel2.dot(dir)
+		if along2 < 0.0 or along2 - rk.radius > hit_t:
+			continue
+		var perp2 := VMath.side(dir, rel2)
+		if absf(perp2) >= rk.radius:
+			continue
+		var t_in := along2 - sqrt(rk.radius * rk.radius - perp2 * perp2)
+		if t_in < hit_t:
+			hit_t = maxf(t_in, 0.0)
+			rock_hit = rk
+	if rock_hit != null:
+		hit_ship = null
 	var end := from + dir * hit_t
+	if rock_hit != null:
+		_damage_rock(rock_hit, float(w.damage), end, s.id)
 	events.append({"t": "laser", "from": from, "to": end, "team": s.team, "ship": s.id})
 	if hit_ship != null:
 		_damage_cell(hit_ship, hit_cell, float(w.damage), "laser", s.id, end)
@@ -514,6 +545,14 @@ func _steer_missile(sh: SimShot) -> void:
 
 
 func _shot_hits(sh: SimShot, prev: Vector2) -> void:
+	var rk := rock_at(sh.pos, 4.0)
+	if rk != null:
+		sh.alive = false
+		if sh.splash > 0.0:
+			_blast(sh.pos, sh.splash, sh.damage, sh.team, sh.owner_id)
+		else:
+			_damage_rock(rk, sh.damage, sh.pos, sh.owner_id)
+		return
 	for o in ships:
 		if not o.alive or o.team == sh.team:
 			continue
@@ -547,6 +586,9 @@ func _process_blasts() -> void:
 		var radius: float = b[1]
 		var damage: float = b[2]
 		var team: int = b[3]
+		for rk in rocks:
+			if rk.alive and (rk.pos - at).length() < radius + rk.radius:
+				_damage_rock(rk, damage * 0.5, at, b[4])
 		for o in ships:
 			if not o.alive or o.team == team:
 				continue
@@ -900,6 +942,21 @@ func _manage_sectors() -> void:
 			if (a - boss_pos).length() < 2600.0:
 				_spawn_boss()
 				break
+	# Rocks nobody is near go too; their sector rebuilds them on the next visit.
+	var far_rocks := false
+	for rk in rocks:
+		var near_r := false
+		for a in anchors:
+			if (rk.pos - a).length() < DESPAWN_DIST + 800.0:
+				near_r = true
+				break
+		if not near_r:
+			rk.alive = false
+			far_rocks = true
+			if sectors.has(rk.sector):
+				sectors[rk.sector]["rocks"] = false
+	if far_rocks:
+		_compact_rocks()
 	# Forget enemies nobody is near, so the world stays small.
 	var gone: Array[SimShip] = []
 	for s in ships:
@@ -924,6 +981,11 @@ func _manage_sectors() -> void:
 
 func _ensure_sector(sc: Vector2i) -> void:
 	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
+	if not sectors.has(sc):
+		sectors[sc] = {"state": "idle", "visits": 0, "ids": [], "until": 0}
+	if not sectors[sc].get("rocks", false):
+		sectors[sc]["rocks"] = true
+		_spawn_rocks(sc, center)
 	if center.length() < SAFE_RADIUS + 600.0:
 		return
 	# The Dreadnought's waters hold only the Dreadnought and its escort.
@@ -1057,8 +1119,214 @@ func state_hash() -> String:
 	for p in pickups:
 		buf.append(p.pos.x)
 		buf.append(p.pos.y)
+	for rk in rocks:
+		buf.append(rk.pos.x)
+		buf.append(rk.hp)
 	buf.append(float(rng.state))
 	var ctx := HashingContext.new()
 	ctx.start(HashingContext.HASH_MD5)
 	ctx.update(buf.to_byte_array())
 	return ctx.finish().hex_encode()
+
+
+# ---------------------------------------------------------------- asteroids
+
+## Scatters this sector's asteroid field (if it has one). The layout comes from the
+## sector alone, so a field looks the same every time it is rebuilt.
+func _spawn_rocks(sc: Vector2i, center: Vector2) -> void:
+	var srng := SimRng.new(SimRng.hash3(seed_value ^ 0x5eed, sc.x, sc.y))
+	if not srng.chance(0.45):
+		return
+	var tier := tier_at(center)
+	var field := center + Vector2(srng.range_f(-450.0, 450.0), srng.range_f(-450.0, 450.0))
+	var n := srng.range_i(5, 14)
+	var placed: Array[SimRock] = []
+	for i in n:
+		var u := srng.rand_float()
+		var r := 22.0 + (ROCK_MAX_R - 22.0) * u * u
+		var at := field + Vector2(srng.range_f(-480.0, 480.0), srng.range_f(-480.0, 480.0))
+		var look := srng.range_i(0, 1 << 20)
+		if at.length() < SAFE_RADIUS + 150.0 + r:
+			continue
+		if not boss_defeated and (at - boss_pos).length() < 360.0:
+			continue
+		var clash := false
+		for o in placed:
+			if (o.pos - at).length() < o.radius + r + 30.0:
+				clash = true
+				break
+		if clash:
+			continue
+		placed.append(_add_rock(at, r, look, sc, tier))
+
+
+func _add_rock(at: Vector2, r: float, look: int, sc: Vector2i, tier: float) -> SimRock:
+	var rk := SimRock.new()
+	rk.id = next_id
+	next_id += 1
+	rk.pos = at
+	rk.radius = r
+	rk.max_hp = SimRock.hp_for(r)
+	rk.hp = rk.max_hp
+	rk.look = look
+	rk.sector = sc
+	rk.tier = tier
+	rocks.append(rk)
+	_rocks_dirty = true
+	return rk
+
+
+func _damage_rock(rk: SimRock, dmg: float, at: Vector2, source: int) -> void:
+	if not rk.alive:
+		return
+	rk.hp -= dmg
+	events.append({"t": "rock_hit", "pos": at, "rock": rk.id})
+	if rk.hp > 0.0:
+		return
+	rk.alive = false
+	_rocks_dirty = true
+	events.append({"t": "rock_break", "pos": rk.pos, "radius": rk.radius, "rock": rk.id})
+	var value := int(rk.radius / 14.0 * (1.0 + rk.tier * 0.25))
+	var src := get_ship(source)
+	if src != null and src.kind == "player":
+		_drop_scrap(rk.pos, Vector2.ZERO, value)
+	if rk.radius >= 45.0:
+		var parts := 2 if rk.radius < 70.0 else 3
+		var base := rng.range_f(0.0, 6.28)
+		for i in parts:
+			var cr := rk.radius * rng.range_f(0.45, 0.58)
+			var off := VMath.rotate(Vector2(0, -1), base + 6.283 * float(i) / float(parts)) * (rk.radius - cr * 0.6)
+			_rock_spawns.append([rk.pos + off, cr, (rk.look * 31 + i * 977) & 0xFFFFF, rk.sector, rk.tier])
+	_rocks_changed = true
+
+
+## Applies the step's rock splits and removals (deferred so loops over rocks stay valid).
+func _flush_rocks() -> void:
+	if not _rocks_changed:
+		return
+	_rocks_changed = false
+	_compact_rocks()
+	for r in _rock_spawns:
+		_add_rock(r[0], r[1], r[2], r[3], r[4])
+	_rock_spawns.clear()
+
+
+func _compact_rocks() -> void:
+	var keep: Array[SimRock] = []
+	for rk in rocks:
+		if rk.alive:
+			keep.append(rk)
+	rocks = keep
+	_rocks_dirty = true
+
+
+func _rebuild_rock_grid() -> void:
+	rock_grid.clear()
+	for i in rocks.size():
+		var rk := rocks[i]
+		var lo := Vector2i(int(floor((rk.pos.x - rk.radius) / ROCK_CELL)), int(floor((rk.pos.y - rk.radius) / ROCK_CELL)))
+		var hi := Vector2i(int(floor((rk.pos.x + rk.radius) / ROCK_CELL)), int(floor((rk.pos.y + rk.radius) / ROCK_CELL)))
+		for y in range(lo.y, hi.y + 1):
+			for x in range(lo.x, hi.x + 1):
+				var k := Vector2i(x, y)
+				if not rock_grid.has(k):
+					rock_grid[k] = []
+				rock_grid[k].append(i)
+	_rocks_dirty = false
+
+
+## The rock covering a point (grown by pad), or null.
+func rock_at(p: Vector2, pad: float = 0.0) -> SimRock:
+	if rocks.is_empty():
+		return null
+	if _rocks_dirty:
+		_rebuild_rock_grid()
+	var k := Vector2i(int(floor(p.x / ROCK_CELL)), int(floor(p.y / ROCK_CELL)))
+	var bucket = rock_grid.get(k)
+	if bucket == null:
+		return null
+	for i in bucket:
+		var rk := rocks[i]
+		var r := rk.radius + pad
+		if rk.alive and (rk.pos - p).length_squared() < r * r:
+			return rk
+	return null
+
+
+## Rocks whose circles come within reach of a circle at p.
+func rocks_near(p: Vector2, reach: float) -> Array[SimRock]:
+	var out: Array[SimRock] = []
+	if rocks.is_empty():
+		return out
+	if _rocks_dirty:
+		_rebuild_rock_grid()
+	var lo := Vector2i(int(floor((p.x - reach) / ROCK_CELL)), int(floor((p.y - reach) / ROCK_CELL)))
+	var hi := Vector2i(int(floor((p.x + reach) / ROCK_CELL)), int(floor((p.y + reach) / ROCK_CELL)))
+	var seen := {}
+	for y in range(lo.y, hi.y + 1):
+		for x in range(lo.x, hi.x + 1):
+			var bucket = rock_grid.get(Vector2i(x, y))
+			if bucket == null:
+				continue
+			for i in bucket:
+				if seen.has(i):
+					continue
+				seen[i] = true
+				var rk := rocks[i]
+				var r := rk.radius + reach
+				if rk.alive and (rk.pos - p).length_squared() < r * r:
+					out.append(rk)
+	return out
+
+
+## Bends a desired heading away from rocks just ahead, for AI and bot pilots.
+func steer_around_rocks(p: Vector2, radius: float, want: Vector2) -> Vector2:
+	var near := rocks_near(p, radius + 140.0)
+	if near.is_empty():
+		return want
+	var out := want
+	for rk in near:
+		var rel := rk.pos - p
+		var d := rel.length()
+		if d < 1.0 or rel.dot(want) <= 0.0:
+			continue
+		var clear := rk.radius + radius + 140.0
+		var w := clampf((clear - d) / 140.0, 0.0, 1.5)
+		# Slide past on whichever side the rock is not.
+		var side := VMath.right_of(want) if VMath.side(want, rel) < 0.0 else -VMath.right_of(want)
+		out += side * w - rel / d * w * 0.5
+	return out.normalized() if out.length_squared() > 0.0001 else want
+
+
+## Ships bounce off rocks; hitting one hard breaks the part that struck it.
+func _rock_collisions() -> void:
+	if rocks.is_empty():
+		return
+	for s in ships:
+		if not s.alive:
+			continue
+		var near := rocks_near(s.pos, s.radius)
+		for rk in near:
+			var best_pen := 0.0
+			var best_cell := Vector2i.ZERO
+			var best_n := Vector2.ZERO
+			for c in s.cells:
+				var cw := s.cell_world(c)
+				var rel := cw - rk.pos
+				var d := rel.length()
+				var pen := rk.radius + Parts.CELL * 0.5 - d
+				if pen > best_pen:
+					best_pen = pen
+					best_cell = c
+					best_n = rel / maxf(d, 0.001)
+			if best_pen <= 0.0:
+				continue
+			s.pos += best_n * best_pen
+			var vn := s.vel.dot(best_n)
+			if vn < 0.0:
+				s.vel -= best_n * vn * 1.4
+				if -vn > 150.0:
+					var dmg := (-vn - 110.0) * 0.12
+					_damage_cell(s, best_cell, dmg, "ram", -1, s.cell_world(best_cell))
+					_damage_rock(rk, dmg * 2.0, rk.pos + best_n * rk.radius, s.id)
+					events.append({"t": "bump", "pos": rk.pos + best_n * rk.radius, "ship": s.id})
