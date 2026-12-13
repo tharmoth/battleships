@@ -12,6 +12,7 @@ signal sound_toggled
 signal difficulty_toggled
 signal help_pressed
 signal shake_toggled
+signal records_pressed
 
 var buttons: VBoxContainer
 var title: Label
@@ -120,7 +121,7 @@ func _rebuild() -> void:
 		c.queue_free()
 	if paused_mode:
 		buttons.add_child(_big("Resume", func(): resume_pressed.emit()))
-		buttons.add_child(_small("How to play", func(): help_pressed.emit()))
+		buttons.add_child(_pair("How to play", help_pressed, "Records", records_pressed))
 		buttons.add_child(_settings_grid())
 		buttons.add_child(_big("Leave game" if online else "Save and quit to title", func(): quit_to_title.emit()))
 		footer.text = "Twin-stick: WASD moves the way you press, the ship turns to follow.\nClassic: W/S thrust, A/D turn.\nEither way: mouse aims, left click fires, Shift boosts, E docks, wheel zooms."
@@ -129,9 +130,24 @@ func _rebuild() -> void:
 			buttons.add_child(_big("Continue campaign  [C]", func(): continue_pressed.emit()))
 		buttons.add_child(_big("New campaign  [N]", func(): new_game_pressed.emit()))
 		buttons.add_child(_big("Online co-op  [O]", func(): online_pressed.emit()))
-		buttons.add_child(_small("How to play  [H]", func(): help_pressed.emit()))
+		if has_save:
+			buttons.add_child(_pair("How to play  [H]", help_pressed, "Records  [R]", records_pressed))
+		else:
+			buttons.add_child(_small("How to play  [H]", func(): help_pressed.emit()))
 		buttons.add_child(_settings_grid())
 		footer.text = "WASD fly · Mouse aim · Click fire · Shift boost · E dock · Esc pause\n" + (summary if summary != "" else "A Dreadnought waits in the dark. Build a ship that can kill it.")
+
+
+## Two small buttons side by side.
+func _pair(a: String, sa: Signal, b: String, sb: Signal) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	for pr in [[a, sa], [b, sb]]:
+		var sig: Signal = pr[1]
+		var btn := _small(pr[0], func(): sig.emit())
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(btn)
+	return h
 
 
 ## The four settings, two to a row.
@@ -194,6 +210,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			online_pressed.emit()
 		KEY_H:
 			help_pressed.emit()
+		KEY_R:
+			if has_save:
+				records_pressed.emit()
 		KEY_ENTER, KEY_SPACE:
 			if has_save:
 				continue_pressed.emit()

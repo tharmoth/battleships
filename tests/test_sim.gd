@@ -903,3 +903,32 @@ func test_mines_lunge_and_blow_up_on_contact() -> void:
 	check(me.cells.size() < cells0 or me.hp_fraction() < hp0, "it hurt")
 	var kills := int(w.totals.kills)
 	check_eq(kills, 0, "a mine is not a kill")
+
+
+func test_records_track_depth_flight_and_best_haul_through_a_save() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(4200, 0)
+	for i in 61:
+		w.step([], [])
+	check(int(w.totals.deepest) >= 4000, "deepest trip recorded: %d" % int(w.totals.deepest))
+	check(int(w.totals.flight_ticks) >= 60, "flight time counted")
+	me = w.player_ship(0)
+	me.pos = Vector2.ZERO
+	me.vel = Vector2.ZERO
+	me.scrap = 90
+	var docked := []
+	w.step([], [{"type": "dock", "player": 0}])
+	for e in w.events:
+		if e.t == "dock":
+			docked.append(e)
+	check_eq(docked.size(), 1, "docked")
+	check_eq(int(w.totals.best_haul), 90)
+	check(not docked[0].best, "the first haul isn't announced as a record")
+	var w2 := SimWorld.new(w.seed_value)
+	w2.add_player()
+	w2.load_profile(JSON.parse_string(JSON.stringify(w.profile())))
+	check_eq(int(w2.totals.best_haul), 90, "records survive a save")
+	var page := HelpPanel.records_page(w2.profile())
+	check("Best single haul" in page and "90 scrap" in page, "the records page shows it")

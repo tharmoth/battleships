@@ -128,6 +128,8 @@ Ships turn more slowly as they get heavier, so gyros help.
 The campaign saves itself whenever you dock. The shipyard keeps three design slots, and
 **Share** gives a short code (it starts `BS1:`) you can send a friend; paste theirs to load it.
 
+**Records** (on the title screen and pause menu) keeps your campaign stats: time in flight, best single haul, deepest trip, aces collected and Dreadnoughts sunk.
+
 ## Online co-op
 
 All captains share one bank, one set of blueprints and one Dreadnought. Each captain
@@ -197,6 +199,7 @@ Or open `project.godot` in the editor and press F5.
 - `--drones`: with `--launch`, add two drone bays to the starter ship.
 - `--pad`: act as if a gamepad were connected (menus get focus).
 - `--help-page`: open the How to play page.
+- `--records`: open the Campaign records page.
 - `--dock-at=N`: fly home and dock at frame N with 137 scrap aboard (shows the sortie report).
 - `--hurt`: start with every part at a quarter of its health.
 - `--shot=file.png --shot-frame=N`: save a screenshot at frame N, then quit.

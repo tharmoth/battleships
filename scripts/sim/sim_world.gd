@@ -85,7 +85,7 @@ const LICENSE_COST := [0, 300, 650, 1300]
 var sectors: Dictionary = {}
 var next_id: int = 1
 var station_cd: float = 0.0
-var totals := {"scrap": 0, "kills": 0, "deaths": 0, "blueprints": 0}
+var totals := {"scrap": 0, "kills": 0, "deaths": 0, "blueprints": 0, "best_haul": 0, "deepest": 0, "flight_ticks": 0}
 var pending_blasts: Array = []
 ## 0 relaxed, 1 normal, 2 hard: scales the damage captains take and enemy aim.
 var difficulty: int = 1
@@ -213,6 +213,14 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 		_manage_sectors()
 		SimContracts.check_beacon(self)
 		_boss_phases()
+		var flying := false
+		for pl in players:
+			var ps := get_ship(pl.ship_id) if pl.ship_id >= 0 else null
+			if ps != null:
+				flying = true
+				totals.deepest = maxi(int(totals.deepest), int(ps.pos.length()))
+		if flying:
+			totals.flight_ticks += 30
 	if tick % 600 == 301:
 		_cargo_hunters()
 
@@ -272,7 +280,9 @@ func _apply_action(a: Dictionary) -> void:
 			if s.pos.length() > DOCK_RADIUS:
 				return
 			bank += s.scrap
-			events.append({"t": "dock", "player": p, "scrap": s.scrap})
+			var best: bool = s.scrap > int(totals.best_haul) and int(totals.best_haul) > 0
+			totals.best_haul = maxi(int(totals.best_haul), s.scrap)
+			events.append({"t": "dock", "player": p, "scrap": s.scrap, "best": best})
 			SimContracts.pay(self, p)
 			s.scrap = 0
 			_remove_ship(s)

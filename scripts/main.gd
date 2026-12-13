@@ -96,6 +96,9 @@ func _ready() -> void:
 	menu.help_pressed.connect(func():
 		menu.hide()
 		help_panel.open())
+	menu.records_pressed.connect(func():
+		menu.hide()
+		help_panel.open_records(world.profile() if paused_mode_menu() else _read_save()))
 	help_panel.closed.connect(func():
 		help_panel.hide()
 		if paused_mode_menu():
@@ -165,6 +168,9 @@ func _debug_args() -> void:
 		elif a.begins_with("--dock-at="):
 			dock_frame = int(a.substr(10))
 	bot = "--bot" in args
+	if "--records" in args:
+		menu.hide()
+		help_panel.open_records(world.profile())
 	if "--help-page" in args:
 		menu.hide()
 		help_panel.open()
@@ -846,7 +852,9 @@ func _handle_events(events: Array) -> void:
 					_save()
 			"dock":
 				if e.player == me:
-					if int(e.scrap) > 0:
+					if e.get("best", false):
+						hud.message("Banked %d scrap. Your best haul yet!" % e.scrap, UiTheme.GOLD)
+					elif int(e.scrap) > 0:
 						hud.message("Banked %d scrap." % e.scrap, UiTheme.GOLD)
 					sortie_report = _sortie_text("Sortie report", int(e.scrap))
 					_save()

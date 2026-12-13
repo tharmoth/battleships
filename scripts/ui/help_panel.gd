@@ -6,6 +6,7 @@ extends Control
 signal closed
 
 var text: RichTextLabel
+var title: Label
 
 
 func _ready() -> void:
@@ -22,7 +23,7 @@ func _ready() -> void:
 	panel.add_child(v)
 	var head := HBoxContainer.new()
 	v.add_child(head)
-	var title := UiTheme.label("HOW TO PLAY", 26, UiTheme.ACCENT)
+	title = UiTheme.label("HOW TO PLAY", 26, UiTheme.ACCENT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	head.add_child(UiTheme.button("Close  [Esc]", func(): closed.emit(), 15))
@@ -38,8 +39,57 @@ func _ready() -> void:
 
 
 func open() -> void:
+	title.text = "HOW TO PLAY"
+	text.text = page()
 	show()
 	text.scroll_to_line(0)
+
+
+## The campaign's records, from a saved profile (see SimWorld.profile()).
+func open_records(p: Dictionary) -> void:
+	title.text = "CAMPAIGN RECORDS"
+	text.text = records_page(p)
+	show()
+	text.scroll_to_line(0)
+
+
+static func records_page(p: Dictionary) -> String:
+	var t: Dictionary = p.get("totals", {})
+	var mins := int(t.get("flight_ticks", 0)) / 3600
+	var aces: Array = p.get("aces_dead", [])
+	var forts: Array = p.get("forts_dead", [])
+	var unlocks: Array = p.get("unlocks", [])
+	var bl := int(p.get("boss_level", 0))
+	var rows := [
+		["Time in flight", "%d h %02d min" % [mins / 60, mins % 60] if mins >= 60 else "%d min" % mins],
+		["Scrap hauled home", "%d" % int(t.get("scrap", 0))],
+		["Best single haul", "%d scrap" % int(t.get("best_haul", 0))],
+		["Deepest trip", "%.1f km from home" % (float(t.get("deepest", 0)) / 1000.0)],
+		["Ships destroyed", "%d" % int(t.get("kills", 0))],
+		["Ships lost", "%d" % int(t.get("deaths", 0))],
+		["Blueprints found", "%d  (%d of %d parts known)" % [int(t.get("blueprints", 0)), maxi(unlocks.size(), Parts.starting_unlocks().size()), Parts.ORDER.size()]],
+		["Station jobs done", "%d" % int(p.get("contracts_done", 0))],
+		["Outposts razed", "%d" % forts.size()],
+		["Aces collected", "%d of %d" % [aces.size(), SimWorld.ACES.size()]],
+		["Dreadnoughts sunk", "%d" % bl],
+		["Hull license", "%d parts" % SimWorld.LICENSE_CELLS[clampi(int(p.get("license", 0)), 0, SimWorld.LICENSE_CELLS.size() - 1)]],
+	]
+	var s := "[table=2]"
+	for r in rows:
+		s += "[cell][color=#8fa3b8]%s[/color]      [/cell][cell][b]%s[/b][/cell]" % r
+	s += "[/table]\n"
+	if not aces.is_empty():
+		s += _h("Wanted posters, struck through")
+		var names := PackedStringArray()
+		for i in aces:
+			if int(i) >= 0 and int(i) < SimWorld.ACES.size():
+				names.append(str(SimWorld.ACES[int(i)].name))
+		s += ", ".join(names) + "\n"
+	if bl == 0:
+		s += "\n[color=#ffb060]The Dreadnought still waits in the dark.[/color]"
+	else:
+		s += "\n[color=#ffd84d]Next up: %s.[/color]" % SimWorld.boss_name(bl)
+	return s
 
 
 func _unhandled_input(e: InputEvent) -> void:
