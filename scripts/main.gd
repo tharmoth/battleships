@@ -208,6 +208,12 @@ func _debug_args() -> void:
 			pending_actions.append({"type": "launch", "player": me, "design": ld})
 		if "--near-boss" in args:
 			_debug_pos = world.boss_pos - world.boss_pos.normalized() * 1000.0
+		if "--near-mines" in args:
+			for r in range(1, 12):
+				for x in range(-r, r + 1):
+					for y in range(-r, r + 1):
+						if _debug_pos == Vector2.INF and world.has_minefield(Vector2i(x, y)):
+							_debug_pos = (Vector2(x, y) + Vector2(0.5, 0.5)) * SimWorld.SECTOR + Vector2(0, 500)
 		if "--near-fort" in args:
 			for r in range(1, 12):
 				for x in range(-r, r + 1):

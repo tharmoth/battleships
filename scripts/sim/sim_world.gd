@@ -188,6 +188,9 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 		elif s.kind == "outpost":
 			SimOutposts.think(self, s)
 			continue
+		elif s.kind == "mine":
+			_mine_ai(s)
+			continue
 		elif s.team == 1 and s.kind != "wreck":
 			_ai(s)
 		else:
@@ -742,7 +745,7 @@ func _damage_cell(o: SimShip, c: Vector2i, dmg: float, kind: String, source: int
 			o.ai["target"] = source
 			# Its wingmates hear the shots and join in.
 			for m in ships:
-				if m.alive and m.team == 1 and m.sector == o.sector and m.kind != "hauler" and m.ai.get("target", -1) == -1 \
+				if m.alive and m.team == 1 and m.sector == o.sector and m.kind != "hauler" and m.kind != "mine" and m.ai.get("target", -1) == -1 \
 						and (m.pos - o.pos).length_squared() < 1100.0 * 1100.0:
 					m.ai["target"] = source
 	if kind == "ion":
@@ -830,8 +833,8 @@ func _kill(s: SimShip) -> void:
 		if s.team == 1:
 			_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * DROP_DETACHED))
 	events.append({"t": "explode", "pos": s.pos, "size": 2.5 + s.radius / 60.0, "team": s.team})
-	if s.kind == "drone":
-		# Only a drone: its bay builds another.
+	if s.kind == "drone" or s.kind == "mine":
+		# Only a drone (its bay builds another) or a spent mine.
 		_remove_ship(s)
 		return
 	if s.scrap > 0:
@@ -1172,6 +1175,11 @@ func _manage_sectors() -> void:
 		if not near:
 			gone.append(s)
 	for s in gone:
+		if s.kind == "mine":
+			if sectors.has(s.sector):
+				sectors[s.sector]["mines"] = false
+			_remove_ship(s)
+			continue
 		var sec: Dictionary = sectors.get(s.sector, {})
 		if sec.has("ids"):
 			sec.ids.erase(s.id)
@@ -1188,6 +1196,10 @@ func _ensure_sector(sc: Vector2i) -> void:
 	if not sectors[sc].get("rocks", false):
 		sectors[sc]["rocks"] = true
 		_spawn_rocks(sc, center)
+	if not sectors[sc].get("mines", false):
+		sectors[sc]["mines"] = true
+		if has_minefield(sc):
+			_spawn_mines(sc, center)
 	if center.length() < SAFE_RADIUS + 600.0:
 		return
 	# The Dreadnought's waters hold only the Dreadnought and its escort.
@@ -1258,6 +1270,52 @@ func _ensure_sector(sc: Vector2i) -> void:
 ## Some deeper sectors hold an outpost (see SimOutposts).
 func has_fort(sc: Vector2i) -> bool:
 	return SimOutposts.exists(self, sc)
+
+
+## Some sectors past the Guarded band are sown with proximity mines.
+func has_minefield(sc: Vector2i) -> bool:
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
+	if tier_at(center) < 1.8 or (center - boss_pos).length() < 3200.0 or has_fort(sc):
+		return false
+	for p in ace_pos:
+		if (p - center).length() < SECTOR:
+			return false
+	return SimRng.hash3(seed_value ^ 0x313E, sc.x, sc.y) % 8 == 0
+
+
+func _spawn_mines(sc: Vector2i, center: Vector2) -> void:
+	var srng := SimRng.new(SimRng.hash3(seed_value ^ 0x313F, sc.x, sc.y))
+	var n := 6 + srng.range_i(0, 4)
+	for i in n:
+		var at := center + Vector2(srng.range_f(-750.0, 750.0), srng.range_f(-750.0, 750.0))
+		if rock_at(at, 40.0) != null:
+			continue
+		var m := _spawn_ship({Vector2i(0, 0): "mine"}, at, Vector2(0, -1), 1, "mine")
+		m.sector = sc
+		m.home = at
+		m.tier = tier_at(center)
+		m.ai = {"target": -1, "pref": 0.0, "range": 0.0, "orbit": 1.0}
+
+
+## A mine idles where it was sown; when a captain (or a drone) comes close it lunges
+## and goes off on contact.
+func _mine_ai(s: SimShip) -> void:
+	s.clear_controls()
+	var best: SimShip = null
+	var bd := 190.0 * 190.0
+	for o in ships:
+		if o.alive and o.team == 0:
+			var d := (o.pos - s.pos).length_squared() - o.radius * o.radius
+			if d < bd:
+				bd = d
+				best = o
+	if best == null:
+		s.vel = s.vel * 0.96 + (s.home - s.pos) * 0.002
+		return
+	var to := best.pos - s.pos
+	s.vel = s.vel.move_toward(to.normalized() * 300.0, 600.0 * DT)
+	if to.length() < best.radius * 0.8 + 20.0 and s.cells.has(Vector2i.ZERO):
+		_destroy_cell(s, Vector2i.ZERO, s.id)
 
 
 ## Describes a station job for the HUD and the shipyard (see SimContracts).

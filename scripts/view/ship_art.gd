@@ -70,6 +70,16 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 			ci.draw_arc(c, h * 0.7, t * 3.0, t * 3.0 + 2.0, 10, col, 2.0 * s)
 			ci.draw_arc(c, h * 0.7, t * 3.0 + PI, t * 3.0 + PI + 2.0, 10, col, 2.0 * s)
 			ci.draw_rect(rect, edge, false, 1.2 * s)
+		"mine":
+			var spikes := PackedVector2Array()
+			for k in 16:
+				var rr := h * (0.95 if k % 2 == 0 else 0.55)
+				spikes.append(c + Vector2(0, -rr).rotated(TAU * k / 16.0 + t * 0.4))
+			ci.draw_colored_polygon(spikes, base.lerp(col, 0.35))
+			spikes.append(spikes[0])
+			ci.draw_polyline(spikes, col, 1.5 * s)
+			var blink := 1.0 if fmod(t * 2.0 + c.x * 0.01, 1.0) < 0.2 else 0.25
+			ci.draw_circle(c, h * 0.25, Color(1.0, 0.25, 0.2, blink))
 		"cargo":
 			ci.draw_rect(rect, base.lerp(col, 0.3))
 			ci.draw_rect(rect, col, false, 1.5 * s)

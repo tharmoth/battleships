@@ -872,3 +872,34 @@ func test_pings_reach_every_captain_and_change_nothing() -> void:
 			check_eq(e.pos, Vector2(400, -300))
 	check(got, "a ping event")
 	check_eq(w.state_hash(), w2.state_hash(), "the world is untouched")
+
+
+func test_mines_lunge_and_blow_up_on_contact() -> void:
+	var w := _world()
+	var sc := Vector2i(999, 999)
+	for x in range(-8, 9):
+		for y in range(-8, 9):
+			if sc.x == 999 and w.has_minefield(Vector2i(x, y)):
+				sc = Vector2i(x, y)
+	check(sc.x != 999, "some sector is mined")
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(20000, 20000)
+	_quiet(w, me.pos)
+	w.rocks.clear()
+	var m := w._spawn_ship({Vector2i(0, 0): "mine"}, me.pos + Vector2(150, 0), Vector2(0, -1), 1, "mine")
+	m.home = m.pos
+	m.ai = {"target": -1}
+	var hp0 := me.hp_fraction()
+	var cells0 := me.cells.size()
+	var boom := false
+	for i in 120:
+		w.step([{}])
+		for e in w.events:
+			if e.t == "explode" and e.get("part", "") == "mine":
+				boom = true
+	check(boom, "it went off")
+	check(not m.alive or m.cells.is_empty(), "and is gone")
+	check(me.cells.size() < cells0 or me.hp_fraction() < hp0, "it hurt")
+	var kills := int(w.totals.kills)
+	check_eq(kills, 0, "a mine is not a kill")

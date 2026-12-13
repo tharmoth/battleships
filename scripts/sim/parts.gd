@@ -161,6 +161,11 @@ const DEFS := {
 		"color": Color(0.45, 0.75, 1.0), "start": false,
 		"desc": "Charged bolts that tear through shields (four times the damage) and drain the target's energy. Weak against bare hull.",
 	},
+	"mine": {
+		"name": "Mine", "cost": 0, "mass": 1.0, "hp": 12, "explode": [85.0, 40.0],
+		"color": Color(1.0, 0.3, 0.25), "start": false, "hidden": true,
+		"desc": "A proximity mine. Shoot it from a distance; point defence picks them off.",
+	},
 	"cargo": {
 		"name": "Cargo Pod", "cost": 8, "mass": 2.0, "hp": 26,
 		"color": Color(0.6, 0.5, 0.35), "start": false, "hidden": true,

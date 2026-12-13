@@ -78,6 +78,9 @@ On your first campaign, a **Goal** panel walks you through these steps.
 - **Outposts**: fixed gun platforms in some sectors beyond 3 km. Bigger and better armed
   the deeper they sit, they can't move, and they hold a vault of scrap plus plans for a
   new part. Once destroyed, an outpost stays gone. Explored outposts show on the star map.
+- **Minefields**: some sectors past the Guarded band are sown with proximity mines
+  (small red spiked balls). They lunge at anything that comes close and blow up on
+  contact. Shoot them from a distance, or let point defence pick them off.
 - **Station jobs**: the station always posts one job (destroy raiders, break
   asteroids, reach a survey beacon, or claim an ace's bounty). Finish it and dock to
   collect the pay. Don't like the job? Ask for another in the shipyard before you start it.
@@ -188,6 +191,7 @@ Or open `project.godot` in the editor and press F5.
 - `--ping`: send two test pings at frame 90.
 - `--waypoint=x,y`: start with a waypoint set.
 - `--perf`: print the average world draw time and frame rate every 120 frames.
+- `--near-mines`: start at the edge of the nearest minefield.
 - `--near-fort`: start next to the nearest outpost.
 - `--near-job`: start near the survey beacon (with `--job=beacon`).
 - `--drones`: with `--launch`, add two drone bays to the starter ship.

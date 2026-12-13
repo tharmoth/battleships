@@ -312,6 +312,9 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 			if o.kind == "boss":
 				draw_circle(c + d.normalized() * r, 4.0, Color(1.0, 0.55, 0.2))
 			continue
+		if o.kind == "mine":
+			draw_circle(c + d, 1.4, Color(1.0, 0.3, 0.25, 0.8))
+			continue
 		var col := ShipArt.team_tint(o.team, o.kind, o.owner, o.faction)
 		var dot := 2.5 + clampf(o.radius / 40.0, 0.0, 4.0)
 		if o.kind == "hauler":
