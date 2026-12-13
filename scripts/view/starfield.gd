@@ -10,6 +10,7 @@ var view: WorldView
 var glow: Texture2D
 ## The nebula drifts toward the colours of whoever holds this region of space.
 var region_col := Color(0.1, 0.25, 0.5)
+var _murk := 1.0
 
 
 func _ready() -> void:
@@ -51,6 +52,11 @@ func _draw() -> void:
 		var sc := Vector2i(int(floor(cam.x / SimWorld.SECTOR)), int(floor(cam.y / SimWorld.SECTOR)))
 		var tint: Color = EnemyDesigner.FACTIONS[view.world.faction_at(sc)].tint
 		neb = neb.lerp(tint * Color(0.6, 0.6, 0.6), 0.4)
+	# Inside a nebula the stars fade behind the murk.
+	var murk := 1.0
+	if view != null and view.world != null and view.world.nebula_at_pos(cam):
+		murk = 0.45
+	_murk = lerpf(_murk, murk, 0.03)
 	region_col = region_col.lerp(neb, 0.02)
 	neb = region_col
 	var ntile := 1400.0
@@ -85,9 +91,9 @@ func _draw() -> void:
 					var sp := (p - off) * z + center
 					var b := 0.35 + float((h >> 18) & 63) / 100.0
 					var tw := 0.85 + 0.15 * sin(Time.get_ticks_msec() * 0.002 + float(h & 63))
-					var col := Color(0.82, 0.85, 0.88, b * tw * 0.85)
+					var col := Color(0.82, 0.85, 0.88, b * tw * 0.85 * _murk)
 					if (h >> 25) & 7 == 0:
-						col = Color(1.0, 0.8, 0.6, b * tw)
+						col = Color(1.0, 0.8, 0.6, b * tw * _murk)
 					draw_rect(Rect2(sp, Vector2(star_size, star_size)), col)
 
 	_draw_planets(cam, center)
