@@ -56,9 +56,17 @@ func _process(delta: float) -> void:
 
 
 func _bar(pos: Vector2, w: float, frac: float, col: Color, label: String) -> void:
-	draw_rect(Rect2(pos, Vector2(w, 12)), Color(0, 0, 0, 0.5))
-	draw_rect(Rect2(pos, Vector2(w * clampf(frac, 0.0, 1.0), 12)), col)
-	draw_rect(Rect2(pos, Vector2(w, 12)), Color(col, 0.6), false, 1.0)
+	# A segmented gauge, like an old instrument panel.
+	var segs := 20
+	var sw := w / segs
+	var lit := clampf(frac, 0.0, 1.0) * segs
+	draw_rect(Rect2(pos - Vector2(2, 2), Vector2(w + 3, 16)), Color(0, 0, 0, 0.55))
+	for i in segs:
+		var a := clampf(lit - i, 0.0, 1.0)
+		var r := Rect2(pos + Vector2(i * sw, 0), Vector2(sw - 2, 12))
+		draw_rect(r, Color(col, 0.12))
+		if a > 0.0:
+			draw_rect(r, Color(col, 0.3 + 0.7 * a))
 	draw_string(font, pos + Vector2(w + 8, 11), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.88, 0.86, 0.8))
 
 
@@ -82,12 +90,12 @@ func _draw() -> void:
 	draw_rect(Rect2(x - 8, y - 8, 300, 118), Color(0.02, 0.04, 0.08, 0.7))
 	draw_rect(Rect2(x - 8, y - 8, 300, 118), Color(0.45, 0.8, 0.78, 0.35), false, 1.0)
 	if s != null:
-		_bar(Vector2(x, y), 160, s.hp_fraction(), Color(0.3, 1.0, 0.6), "HULL %d%%" % int(s.hp_fraction() * 100))
+		_bar(Vector2(x, y), 160, s.hp_fraction(), Color(0.55, 0.85, 0.55).lerp(Color(1.0, 0.35, 0.3), clampf(1.0 - s.hp_fraction() * 2.0, 0.0, 1.0)), "HULL %d%%" % int(s.hp_fraction() * 100))
 		var cap: float = maxf(1.0, s.stats.cap)
-		_bar(Vector2(x, y + 20), 160, s.energy / cap, Color(1.0, 0.9, 0.3), "ENERGY %d" % int(s.energy))
+		_bar(Vector2(x, y + 20), 160, s.energy / cap, Color(0.96, 0.72, 0.3), "ENERGY %d" % int(s.energy))
 		var sm: float = s.stats.shield
 		if sm > 0.0:
-			_bar(Vector2(x, y + 40), 160, s.shield / sm, Color(0.4, 0.7, 1.0), "SHIELD %d" % int(s.shield))
+			_bar(Vector2(x, y + 40), 160, s.shield / sm, Color(0.45, 0.8, 0.85), "SHIELD %d" % int(s.shield))
 		else:
 			draw_string(font, Vector2(x, y + 51), "no shield", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.5, 0.55, 0.65))
 		draw_string(font, Vector2(x, y + 76), "CARGO  %d scrap" % s.scrap, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.85, 0.35))
