@@ -86,7 +86,8 @@ static func page() -> String:
 	out += "[b]Outposts:[/b] fixed gun platforms deeper out. They can't chase you, so pick your angle. Each holds a vault of scrap and plans for a new part, and stays destroyed.\n"
 	out += "[b]Station jobs:[/b] the station posts one job at a time (destroy raiders, break asteroids, reach a survey beacon, or claim a bounty). It shows under your goal. Finish it, then dock to get paid. You can ask for a different job in the shipyard before you start one.\n"
 	out += "[b]Wanted aces:[/b] six named captains wait in lairs marked on the star map, one per band of danger. Each carries plans for a part you lack and a fat bounty.\n"
-	out += "[b]The Dreadnought[/b] (??? on screen) needs a big, well-built ship: armour, energy, lots of guns. Use rocks for cover and pull back to repair. Kill it and a bigger one comes, farther out.\n"
+	out += "[b]The Dreadnought[/b] (??? on screen) needs a big, well-built ship: armour, energy, lots of guns. Use rocks for cover and pull back to repair. Wounded, it launches fighters from its hangar. Kill it and a bigger one comes, farther out.\n"
+	out += "[b]Sharing designs:[/b] the shipyard's Share button gives a short code for your ship. Paste a friend's code there to load theirs.\n"
 	out += _h("Co-op")
 	out += "Up to four captains share one bank, one set of blueprints and one Dreadnought. Choose Online co-op, host a room and share the four-letter code (in the browser, L copies an invite link).\n"
 	return out
