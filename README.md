@@ -93,7 +93,7 @@ On your first campaign, a **Goal** panel walks you through these steps.
   (small red spiked balls). They lunge at anything that comes close and blow up on
   contact. Shoot them from a distance, or let point defence pick them off.
 - **Station jobs**: the station always posts one job (destroy raiders, break
-  asteroids, reach a survey beacon, or claim an ace's bounty). Finish it and dock to
+  asteroids, reach a survey beacon, claim an ace's bounty, or tow derelicts home). Finish it and dock to
   collect the pay. Don't like the job? Ask for another in the shipyard before you start it.
 - **Derelicts** are drifting wrecks with no crew. They're free salvage, and some carry
   blueprints. Shoot them apart for scrap, or, with a **Tractor** aboard, fly close and a

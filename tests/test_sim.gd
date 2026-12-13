@@ -1184,3 +1184,36 @@ func test_a_tractor_tows_a_derelict_home_for_salvage() -> void:
 	w.step([], [{"type": "dock", "player": 0}])
 	check_eq(w.bank, bank + expect, "the yard pays for it")
 	check(w.get_ship(wr.id) == null, "and strips it")
+
+
+func test_a_salvage_job_counts_hulks_towed_home() -> void:
+	var w := _world()
+	w.contracts_done = 4
+	check(not ("tractor" in w.unlocks), "no tractor yet")
+	for i in 40:
+		w.contract_skips = i
+		SimContracts.post(w)
+		check(str(w.contract.kind) != "tow", "no salvage jobs without a tractor")
+	w.unlocks.append("tractor")
+	var found := false
+	for i in 40:
+		w.contract_skips = i
+		SimContracts.post(w)
+		if str(w.contract.kind) == "tow":
+			found = true
+			break
+	check(found, "salvage jobs get posted once a tractor is in the yard")
+	check(SimContracts.text(w.contract).begins_with("Tow 1 derelict"), SimContracts.text(w.contract))
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	var wd := EnemyDesigner.build(w.rng, 160, 1.0, "raider")
+	var wr := w._spawn_enemy(wd, Vector2(0, 50), "wreck", 1.0, Vector2i(999, 999))
+	wr.ai = {"spin": 0.0}
+	me.tow = wr.id
+	me.pos = Vector2.ZERO
+	var reward := int(w.contract.reward)
+	var bank := w.bank
+	var value := SimWorld.salvage_value(wr)
+	w.step([], [{"type": "dock", "player": 0}])
+	check_eq(w.contracts_done, 5, "the job is paid")
+	check_eq(w.bank, bank + value + reward, "hulk and job both pay")

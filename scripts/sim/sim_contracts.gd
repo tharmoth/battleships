@@ -6,7 +6,7 @@ extends RefCounted
 
 
 ## Posts the next job. The first two teach the ropes (rocks, then a beacon); after
-## that the board mixes raider hunts, mining, survey runs and bounties.
+## that the board mixes raider hunts, mining, survey runs, bounties and salvage tows.
 static func post(world: SimWorld) -> void:
 	var n := world.contracts_done
 	var srng := SimRng.new(SimRng.hash3(world.seed_value ^ 0xC0DE, n, 11 + world.contract_skips * 7))
@@ -18,6 +18,8 @@ static func post(world: SimWorld) -> void:
 			break
 	if n >= 2 and ace >= 0:
 		kinds.append("ace")
+	if n >= 2 and "tractor" in world.unlocks:
+		kinds.append("tow")
 	var kind: String = str(srng.pick(kinds))
 	if world.contract_skips == 0 and n < 2:
 		kind = "rocks" if n == 0 else "beacon"
@@ -39,6 +41,9 @@ static func post(world: SimWorld) -> void:
 		"ace":
 			c.ace = ace
 			c.reward = int(90 + 70.0 * float(SimWorld.ACES[ace].tier))
+		"tow":
+			c.need = 1 + mini(n / 6, 2)
+			c.reward = int(50 + 45 * int(c.need) + 10.0 * grow)
 	world.contract = c
 
 
@@ -92,4 +97,6 @@ static func text(c: Dictionary) -> String:
 			return "Reach the survey beacon %.1f km out" % (Vector2(float(c.x), float(c.y)).length() / 1000.0)
 		"ace":
 			return "Claim the bounty on %s" % SimWorld.ACES[int(c.ace)].name
+		"tow":
+			return "Tow %d derelict%s home" % [int(c.need), "" if int(c.need) == 1 else "s"]
 	return ""
