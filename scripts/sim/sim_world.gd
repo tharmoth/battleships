@@ -943,6 +943,12 @@ func _damage_cell(o: SimShip, c: Vector2i, dmg: float, kind: String, source: int
 		return
 	o.last_hit_by = source
 	o.last_hit_kind = kind
+	# A raider a captain (or their wingman or drone) has hit counts toward the raid bounty,
+	# whoever lands the last shot; one only the station's guns touched does not.
+	if source >= 0 and o.ai.get("raid", false) and not o.ai.has("tagged"):
+		var src := get_ship(source)
+		if src != null and src.team == 0:
+			o.ai["tagged"] = true
 	if o.team == 0:
 		dmg *= DIFF_DAMAGE[clampi(difficulty, 0, 2)]
 		if source == boss_id and source != -1:
@@ -1064,7 +1070,7 @@ func _kill(s: SimShip) -> void:
 	if s.team == 1:
 		if crewed:
 			totals.kills += 1
-		if s.ai.get("raid", false) and not raid.is_empty() and s.id in raid.ids:
+		if s.ai.get("raid", false) and s.ai.has("tagged") and not raid.is_empty() and s.id in raid.ids:
 			raid["killed"] = int(raid.get("killed", 0)) + 1
 		if crewed and s.last_hit_kind == "ram" and killer != null and killer.team == 0:
 			totals.rams = int(totals.get("rams", 0)) + 1

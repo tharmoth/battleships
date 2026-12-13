@@ -23,6 +23,9 @@ var pad_cell := Vector2i(999, 999)
 var pad_wait := 0.0
 var pad_paint := 0
 var pad_shoulder := 0
+## Off while a menu sits over the shipyard (main sets it).
+var pad_enabled := true
+var pad_dev := 0
 
 
 func _ready() -> void:
@@ -32,13 +35,15 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	t += delta
-	if is_visible_in_tree() and not Input.get_connected_joypads().is_empty():
+	var pads := Input.get_connected_joypads()
+	if is_visible_in_tree() and pad_enabled and not pads.is_empty():
+		pad_dev = pads[0]
 		_pad(delta)
 	queue_redraw()
 
 
 func _pad(delta: float) -> void:
-	var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+	var stick := Vector2(Input.get_joy_axis(pad_dev, JOY_AXIS_RIGHT_X), Input.get_joy_axis(pad_dev, JOY_AXIS_RIGHT_Y))
 	pad_wait -= delta
 	if stick.length() > 0.5 and pad_wait <= 0.0:
 		if not in_bounds(pad_cell):
@@ -60,9 +65,9 @@ func _pad(delta: float) -> void:
 	elif stick.length() <= 0.5:
 		pad_wait = 0.0
 	var want := 0
-	if Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) > 0.5:
+	if Input.get_joy_axis(pad_dev, JOY_AXIS_TRIGGER_RIGHT) > 0.5:
 		want = 1
-	elif Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.5:
+	elif Input.get_joy_axis(pad_dev, JOY_AXIS_TRIGGER_LEFT) > 0.5:
 		want = -1
 	if want != pad_paint:
 		pad_paint = want
@@ -75,9 +80,9 @@ func _pad(delta: float) -> void:
 			_paint(pad_cell)
 		painting = 0
 	var sh := 0
-	if Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER):
+	if Input.is_joy_button_pressed(pad_dev, JOY_BUTTON_RIGHT_SHOULDER):
 		sh = 1
-	elif Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_SHOULDER):
+	elif Input.is_joy_button_pressed(pad_dev, JOY_BUTTON_LEFT_SHOULDER):
 		sh = -1
 	if sh != pad_shoulder:
 		pad_shoulder = sh

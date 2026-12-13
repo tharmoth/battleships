@@ -13,6 +13,8 @@ const SECTOR := Vector2i(999993, 999993)
 const FIRST := 420.0
 const GAP_MIN := 540.0
 const GAP_MAX := 840.0
+## A raid that drags on this long ends: whoever is left pulls out.
+const LIMIT := 210.0
 ## Captains this close to home are "defending".
 const NEAR := 3200.0
 
@@ -45,8 +47,14 @@ static func step(world: SimWorld) -> void:
 		world.raid = {}
 		world.events.append({"t": "raid_gone"})
 		return
-	if left > 0:
+	if left > 0 and world.tick < int(r.get("until", 0)):
 		return
+	# Time's up for stragglers (a crippled raider adrift out of the guns' reach): they limp off.
+	if left > 0:
+		for id in r.ids:
+			var s := world.get_ship(int(id))
+			if s != null and s.alive:
+				world._remove_ship(s)
 	# All gone. Only kills earn the bounty; raiders that drifted off pay nothing.
 	var killed := int(r.get("killed", 0))
 	if killed > 0 and _defender(world) != null:
@@ -95,6 +103,8 @@ static func _maybe_start(world: SimWorld) -> void:
 			if world.rock_at(p, 60.0) == null:
 				break
 			p = center + VMath.rotate(Vector2(0, -1), a0 + 1.3 * float(k) + 0.9 * float(attempt + 1)) * (220.0 + 90.0 * float(attempt))
+		if world.rock_at(p, 60.0) != null:
+			continue
 		var design := EnemyDesigner.build(rng, int(SimWorld.enemy_budget(tier) * 0.8), tier, "raider", faction)
 		var tries := 0
 		while int(ShipDesign.stats(design).weapons) == 0 and tries < 6:
@@ -107,6 +117,8 @@ static func _maybe_start(world: SimWorld) -> void:
 		s.ai["raid"] = true
 		s.home = Vector2.ZERO
 		ids.append(s.id)
-	var bounty := int(50.0 + float(n) * (25.0 + 20.0 * tier))
-	world.raid = {"ids": ids, "bounty": bounty}
-	world.events.append({"t": "raid", "pos": center, "n": n, "faction": faction, "bounty": bounty})
+	if ids.is_empty():
+		return
+	var bounty := int(50.0 + float(ids.size()) * (25.0 + 20.0 * tier))
+	world.raid = {"ids": ids, "bounty": bounty, "until": world.tick + _ticks(LIMIT)}
+	world.events.append({"t": "raid", "pos": center, "n": ids.size(), "faction": faction, "bounty": bounty})

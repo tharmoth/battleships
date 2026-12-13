@@ -1762,11 +1762,19 @@ func test_a_raid_comes_for_the_station_and_pays_when_driven_off() -> void:
 	var inside := false
 	var bank0 := w.bank
 	var paid := false
-	for i in 60 * 90:
+	for i in 60 * 120:
 		me.pos = Vector2(0, -400)
 		me.vel = Vector2.ZERO
 		me.cells[Vector2i.ZERO].hp = 999.0
-		w.step([], [])
+		# Shoot at the nearest raider: the station only pays for raiders the crew has hit.
+		var aim := me.pos + Vector2(0, -300)
+		var best := 1.0e9
+		for id in ids:
+			var t := w.get_ship(int(id))
+			if t != null and (t.pos - me.pos).length() < best:
+				best = (t.pos - me.pos).length()
+				aim = t.pos
+		w.step([{"aim": aim, "fire": best < 900.0}], [])
 		for id in ids:
 			var r := w.get_ship(int(id))
 			if r != null and r.pos.length() < SimWorld.SAFE_RADIUS:
@@ -1799,7 +1807,7 @@ func test_raiders_that_never_fought_pay_no_bounty() -> void:
 		var me := w.player_ship(0)
 		var bank0 := w.bank
 		var paid := false
-		for i in 60 * 20:
+		for i in 60 * 70:
 			me.pos = Vector2(0, 3000) if w.raid.is_empty() else -(w.get_ship(int(w.raid.ids[0])).pos if w.get_ship(int(w.raid.ids[0])) != null else Vector2(0, -3000)).normalized() * 3000.0
 			me.vel = Vector2.ZERO
 			me.cells[Vector2i.ZERO].hp = 999.0
@@ -1869,3 +1877,26 @@ func test_ion_storms_knock_out_shields_and_sap_reactors() -> void:
 	var arena := SimWorld.new(4)
 	arena.arena = true
 	check(not arena.storm_at(storm), "no storms in the arena")
+
+
+func test_a_raid_that_drags_on_ends() -> void:
+	var w := _raid_world(17)
+	var me := w.player_ship(0)
+	for i in 120:
+		me.pos = Vector2(0, -1400)
+		w.step([], [])
+	check(not w.raid.is_empty(), "raid on")
+	var ids: Array = w.raid.ids.duplicate()
+	w.raid.until = w.tick + 30
+	var gone := false
+	for i in 120:
+		me.pos = Vector2(0, -1400)
+		me.cells[Vector2i.ZERO].hp = 999.0
+		w.step([], [])
+		for e in w.events:
+			if e.t == "raid_gone":
+				gone = true
+	check(gone, "stragglers pulled out")
+	check(w.raid.is_empty(), "raid over")
+	for id in ids:
+		check(w.get_ship(int(id)) == null, "raider gone")

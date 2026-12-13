@@ -324,6 +324,7 @@ func _process(_d: float) -> void:
 		for i in world.players.size():
 			ShipArt.paints[i] = int(world.players[i].get("paint", -1))
 	_pad_focus()
+	shipyard.grid.pad_enabled = not menu_open and not help_panel.visible and not online_panel.visible
 	var flying: bool = mode == Mode.PLAYING and not menu_open and world.players[me].state == "flying"
 	if touch.visible != flying:
 		touch.visible = flying
@@ -562,7 +563,7 @@ func _toggle_autopilot() -> void:
 	auto_home = map_view.waypoint == Vector2.INF
 	auto_target = Vector2.ZERO if auto_home else map_view.waypoint
 	auto_best = INF
-	auto_best_frame = frames
+	auto_best_frame = world.tick
 	auto_dock_frame = -1000
 	hud.message("Autopilot engaged: %s. Move to take the helm." % ("heading home to dock" if auto_home else "flying to your waypoint"), UiTheme.ACCENT, 4.0)
 	sfx.play("blueprint", -14.0, 1.6)
@@ -598,24 +599,25 @@ func _autopilot(inp: Dictionary) -> void:
 			if map_view.waypoint != auto_target:
 				auto_target = map_view.waypoint
 				auto_best = INF
-				auto_best_frame = frames
+				auto_best_frame = world.tick
 		elif (auto_target - s.pos).length() > 400.0:
 			_stop_autopilot("Waypoint cleared. You have the helm.")
 			return
 	var off := auto_target - s.pos
 	var dist := off.length()
+	# Timed in sim ticks, so a fast display or a long pause can't trip it.
 	if dist < auto_best - 50.0:
 		auto_best = dist
-		auto_best_frame = frames
-	elif frames - auto_best_frame > 600:
+		auto_best_frame = world.tick
+	elif world.tick - auto_best_frame > 600:
 		_stop_autopilot("Autopilot: can't find a way through. You have the helm.")
 		return
 	if auto_home and dist < SimWorld.DOCK_RADIUS * 0.8:
 		# Ask to dock, and ask again if it hasn't happened in a moment; the autopilot
 		# stays on until the yard takes the ship.
-		if frames - auto_dock_frame > 45:
-			auto_dock_frame = frames
-			auto_best_frame = frames
+		if world.tick - auto_dock_frame > 45:
+			auto_dock_frame = world.tick
+			auto_best_frame = world.tick
 			pending_actions.append({"type": "dock", "player": me})
 	if not auto_home and dist < 160.0 and s.vel.length() < 80.0:
 		_stop_autopilot("Autopilot: arrived at your waypoint.")
