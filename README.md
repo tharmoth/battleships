@@ -18,10 +18,16 @@ four captains can play together online.
 | Boost (uses energy) | Shift | Left trigger |
 | Dock (inside the station ring) | E | A |
 | Pause / menu | Esc or P | Start |
+| Star map | Tab | Back |
 | Zoom | Mouse wheel | |
 | Mute | F2 | |
 
-The title menu also offers **Classic** controls instead: W thrusts, A and D turn.
+The title and pause menus also offer:
+
+- **Classic** controls instead of twin-stick: W thrusts, A and D turn.
+- A **Sound** setting: music and effects, effects only, or off.
+- A **Difficulty** setting: Relaxed, Normal or Hard. It changes how hard enemies hit
+  and how well they aim, and you can switch it at any time.
 
 **The loop**
 
@@ -36,6 +42,26 @@ The title menu also offers **Classic** controls instead: W thrusts, A and D turn
 6. The danger level shown at the top of the screen rises with distance from home.
    It goes Low, Guarded, Moderate, High, Severe, Extreme, Lethal. The **???** marker
    points to the Dreadnought.
+
+On your first campaign, a **Goal** panel walks you through these steps.
+
+**What's out there**
+
+- **Three factions** hold regions of space, and each builds and fights its own way:
+  - **Scrappers** (rust red) work close to home with cannons and flak.
+  - **Corsairs** (magenta) are fast, and use lasers to hit and run.
+  - **Bastion** (violet) hold the deep in slow, armoured ships with missiles and shields.
+
+  The top of the screen names whose space you are in.
+- **Haulers** (yellow on radar) flee rather than fight, and are full of scrap.
+- **Asteroid fields** block shots and ships, so you can use them as cover. Shoot rocks
+  apart for a little scrap. Big rocks split into smaller ones.
+- **Derelicts** are drifting wrecks with no crew. They're free salvage, and some carry
+  blueprints.
+- The **Dreadnought** waits 9 km out with two escorts. Its red giant planet rises on
+  the horizon as you get close. It's meant to take a big, well-built ship. Bring
+  armour, energy and plenty of guns, use rocks for cover, and fall back when you
+  need to.
 
 **Ship rules.** You need exactly one bridge and at least one engine. Every part must
 connect to the bridge. Each engine needs an empty cell behind it for its exhaust. The
@@ -54,7 +80,7 @@ grid holds 64 parts. Ships turn more slowly as they get heavier, so gyros help.
 | PDC | Shoots down incoming missiles on its own. |
 | Shield | A bubble that soaks damage while energy lasts. |
 | Tractor | Pulls scrap in from farther away. |
-| Repair | Slowly rebuilds damaged and lost parts. |
+| Repair | Slowly repairs damaged parts during a sortie. |
 
 The campaign saves itself whenever you dock. The shipyard keeps three design slots.
 
@@ -72,7 +98,9 @@ flies a separate ship.
 
 The game runs in deterministic lockstep: every client simulates the same world from
 the same inputs. Clients check a hash of the world every second and warn if it ever
-differs. If a captain leaves, the others keep playing.
+differs. If a captain leaves, the others keep playing. Co-op is most reliable when
+everyone runs the same build (for example, everyone in the browser). Different
+platforms can, rarely, round floating point differently.
 
 **Running the relay**
 
@@ -104,6 +132,9 @@ Or open `project.godot` in the editor and press F5.
 - `--bank=N`: start with N scrap banked.
 - `--unlock-all`: unlock every part.
 - `--pos=x,y`: start at a given position.
+- `--seed=N`: use a fixed world seed.
+- `--map`: open the star map after launch.
+- `--hurt`: start with every part at a quarter of its health.
 - `--shot=file.png --shot-frame=N`: save a screenshot at frame N, then quit.
 
 ## Web build
@@ -125,6 +156,12 @@ for hosts that can't serve pre-compressed files.
 ```bash
 python3 tools/package_web_compressed.py
 ```
+
+**Continuous integration.** `.github/workflows/web.yml` runs on every push. It
+installs Godot, runs the tests and exports the web build, and keeps the build as a
+downloadable workflow artifact. On `master` it also publishes the compressed build to
+GitHub Pages. To turn that on, go to Settings → Pages → Source and choose "GitHub
+Actions". After that, every merge to `master` updates the playable page.
 
 ## Tests and tools
 
@@ -148,7 +185,15 @@ godot --headless --path . --script res://tools/sim_bot.gd -- 30 1
 
 This makes a bot play 30 minutes of the campaign with seed 1, far faster than real time.
 It prints deaths, banked scrap, blueprints and ship size as it goes. Use it as a
-balance check.
+balance check. The bot usually kills the Dreadnought somewhere between minutes 20
+and 40.
+
+```bash
+godot --headless --path . --script res://tools/boss_duel.gd -- battleship 8
+```
+
+This pits hand-designed ships (`gunboat`, `battleship`, `dreadnought_hunter`) against
+the Dreadnought over several seeds and reports wins and losses.
 
 ```bash
 godot --headless --path . --script res://tools/net_smoke.gd
@@ -175,8 +220,9 @@ else just watches it.**
   the bot playtester, and lockstep multiplayer all depend on this.
 - `scripts/view/` draws the world procedurally (ships are drawn part by part, with
   neon glow and particles) and turns events into effects. `scripts/ui/` holds the
-  HUD, shipyard, menus and online lobby. `scripts/audio/` synthesises every sound
-  at startup, so there are no audio files.
+  HUD, shipyard, star map, menus and online lobby. `scripts/audio/` synthesises
+  every sound effect at startup, and the music a little each frame (an ambient loop
+  plus a combat layer that fades in when enemies hunt you). There are no audio files.
 - `scripts/net/` holds the lockstep session (`NetSession`), its transports (WebSocket,
   plus an in-memory loopback for tests) and the room logic shared with the relay.
 - `scripts/main.gd` wires it all together. It reads input, steps the world (locally
