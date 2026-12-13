@@ -637,3 +637,19 @@ func test_skipping_a_job_posts_a_different_one() -> void:
 	var t := SimWorld.contract_text(w.contract)
 	w.step([], [{"type": "skip_contract", "player": 0}])
 	check_eq(SimWorld.contract_text(w.contract), t, "can't skip a job in progress")
+
+
+func test_shooting_one_raider_wakes_its_wingmates() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(6000, 0)
+	_quiet(w, me.pos)
+	var a := w._spawn_enemy(EnemyDesigner.build(SimRng.new(3), 40, 1.0, "raider"), Vector2(6900, 0), "raider", 1.0, Vector2i(3, 0))
+	var b := w._spawn_enemy(EnemyDesigner.build(SimRng.new(4), 40, 1.0, "raider"), Vector2(7400, 0), "raider", 1.0, Vector2i(3, 0))
+	var far := w._spawn_enemy(EnemyDesigner.build(SimRng.new(5), 40, 1.0, "raider"), Vector2(9900, 0), "raider", 1.0, Vector2i(3, 0))
+	var c: Vector2i = a.cells.keys()[0]
+	w._damage_cell(a, c, 1.0, "cannon", me.id, a.pos)
+	check_eq(int(a.ai.get("target", -1)), me.id, "the one shot turns on you")
+	check_eq(int(b.ai.get("target", -1)), me.id, "its wingmate joins in")
+	check_eq(int(far.ai.get("target", -1)), -1, "ships far off don't hear it")

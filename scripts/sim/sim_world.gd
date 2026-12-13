@@ -716,6 +716,11 @@ func _damage_cell(o: SimShip, c: Vector2i, dmg: float, kind: String, source: int
 		var src := get_ship(source)
 		if src != null and src.team == 0:
 			o.ai["target"] = source
+			# Its wingmates hear the shots and join in.
+			for m in ships:
+				if m.alive and m.team == 1 and m.sector == o.sector and m.kind != "hauler" and m.ai.get("target", -1) == -1 \
+						and (m.pos - o.pos).length_squared() < 1100.0 * 1100.0:
+					m.ai["target"] = source
 	if o.shield > 0.0:
 		var absorb := minf(o.shield, dmg)
 		o.shield -= absorb
