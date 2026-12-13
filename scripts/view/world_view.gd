@@ -442,6 +442,7 @@ func _draw_backdrop() -> void:
 	var vis := _visible_rect()
 	_draw_dust(vis)
 	_draw_nebula(vis)
+	_draw_storms(vis)
 
 
 ## Nebula sectors fill with slow banks of dust and gas.
@@ -473,6 +474,46 @@ func _draw_nebula(vis: Rect2) -> void:
 					continue
 				var col := Color(0.02, 0.02, 0.025, 0.4) if dark else Color(hue * bright, alpha)
 				backdrop.draw_texture_rect(smoke.glow, Rect2(p + drift - Vector2(rad, rad), Vector2(rad, rad) * 2.0), false, col)
+
+
+## Ion storm sectors: a cold violet haze, lit now and then by arcs of discharge.
+func _draw_storms(vis: Rect2) -> void:
+	var S := SimWorld.SECTOR
+	var x0 := int(floor(vis.position.x / S)) - 1
+	var y0 := int(floor(vis.position.y / S)) - 1
+	var x1 := int(floor(vis.end.x / S)) + 1
+	var y1 := int(floor(vis.end.y / S)) + 1
+	if (x1 - x0) * (y1 - y0) > 64:
+		return
+	for sy in range(y0, y1 + 1):
+		for sx in range(x0, x1 + 1):
+			var sc := Vector2i(sx, sy)
+			if not world.storm_at(sc):
+				continue
+			var r := SimRng.new(SimRng.hash3(91, sx, sy))
+			for i in 7:
+				var p := (Vector2(sc) + Vector2(r.range_f(0.0, 1.0), r.range_f(0.0, 1.0))) * S
+				var rad := r.range_f(420.0, 800.0)
+				var alpha := r.range_f(0.3, 0.5)
+				var phase := r.range_f(0.0, 6.28)
+				if not vis.grow(rad).has_point(p):
+					continue
+				var pulse := 0.8 + 0.2 * sin(t * 0.7 + phase)
+				var col := Color(0.32, 0.36, 0.85, alpha * pulse) if i % 3 != 2 else Color(0.5, 0.25, 0.7, alpha * pulse)
+				backdrop.draw_texture_rect(smoke.glow, Rect2(p - Vector2(rad, rad), Vector2(rad, rad) * 2.0), false, col)
+				# Discharge: a jagged arc that flickers for a moment every few seconds.
+				var cycle := fmod(t * 0.6 + phase, 2.5)
+				if cycle < 0.18:
+					var ar := SimRng.new(SimRng.hash3(sx * 31 + i, sy, int(t * 0.6 + phase)))
+					var a := p + Vector2(ar.range_f(-rad, rad), ar.range_f(-rad, rad)) * 0.5
+					var dir := Vector2.from_angle(ar.range_f(0.0, 6.28))
+					var pts := PackedVector2Array([a])
+					for k in 9:
+						a += dir * ar.range_f(30.0, 70.0) + dir.orthogonal() * ar.range_f(-35.0, 35.0)
+						pts.append(a)
+					var fl := 1.0 - cycle / 0.18
+					backdrop.draw_polyline(pts, Color(0.55, 0.65, 1.0, 0.35 * fl), 7.0)
+					backdrop.draw_polyline(pts, Color(0.85, 0.9, 1.0, 0.9 * fl), 2.0)
 
 
 ## Tow cables: a sagging line when slack, a straight one when taut.

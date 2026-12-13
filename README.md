@@ -99,6 +99,11 @@ On your first campaign, a **Goal** panel walks you through these steps.
   Inside one your radar reaches half as far, and raiders only spot you at half their
   usual range. Slip past fights, or get jumped. The top of the screen says when
   you're in one.
+- **Ion storms**: rarer banks of violet, crackling gas from the Moderate band out.
+  Inside one, shield bubbles bleed away and won't recharge, and every reactor runs at
+  60%. That goes for Bastion's shielded hulls too, so a storm is a good place to take
+  them on, and a bad one to sit in with a ship that leans on its shield. The star map
+  marks storms you've crossed with a zigzag.
 - **Minefields**: some sectors past the Guarded band are sown with proximity mines
   (small red spiked balls). They lunge at anything that comes close and blow up on
   contact. Shoot them from a distance, or let point defence pick them off.
@@ -266,6 +271,7 @@ Or open `project.godot` in the editor and press F5.
 - `--near-mines`: start at the edge of the nearest minefield.
 - `--distress`: a freighter calls for help two seconds after launch.
 - `--near-fort`: start next to the nearest outpost.
+- `--near-storm`: start in the nearest ion storm.
 - `--escort`: post an escort job (launch to meet the freighter).
 - `--rammer`: a prow-nosed scrapper comes for you a second after launch.
 - `--minelayer`: a Bastion minelayer comes for you a second after launch.
@@ -365,8 +371,10 @@ else just watches it.**
   the economy. It is plain `RefCounted` GDScript with no nodes, no engine physics and
   no real time. `SimWorld.step(inputs, actions)` advances one 1/60 s tick and returns
   a list of events (hit, destroyed, pickup, docked, ...). `SimWorld` holds all the
-  state; `SimContracts` (station jobs), `SimOutposts` and `SimDrones` are stateless
-  helpers that act on it, so everything still saves and hashes in one place.
+  state; `SimContracts` (station jobs), `SimOutposts`, `SimDrones`, `SimDistress`,
+  `SimEscort`, `SimRaid`, `SimWingman` and `SimArena` are stateless helpers that act
+  on it, so everything still saves and hashes in one place. `BotPilot` flies a ship
+  through the same input dictionary a player's keyboard produces.
 - It is deterministic:
   - Randomness comes from a seeded xorshift RNG (`SimRng`).
   - Rotation uses polynomial approximations instead of `sin`/`cos` (`VMath`).

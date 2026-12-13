@@ -282,6 +282,12 @@ func _debug_args() -> void:
 					for y in range(-r, r + 1):
 						if _debug_pos == Vector2.INF and world.has_minefield(Vector2i(x, y)):
 							_debug_pos = (Vector2(x, y) + Vector2(0.5, 0.5)) * SimWorld.SECTOR + Vector2(0, 500)
+		if "--near-storm" in args:
+			for r in range(1, 14):
+				for x in range(-r, r + 1):
+					for y in range(-r, r + 1):
+						if _debug_pos == Vector2.INF and world.storm_at(Vector2i(x, y)):
+							_debug_pos = (Vector2(x, y) + Vector2(0.5, 0.5)) * SimWorld.SECTOR
 		if "--near-fort" in args:
 			for r in range(1, 12):
 				for x in range(-r, r + 1):
@@ -324,6 +330,7 @@ func _process(_d: float) -> void:
 		touch.release_all()
 	if flying:
 		var ts := world.player_ship(me)
+		_note_storm(ts)
 		touch.show_dock = ts != null and ts.pos.length() < SimWorld.DOCK_RADIUS
 		touch.show_cut = ts != null and ts.tow >= 0
 		if ts != null:
@@ -517,6 +524,24 @@ func _local_input() -> Dictionary:
 
 ## Flying itself to the map waypoint, or home (where it docks). It only ever steers
 ## through the same inputs a captain would give, so online play is unaffected.
+## Flying into an ion storm gets a crackle and, the first few times, a warning.
+var in_storm := false
+var storm_warnings := 0
+
+
+func _note_storm(ts: SimShip) -> void:
+	var now := ts != null and world.storm_at_pos(ts.pos)
+	if now == in_storm:
+		return
+	in_storm = now
+	if now:
+		sfx.play("shield", -6.0, 0.5)
+		if storm_warnings < 3:
+			storm_warnings += 1
+			var shielded := float(ts.stats.get("shield", 0.0)) > 0.0
+			hud.message("Ion storm! Shields won't hold in here and reactors run at 60%%.%s" % ("  Your bubble is going down." if shielded else "  Bastion shields fail too."), Color(0.6, 0.7, 1.0), 6.0)
+
+
 var autopilot := false
 var auto_target := Vector2.ZERO
 var auto_home := true
@@ -829,6 +854,7 @@ func _enter_game(prof: Dictionary, resume: bool) -> void:
 	hud.help_time = 16.0 if not resume else 6.0
 	hud.messages.clear()
 	hud.comms.clear()
+	in_storm = false
 	chatter_quiet = 0
 	medals_seen = Medals.earned(world.profile())
 	hud.hint = ""

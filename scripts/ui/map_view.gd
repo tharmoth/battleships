@@ -72,6 +72,12 @@ func _draw() -> void:
 			for j in n:
 				var u := r.position + Vector2(r.size.x * (j + 1.0) / n, 0)
 				draw_line(u, u + Vector2(-r.size.x / n, r.size.y), Color(0.6, 0.6, 0.55, 0.25), 1.0)
+		elif world.storm_at(sc):
+			# Zigzag: an ion storm you've been through.
+			var zz := PackedVector2Array()
+			for j in 7:
+				zz.append(r.position + Vector2(r.size.x * j / 6.0, r.size.y * (0.35 if j % 2 == 0 else 0.65)))
+			draw_polyline(zz, Color(0.55, 0.7, 1.0, 0.45), 1.0)
 	# Danger bands.
 	for i in DANGER.size():
 		var rr := (SimWorld.SAFE_RADIUS + i * SimWorld.TIER_DIST) * k
@@ -192,4 +198,4 @@ func _draw() -> void:
 		draw_rect(Rect2(x, y - 10, 12, 12), Color(fd.tint, 0.6))
 		draw_string(font, Vector2(x + 18, y), fd.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(fd.tint, 0.9))
 		x += 120.0
-	draw_string(font, Vector2(x, y), "Shaded squares: space you have explored (hatched: nebula)", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTheme.MUTED)
+	draw_string(font, Vector2(x, y), "Shaded squares: space you have explored (hatched: nebula, zigzag: ion storm)", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTheme.MUTED)

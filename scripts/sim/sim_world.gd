@@ -454,11 +454,16 @@ func _step_ship(s: SimShip) -> void:
 		return
 	var st := s.stats
 	var gen: float = st.gen
+	var storm := storm_at_pos(s.pos)
+	if storm:
+		gen *= STORM_GEN
 	s.energy = minf(float(st.cap), s.energy + gen * DT)
 	# Shields recharge after a short pause, paid for with energy.
 	var smax: float = st.shield
 	if smax > 0.0:
-		if s.shield_wait > 0.0:
+		if storm:
+			s.shield = maxf(0.0, s.shield - smax * STORM_SHIELD_DRAIN * DT)
+		elif s.shield_wait > 0.0:
 			s.shield_wait -= DT
 		elif s.shield < smax and s.energy > 2.0:
 			var add := minf(smax * 0.18 * DT, smax - s.shield)
@@ -1995,6 +2000,9 @@ func faction_at(sc: Vector2i) -> String:
 	return options[region % options.size()]
 
 
+const STORM_GEN := 0.6
+const STORM_SHIELD_DRAIN := 0.5
+
 ## Nebulae: patches of dust and gas a few sectors wide, out past the calm band.
 ## Inside one, sensors are half-blind for everyone: raiders spot you late, and your
 ## radar is short. Fixed by the seed, like the factions.
@@ -2010,6 +2018,23 @@ func nebula_at(sc: Vector2i) -> bool:
 
 func nebula_at_pos(p: Vector2) -> bool:
 	return nebula_at(Vector2i(int(floor(p.x / SECTOR)), int(floor(p.y / SECTOR))))
+
+
+## Ion storms: rarer banks of charged gas from the Moderate band out. Inside one,
+## shield bubbles bleed away and won't hold, and reactors run at 60%: everyone's,
+## Bastion's shielded hulls included. Never on top of a nebula. Fixed by the seed.
+func storm_at(sc: Vector2i) -> bool:
+	if arena:
+		return false
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
+	if tier_at(center) < 2.0 or nebula_at(sc):
+		return false
+	var region := SimRng.hash3(seed_value ^ 0x51F7, int(floor(sc.x / 2.0)), int(floor(sc.y / 2.0)))
+	return region % 100 < 10
+
+
+func storm_at_pos(p: Vector2) -> bool:
+	return storm_at(Vector2i(int(floor(p.x / SECTOR)), int(floor(p.y / SECTOR))))
 
 
 ## Scatters this sector's asteroid field (if it has one). The layout comes from the

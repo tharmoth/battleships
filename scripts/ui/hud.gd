@@ -153,11 +153,20 @@ func _draw() -> void:
 		loc += "   ·   %s space" % EnemyDesigner.FACTIONS[world.faction_at(sc)].name
 		if world.nebula_at(sc):
 			loc += "   ·   NEBULA: sensors degraded"
+		elif world.storm_at(sc):
+			loc += "   ·   ION STORM: shields fail"
 		elif world.has_graveyard(sc):
 			loc += "   ·   Ship graveyard"
-	var lw := font.get_string_size(loc, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	# Centred, but never under the status panel: slide right, then shrink if need be.
+	var fs := 15
+	var lw := font.get_string_size(loc, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var lx := maxf(size.x * 0.5 - lw * 0.5, 324.0)
+	if lx + lw > size.x - 12.0:
+		fs = 13
+		lw = font.get_string_size(loc, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		lx = maxf(324.0, size.x - 12.0 - lw)
 	var dcol := Color(0.6, 1.0, 0.8).lerp(Color(1.0, 0.35, 0.3), clampf(tier / 5.0, 0.0, 1.0))
-	draw_string(font, Vector2(size.x * 0.5 - lw * 0.5, 26), loc, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, dcol)
+	draw_string(font, Vector2(lx, 26), loc, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, dcol)
 	# Messages.
 	for i in messages.size():
 		var m: Array = messages[i]

@@ -1834,3 +1834,38 @@ func test_docking_mid_raid_sends_the_raiders_away() -> void:
 	for id in ids:
 		check(w.get_ship(int(id)) == null, "raider left")
 	check_eq(int(w.totals.kills), kills0, "the station didn't rack up kills meanwhile")
+
+
+func test_ion_storms_knock_out_shields_and_sap_reactors() -> void:
+	var w := SimWorld.new(4)
+	w.add_player("A")
+	var storm := Vector2i(999, 999)
+	var count := 0
+	for x in range(-14, 15):
+		for y in range(-14, 15):
+			var sc := Vector2i(x, y)
+			if w.storm_at(sc):
+				count += 1
+				check(not w.nebula_at(sc), "never inside a nebula")
+				check(SimWorld.tier_at((Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR) >= 2.0, "only in the deep")
+				if storm.x == 999:
+					storm = sc
+	check(count > 0, "storms exist")
+	var design := {Vector2i(0, 0): "bridge", Vector2i(0, 1): "engine", Vector2i(1, 0): "shield", Vector2i(-1, 0): "reactor"}
+	var calm_at := Vector2(0, -2600)
+	check(not w.storm_at_pos(calm_at))
+	var a := w._spawn_ship(design, calm_at, Vector2(0, -1), 1, "raider")
+	var b := w._spawn_ship(design, (Vector2(storm) + Vector2(0.5, 0.5)) * SimWorld.SECTOR, Vector2(0, -1), 1, "raider")
+	for s in [a, b]:
+		s.shield = float(s.stats.shield)
+		s.energy = 0.0
+		s.ai["frozen"] = true
+	for i in 60:
+		w._step_ship(a)
+		w._step_ship(b)
+	check(b.shield < float(b.stats.shield) * 0.6, "storm bleeds the bubble")
+	check_eq(a.shield, float(a.stats.shield), "calm space keeps it")
+	check(b.energy < a.energy * 0.75, "reactor sapped")
+	var arena := SimWorld.new(4)
+	arena.arena = true
+	check(not arena.storm_at(storm), "no storms in the arena")
