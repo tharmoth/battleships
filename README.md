@@ -271,7 +271,9 @@ else just watches it.**
 - `scripts/sim/` is the whole game: ships, parts, damage, AI, sectors, the boss and
   the economy. It is plain `RefCounted` GDScript with no nodes, no engine physics and
   no real time. `SimWorld.step(inputs, actions)` advances one 1/60 s tick and returns
-  a list of events (hit, destroyed, pickup, docked, ...).
+  a list of events (hit, destroyed, pickup, docked, ...). `SimWorld` holds all the
+  state; `SimContracts` (station jobs), `SimOutposts` and `SimDrones` are stateless
+  helpers that act on it, so everything still saves and hashes in one place.
 - It is deterministic:
   - Randomness comes from a seeded xorshift RNG (`SimRng`).
   - Rotation uses polynomial approximations instead of `sin`/`cos` (`VMath`).

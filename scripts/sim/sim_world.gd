@@ -108,7 +108,7 @@ func _init(world_seed: int = 1) -> void:
 			at = VMath.rotate(at, 1.0)
 			tries += 1
 		ace_pos.append(at)
-	_new_contract()
+	SimContracts.post(self)
 
 
 ## Adds a player (docked at the station). Returns their index.
@@ -179,14 +179,14 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 		_apply_action(a)
 	for i in players.size():
 		_control_player(i, inputs[i] if i < inputs.size() else null)
-	_drones()
+	SimDrones.step(self)
 	for s in ships:
 		if not s.alive:
 			continue
 		if s.kind == "drone":
-			_drone_ai(s)
+			SimDrones.think(self, s)
 		elif s.kind == "outpost":
-			_fort_ai(s)
+			SimOutposts.think(self, s)
 			continue
 		elif s.team == 1 and s.kind != "wreck":
 			_ai(s)
@@ -208,7 +208,7 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 	_respawns()
 	if tick % 30 == 1:
 		_manage_sectors()
-		_check_beacon()
+		SimContracts.check_beacon(self)
 		_boss_phases()
 	if tick % 600 == 301:
 		_cargo_hunters()
@@ -257,7 +257,7 @@ func _apply_action(a: Dictionary) -> void:
 				events.append({"t": "license", "player": p, "cells": max_cells()})
 		"skip_contract":
 			if pl.state == "docked":
-				_skip_contract(p)
+				SimContracts.skip(self, p)
 		"dock":
 			var s := player_ship(p)
 			if s == null or pl.state != "flying":
@@ -266,7 +266,7 @@ func _apply_action(a: Dictionary) -> void:
 				return
 			bank += s.scrap
 			events.append({"t": "dock", "player": p, "scrap": s.scrap})
-			_pay_contract(p)
+			SimContracts.pay(self, p)
 			s.scrap = 0
 			_remove_ship(s)
 			pl.ship_id = -1
@@ -855,7 +855,7 @@ func _kill(s: SimShip) -> void:
 			pickups.append(bp)
 		events.append({"t": "kill", "ship": s.id, "kind": s.kind, "pos": s.pos, "by": s.last_hit_by})
 		if killer != null and killer.team == 0 and contract.get("kind", "") == "kills":
-			_contract_progress(1)
+			SimContracts.progress(self, 1)
 		if s.kind == "outpost":
 			forts_dead.append("%d,%d" % [s.sector.x, s.sector.y])
 			events.append({"t": "fort_kill", "name": s.name, "pos": s.pos})
@@ -863,7 +863,7 @@ func _kill(s: SimShip) -> void:
 			aces_dead.append(s.ace)
 			events.append({"t": "ace_kill", "ace": s.ace, "name": s.name, "pos": s.pos})
 			if contract.get("kind", "") == "ace" and int(contract.ace) == s.ace:
-				_contract_progress(1)
+				SimContracts.progress(self, 1)
 		var sec: Dictionary = sectors.get(s.sector, {})
 		if sec.has("ids"):
 			sec.ids.erase(s.id)
@@ -1214,9 +1214,9 @@ func _ensure_sector(sc: Vector2i) -> void:
 		n = mini(n, 1)
 		_spawn_ace(ace, srng, faction, sc)
 		sec.ids.append(ships[ships.size() - 1].id)
-	elif has_fort(sc) and not _fort_alive(sc):
+	elif has_fort(sc) and not SimOutposts.alive(self, sc):
 		n = mini(n, 2)
-		sec.ids.append(_spawn_fort(sc, srng, faction).id)
+		sec.ids.append(SimOutposts.spawn(self, sc, srng, faction).id)
 	for i in n:
 		var role := "hauler" if srng.chance(0.12) else "raider"
 		var budget := int(enemy_budget(tier) * srng.range_f(0.85, 1.15))
@@ -1251,191 +1251,18 @@ func _ensure_sector(sc: Vector2i) -> void:
 	sec.until = tick + int(SECTOR_RESPAWN * TICK_RATE)
 
 
-## The little ship each drone bay keeps in the air: a gun, a bridge and an engine.
-const DRONE_DESIGN := {Vector2i(0, -1): "cannon", Vector2i(0, 0): "bridge", Vector2i(0, 1): "engine"}
-const DRONE_REBUILD := 8.0
+## Some deeper sectors hold an outpost (see SimOutposts).
+func has_fort(sc: Vector2i) -> bool:
+	return SimOutposts.exists(self, sc)
 
 
-## Launches drones for ships with bays and retires drones whose mother is gone.
-func _drones() -> void:
-	var count := {}
-	var orphans: Array[SimShip] = []
-	for s in ships:
-		if s.kind != "drone" or not s.alive:
-			continue
-		var mom := get_ship(s.mother)
-		if mom == null or not mom.alive:
-			orphans.append(s)
-		else:
-			count[s.mother] = int(count.get(s.mother, 0)) + 1
-	for s in orphans:
-		_remove_ship(s)
-	var launch: Array[SimShip] = []
-	for s in ships:
-		if not s.alive or s.kind == "drone" or s.kind == "wreck":
-			continue
-		var want: int = s.stats.get("drones", 0)
-		if want <= 0:
-			continue
-		# Raider carriers launch only once they are in a fight, and keep two up at most.
-		if s.team == 1:
-			if int(s.ai.get("target", -1)) == -1:
-				continue
-			want = mini(want, 2)
-		s.drone_wait -= DT
-		if int(count.get(s.id, 0)) < want and s.drone_wait <= 0.0:
-			launch.append(s)
-	for s in launch:
-		s.drone_wait = DRONE_REBUILD
-		var bay := Vector2i.ZERO
-		for c in s.cells:
-			if s.cells[c].id == "drone_bay":
-				bay = c
-				break
-		var d := _spawn_ship(DRONE_DESIGN, s.cell_world(bay), s.f, s.team, "drone")
-		d.owner = s.owner
-		d.mother = s.id
-		d.faction = s.faction
-		d.tier = 2.5 if s.team == 0 else s.tier
-		d.vel = s.vel
-		for c in d.cells:
-			d.cells[c].hp = float(d.cells[c].hp) * 0.35
-			d.cells[c].max = float(d.cells[c].max) * 0.35
-		events.append({"t": "drone", "pos": d.pos, "ship": d.id, "mother": s.id})
-
-
-## Drones go for the enemy nearest their mother, else fly a loose ring around her.
-func _drone_ai(s: SimShip) -> void:
-	s.clear_controls()
-	var mom := get_ship(s.mother)
-	if mom == null:
-		return
-	var best: SimShip = null
-	if s.team == 1:
-		# A raider's drones go for whoever their carrier is fighting.
-		best = get_ship(int(mom.ai.get("target", -1)))
-		if best != null and not best.alive:
-			best = null
-	else:
-		var bd := 700.0 * 700.0
-		for o in ships:
-			if o.alive and o.team != s.team and o.kind != "wreck":
-				var d := (o.pos - mom.pos).length_squared()
-				if d < bd:
-					bd = d
-					best = o
-	var want: Vector2
-	if best != null:
-		s.target_id = best.id
-		s.fire = true
-		var off := s.pos - best.pos
-		var ring := best.radius + 150.0
-		want = best.pos + VMath.rotate(off.normalized() if off.length() > 1.0 else Vector2(0, -1), 0.5) * ring
-	else:
-		s.target_id = -1
-		var a := float(tick % 3600) * 0.01 + float(s.id % 7)
-		want = mom.pos + mom.vel * 0.3 + VMath.rotate(Vector2(0, -1), a) * (mom.radius + 70.0)
-	var to := want - s.pos
-	var dist := to.length()
-	s.face = to / dist if dist > 4.0 else mom.f
-	s.thrust = clampf(dist / 120.0, 0.0, 1.0) if s.f.dot(s.face) > 0.2 else 0.1
-	s.boost = dist > 500.0
+## Describes a station job for the HUD and the shipyard (see SimContracts).
+static func contract_text(c: Dictionary) -> String:
+	return SimContracts.text(c)
 
 
 ## A fat hold is noisy: every ten seconds, a captain hauling plenty of scrap through
 ## dangerous space may draw raiders who come straight for them.
-# ---------------------------------------------------------------- contracts
-
-## Posts the next job. The first two teach the ropes (rocks, then a beacon); after
-## that the board mixes raider hunts, mining, survey runs and bounties.
-func _new_contract() -> void:
-	var n := contracts_done
-	var srng := SimRng.new(SimRng.hash3(seed_value ^ 0xC0DE, n, 11 + contract_skips * 7))
-	var kinds := ["kills", "rocks", "beacon", "kills"]
-	var ace := -1
-	for i in ACES.size():
-		if not (i in aces_dead):
-			ace = i
-			break
-	if n >= 2 and ace >= 0:
-		kinds.append("ace")
-	var kind: String = str(srng.pick(kinds))
-	if contract_skips == 0 and n < 2:
-		kind = "rocks" if n == 0 else "beacon"
-	var c := {"kind": kind, "need": 1, "have": 0, "reward": 0, "x": 0.0, "y": 0.0, "ace": -1}
-	var grow := float(mini(n, 12))
-	match kind:
-		"kills":
-			c.need = 3 + mini(n / 2, 6)
-			c.reward = int(40 + 18 * int(c.need) + 12.0 * grow)
-		"rocks":
-			c.need = 5 + mini(n, 10)
-			c.reward = int(25 + 7 * int(c.need) + 8.0 * grow)
-		"beacon":
-			var dist := 2300.0 + 380.0 * grow + srng.range_f(0.0, 600.0)
-			var at := VMath.rotate(Vector2(0, -1), srng.range_f(0.0, 6.28)) * dist
-			c.x = at.x
-			c.y = at.y
-			c.reward = int(dist / 22.0 + 10.0 * grow)
-		"ace":
-			c.ace = ace
-			c.reward = int(90 + 70.0 * float(ACES[ace].tier))
-	contract = c
-
-
-func _contract_progress(k: int) -> void:
-	if contract.is_empty() or int(contract.have) >= int(contract.need):
-		return
-	contract.have = mini(int(contract.have) + k, int(contract.need))
-	events.append({"t": "contract", "have": contract.have, "need": contract.need, "done": int(contract.have) >= int(contract.need)})
-
-
-func _check_beacon() -> void:
-	if contract.get("kind", "") != "beacon" or int(contract.have) >= int(contract.need):
-		return
-	var at := Vector2(float(contract.x), float(contract.y))
-	for i in players.size():
-		var s := player_ship(i)
-		if s != null and (s.pos - at).length() < 260.0:
-			_contract_progress(1)
-			return
-
-
-## Pays a finished job on docking and posts the next one.
-func _pay_contract(p: int) -> void:
-	if contract.is_empty() or int(contract.have) < int(contract.need):
-		return
-	bank += int(contract.reward)
-	contracts_done += 1
-	events.append({"t": "contract_paid", "player": p, "reward": contract.reward, "kind": contract.kind})
-	_new_contract()
-
-
-## Turns down the posted job for another (only before any progress is made).
-func _skip_contract(p: int) -> void:
-	if int(contract.get("have", 0)) > 0:
-		return
-	contract_skips += 1
-	_new_contract()
-	events.append({"t": "contract_new", "player": p})
-
-
-## Describes a job for the HUD and the shipyard.
-static func contract_text(c: Dictionary) -> String:
-	if c.is_empty():
-		return ""
-	match str(c.kind):
-		"kills":
-			return "Destroy %d raiders" % int(c.need)
-		"rocks":
-			return "Break %d asteroids" % int(c.need)
-		"beacon":
-			return "Reach the survey beacon %.1f km out" % (Vector2(float(c.x), float(c.y)).length() / 1000.0)
-		"ace":
-			return "Claim the bounty on %s" % ACES[int(c.ace)].name
-	return ""
-
-
 const HUNTER_SECTOR := Vector2i(999998, 999998)
 
 
@@ -1507,79 +1334,6 @@ func _spawn_ace(i: int, srng: SimRng, faction: String, sc: Vector2i) -> void:
 		s.scrap = int(s.scrap * 1.5)
 	else:
 		s.blueprint = srng.pick(options)
-
-
-## Some deeper sectors hold an outpost: a fixed gun platform with a vault of scrap.
-func has_fort(sc: Vector2i) -> bool:
-	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
-	if tier_at(center) < 1.3 or (center - boss_pos).length() < 3600.0:
-		return false
-	if ("%d,%d" % [sc.x, sc.y]) in forts_dead:
-		return false
-	for p in ace_pos:
-		if (p - center).length() < SECTOR * 1.2:
-			return false
-	return SimRng.hash3(seed_value ^ 0xF0F7, sc.x, sc.y) % 12 == 0
-
-
-func _fort_alive(sc: Vector2i) -> bool:
-	for o in ships:
-		if o.alive and o.kind == "outpost" and o.sector == sc:
-			return true
-	return false
-
-
-func _spawn_fort(sc: Vector2i, srng: SimRng, faction: String) -> SimShip:
-	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
-	var tier := tier_at(center)
-	var design := EnemyDesigner.fort(srng, tier, faction)
-	var s := _spawn_ship(design, center, Vector2(0, -1), 1, "outpost")
-	s.tier = tier + 0.5
-	s.sector = sc
-	s.home = center
-	s.faction = faction
-	s.name = "%s outpost" % EnemyDesigner.FACTIONS[faction].name
-	s.ai = {"target": -1, "pref": 0.0, "range": 0.0, "orbit": 1.0}
-	for c in s.cells:
-		var w := Parts.weapon(s.cells[c].id)
-		if not w.is_empty():
-			s.ai.range = maxf(float(s.ai.range), float(w.get("range", 500.0)))
-		s.cells[c].hp = float(s.cells[c].hp) * 1.6
-		s.cells[c].max = float(s.cells[c].max) * 1.6
-	s.scrap = int(70.0 + 55.0 * tier)
-	var options: Array = []
-	for id in EnemyDesigner.parts_for_tier(tier + 0.7):
-		if id in Parts.ORDER and not (id in unlocks):
-			options.append(id)
-	if options.is_empty():
-		s.scrap = int(s.scrap * 1.4)
-	else:
-		s.blueprint = srng.pick(options)
-	# Clear the rocks it sits on.
-	for rk in rocks_near(center, s.radius + 120.0):
-		rk.alive = false
-		_rocks_dirty = true
-	return s
-
-
-## An outpost can't move: it turns its guns on whoever comes in range.
-func _fort_ai(s: SimShip) -> void:
-	s.clear_controls()
-	s.vel = Vector2.ZERO
-	s.turning = 0.0
-	var tgt := get_ship(s.ai.get("target", -1))
-	var reach := float(s.ai.get("range", 600.0)) + 150.0
-	if tgt != null and (not tgt.alive or (tgt.pos - s.pos).length() > reach + 400.0):
-		tgt = null
-		s.ai["target"] = -1
-	if tgt == null and (tick + s.id) % 20 == 0:
-		var id := _nearest_enemy_to(s.pos, 0, reach)
-		if id >= 0:
-			s.ai["target"] = id
-			tgt = get_ship(id)
-			events.append({"t": "alert", "ship": s.id, "pos": s.pos})
-	s.target_id = tgt.id if tgt != null else -1
-	s.fire = tgt != null and (tgt.pos - s.pos).length() < reach + tgt.radius
 
 
 ## A part the crew hasn't unlocked yet that this ship could carry plans for.
@@ -1722,7 +1476,7 @@ func load_profile(p: Dictionary) -> void:
 		if contract.kind == "ace" and int(contract.ace) in aces_dead and int(contract.have) < int(contract.need):
 			contract.have = contract.need
 	else:
-		_new_contract()
+		SimContracts.post(self)
 	difficulty = clampi(int(p.get("difficulty", 1)), 0, 2)
 	var designs: Array = p.get("designs", [])
 	for i in mini(designs.size(), players.size()):
@@ -1855,7 +1609,7 @@ func _damage_rock(rk: SimRock, dmg: float, at: Vector2, source: int) -> void:
 	if src != null and src.kind == "player":
 		_drop_scrap(rk.pos, Vector2.ZERO, value)
 	if src != null and src.team == 0 and contract.get("kind", "") == "rocks":
-		_contract_progress(1)
+		SimContracts.progress(self, 1)
 	if rk.radius >= 45.0:
 		var parts := 2 if rk.radius < 70.0 else 3
 		var base := rng.range_f(0.0, 6.28)

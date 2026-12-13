@@ -524,7 +524,7 @@ func test_drone_bays_launch_escorts_that_fight() -> void:
 	if drone.alive:
 		w._kill(drone)
 	check_eq(w.players[0].state, "flying", "losing a drone is not losing the ship")
-	for i in int(SimWorld.DRONE_REBUILD * 60.0) + 30:
+	for i in int(SimDrones.REBUILD * 60.0) + 30:
 		w.step([{}])
 	var again := 0
 	for o in w.ships:
@@ -598,7 +598,7 @@ func test_contracts_pay_on_docking_and_post_the_next() -> void:
 func test_beacon_job_completes_when_a_captain_arrives() -> void:
 	var w := _world()
 	w.contracts_done = 1
-	w._new_contract()
+	SimContracts.post(w)
 	check_eq(str(w.contract.kind), "beacon")
 	w.step([], [{"type": "launch", "player": 0, "design": []}])
 	var me := w.player_ship(0)

@@ -182,7 +182,7 @@ func _debug_args() -> void:
 				for k in 40:
 					if str(world.contract.kind) == a.substr(6):
 						break
-					world._skip_contract(me)
+					SimContracts.skip(world, me)
 		_sync_screens(true)
 		if "--share" in args:
 			shipyard._open_share.call_deferred()
