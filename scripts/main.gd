@@ -134,6 +134,9 @@ func _debug_args() -> void:
 		elif a.begins_with("--shot-frame="):
 			shot_frame = int(a.substr(13))
 	bot = "--bot" in args
+	if "--pad" in args:
+		pad_mode = true
+		_make_focusable(ui_root)
 	if "--autostart" in args:
 		_start(false)
 		for a in args:
@@ -159,6 +162,7 @@ var _debug_pos := Vector2.INF
 
 func _process(_d: float) -> void:
 	frames += 1
+	_pad_focus()
 	var flying: bool = mode == Mode.PLAYING and not menu_open and world.players[me].state == "flying"
 	if touch.visible != flying:
 		touch.visible = flying
@@ -294,6 +298,51 @@ func _toggle_map() -> void:
 	map_view.world = world
 	map_view.me = me
 	map_view.visible = not map_view.visible and world.players[me].state != "docked"
+
+
+## The first gamepad press makes every menu button focusable, so a pad can drive menus.
+var pad_mode := false
+
+
+func _input(e: InputEvent) -> void:
+	if pad_mode:
+		return
+	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.6):
+		pad_mode = true
+		_make_focusable(ui_root)
+
+
+func _make_focusable(n: Node) -> void:
+	for c in n.get_children():
+		if c is BaseButton:
+			(c as BaseButton).focus_mode = Control.FOCUS_ALL
+		_make_focusable(c)
+
+
+## With a gamepad, keep focus on some button of whichever menu is showing.
+func _pad_focus() -> void:
+	if not pad_mode or frames % 10 != 0:
+		return
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner != null and owner.is_visible_in_tree():
+		return
+	for screen in [online_panel, menu, shipyard]:
+		if screen.is_visible_in_tree():
+			_make_focusable(screen)
+			var b := shipyard.launch_button if screen == shipyard else _first_button(screen)
+			if b != null:
+				b.grab_focus()
+			return
+
+
+func _first_button(n: Node) -> BaseButton:
+	for c in n.get_children():
+		if c is BaseButton and c.is_visible_in_tree() and not c.disabled and c.focus_mode != Control.FOCUS_NONE:
+			return c
+		var f := _first_button(c)
+		if f != null:
+			return f
+	return null
 
 
 func _unhandled_input(e: InputEvent) -> void:

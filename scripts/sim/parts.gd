@@ -72,13 +72,13 @@ const DEFS := {
 	},
 	"laser": {
 		"name": "Laser", "cost": 32, "mass": 2.0, "hp": 14,
-		"weapon": {"kind": "laser", "cooldown": 1.1, "damage": 16.0, "energy": 7.0, "range": 560.0, "turn": 3.5},
+		"weapon": {"kind": "laser", "cooldown": 1.1, "damage": 19.0, "energy": 7.0, "range": 560.0, "turn": 3.5},
 		"color": Color(1.0, 0.3, 0.45), "start": false,
 		"desc": "Instant beam with long reach. Cuts through armor.",
 	},
 	"missile": {
 		"name": "Missile Rack", "cost": 38, "mass": 2.8, "hp": 16,
-		"weapon": {"kind": "missile", "cooldown": 2.4, "damage": 12.0, "speed": 330.0, "ttl": 3.6,
+		"weapon": {"kind": "missile", "cooldown": 2.1, "damage": 16.0, "speed": 330.0, "ttl": 3.6,
 			"energy": 4.0, "range": 760.0, "turn": 3.0, "splash": 38.0},
 		"color": Color(0.9, 0.45, 1.0), "start": false,
 		"desc": "Homing missiles with splash damage. Point defence can shoot them down.",

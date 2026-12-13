@@ -23,6 +23,11 @@ and tablets too. Up to four captains can play together online.
 | Zoom | Mouse wheel | |
 | Mute | F2 | |
 
+With a gamepad, the menus and shipyard buttons take focus as soon as you press
+anything on the pad. Move with the stick or d-pad and press A. Painting new
+designs on the grid still needs a mouse or a touchscreen, but you can load saved
+designs and launch.
+
 **On a touchscreen**, the controls appear on your first touch. Put your left thumb
 anywhere on the left half of the screen to fly, and your right thumb on the right
 half to aim and fire. Buttons for boost, map and pause sit at the right edge, and a

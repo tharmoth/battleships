@@ -29,7 +29,7 @@ static func build() -> Theme:
 	t.set_stylebox("hover", "Button", box(Color(0.09, 0.17, 0.25), ACCENT, 1, 3, 8))
 	t.set_stylebox("pressed", "Button", box(Color(0.15, 0.3, 0.4), ACCENT, 2, 3, 8))
 	t.set_stylebox("disabled", "Button", box(Color(0.04, 0.05, 0.07), Color(MUTED, 0.25), 1, 3, 8))
-	t.set_stylebox("focus", "Button", box(Color(0, 0, 0, 0), Color(ACCENT, 0.8), 1, 3, 8))
+	t.set_stylebox("focus", "Button", box(Color(0.3, 0.9, 1.0, 0.08), Color(1.0, 0.85, 0.35), 3, 3, 8))
 	t.set_color("font_color", "Button", TEXT)
 	t.set_color("font_hover_color", "Button", Color.WHITE)
 	t.set_color("font_pressed_color", "Button", Color.WHITE)
