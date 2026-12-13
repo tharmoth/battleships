@@ -540,6 +540,7 @@ func _note_storm(ts: SimShip) -> void:
 			storm_warnings += 1
 			var shielded := float(ts.stats.get("shield", 0.0)) > 0.0
 			hud.message("Ion storm! Shields won't hold in here and reactors run at 60%%.%s" % ("  Your bubble is going down." if shielded else "  Bastion shields fail too."), Color(0.6, 0.7, 1.0), 6.0)
+			_comm("ENGINEERING", Chatter.pick(Chatter.STORM), Color(0.6, 0.7, 1.0))
 
 
 var autopilot := false

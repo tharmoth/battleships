@@ -106,3 +106,4 @@ const WING_LAUNCH := ["On your wing, Captain.", "Contract's live. I'll cover you
 const WING_LOST := ["Hull's gone, punching out!", "I'm hit bad, I'm out.", "That's me done. Good hunting.", "Losing her... sorry, Captain."]
 const RAID := ["Contacts inbound on the station! All hands!", "Raiders on approach. Guns are hot, Captain, we need you.", "They're coming for the docks. Get between us and them.", "Multiple bogeys closing on Kestrel-9!"]
 const RAID_OVER := ["Station's clear. Drinks are on the dockmaster.", "That's the last of them. Bounty's in your account.", "Kestrel-9 owes you one, Captain.", "Scrap that lot and bring it in. Nice flying."]
+const STORM := ["Storm's eating the shield emitters. We're bare out here.", "Reactor's choking on the static. Power's down to sixty.", "Instruments are crawling with sparks. Let's not linger.", "Bastion boys hate this weather. Their bubbles pop same as ours."]
