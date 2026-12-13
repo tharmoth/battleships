@@ -1,0 +1,94 @@
+## The star map (Tab): every sector you have visited, tinted by the faction that holds
+## it, with the danger bands, home, the Dreadnought and everything nearby.
+class_name MapView
+extends Control
+
+const DANGER := ["Low", "Guarded", "Moderate", "High", "Severe", "Extreme", "Lethal"]
+
+var world: SimWorld
+var me: int = 0
+var font: Font
+var t := 0.0
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	font = ThemeDB.fallback_font
+	hide()
+
+
+func _process(delta: float) -> void:
+	t += delta
+	if visible:
+		queue_redraw()
+
+
+func _draw() -> void:
+	if world == null:
+		return
+	var size := get_viewport_rect().size
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.015, 0.03, 0.97))
+	var s := world.player_ship(me)
+	var you := s.pos if s != null else Vector2.ZERO
+	# Fit home, the boss and everything explored.
+	var reach := maxf(world.boss_pos.length() + 1500.0, you.length() + 1500.0)
+	var c := size * 0.5 + Vector2(0, 10)
+	var k := (minf(size.x, size.y) * 0.5 - 50.0) / reach
+	# Visited sectors.
+	for sc in world.sectors:
+		var r := Rect2((Vector2(sc) * SimWorld.SECTOR) * k + c, Vector2.ONE * SimWorld.SECTOR * k)
+		var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR
+		if center.length() < SimWorld.SAFE_RADIUS + 600.0:
+			continue
+		var col: Color = EnemyDesigner.FACTIONS[world.faction_at(sc)].tint
+		draw_rect(r.grow(-1.0), Color(col, 0.13))
+	# Danger bands.
+	for i in DANGER.size():
+		var rr := (SimWorld.SAFE_RADIUS + i * SimWorld.TIER_DIST) * k
+		var dc := Color(0.6, 1.0, 0.8).lerp(Color(1.0, 0.35, 0.3), clampf(i / 5.0, 0.0, 1.0))
+		draw_arc(c, rr, 0.0, TAU, 96, Color(dc, 0.25), 1.0, true)
+		draw_string(font, c + Vector2(4, -rr - 4), DANGER[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(dc, 0.6))
+	# Home.
+	draw_circle(c, SimWorld.SAFE_RADIUS * k, Color(0.4, 1.0, 1.0, 0.08))
+	draw_circle(c, 5.0, Color(0.4, 1.0, 1.0))
+	draw_string(font, c + Vector2(8, 14), "HOME", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.4, 1.0, 1.0))
+	# Rocks, wrecks and enemies near the captains (the only ones anyone can see).
+	for rk in world.rocks:
+		draw_circle(c + rk.pos * k, maxf(1.0, rk.radius * k), Color(0.6, 0.55, 0.5, 0.5))
+	for o in world.ships:
+		if o.team == 1 and o.kind != "boss":
+			draw_circle(c + o.pos * k, 2.5, ShipArt.team_tint(o.team, o.kind, o.owner, o.faction))
+	for p in world.pickups:
+		if p.kind == "blueprint":
+			draw_rect(Rect2(c + p.pos * k - Vector2(3, 3), Vector2(6, 6)), Color(0.4, 1.0, 1.0))
+	# The Dreadnought.
+	var bp := c + world.boss_pos * k
+	if world.boss_defeated:
+		draw_arc(bp, 7.0, 0.0, TAU, 16, Color(0.6, 0.6, 0.6), 1.5)
+		draw_string(font, bp + Vector2(10, 4), "Dreadnought (destroyed)", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.6, 0.6, 0.6))
+	else:
+		var pulse := 0.6 + 0.4 * sin(t * 4.0)
+		draw_arc(bp, 8.0 + 3.0 * pulse, 0.0, TAU, 20, Color(1.0, 0.55, 0.2, pulse), 2.0)
+		draw_string(font, bp + Vector2(12, 4), "???", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.55, 0.2))
+	# Captains.
+	for i in world.players.size():
+		var ps := world.player_ship(i)
+		if ps == null:
+			continue
+		var col := ShipArt.team_tint(0, "", i)
+		var pp := c + ps.pos * k
+		draw_circle(pp, 5.0 if i == me else 4.0, col)
+		draw_line(pp, pp + ps.f * 14.0, col, 2.0)
+		draw_string(font, pp + Vector2(8, -6), "YOU" if i == me else str(world.players[i].name), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
+	# Legend.
+	var y := size.y - 24.0
+	var x := 24.0
+	draw_string(font, Vector2(x, 34), "STAR MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UiTheme.ACCENT)
+	draw_string(font, Vector2(x, 54), "Tab to close", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTheme.MUTED)
+	for f in ["scrappers", "corsairs", "bastion"]:
+		var fd: Dictionary = EnemyDesigner.FACTIONS[f]
+		draw_rect(Rect2(x, y - 10, 12, 12), Color(fd.tint, 0.6))
+		draw_string(font, Vector2(x + 18, y), fd.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(fd.tint, 0.9))
+		x += 120.0
+	draw_string(font, Vector2(x, y), "Shaded squares: space you have explored", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTheme.MUTED)

@@ -20,6 +20,7 @@ var mirror_button: Button
 var title_label: Label
 var part_buttons: Dictionary = {}
 var notice := ""
+var goal_label: Label
 ## Saved designs (Arrays of [x, y, id], or empty).
 var slots: Array = [[], [], []]
 var slot_row: HBoxContainer
@@ -79,6 +80,9 @@ func _ready() -> void:
 	var sub := UiTheme.label("Left click place  ·  Right click remove  ·  1-9 pick part  ·  M mirror  ·  Ctrl+Z undo", 13, UiTheme.MUTED)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mid.add_child(sub)
+	goal_label = UiTheme.label("", 14, UiTheme.GOLD)
+	goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(goal_label)
 	grid = GridEditor.new()
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -140,6 +144,10 @@ func open(w: SimWorld, player: int, saved: Array = []) -> void:
 		grid.selected = "hull"
 	_refresh()
 	_show_part(grid.selected)
+
+
+func set_goal(text: String) -> void:
+	goal_label.text = ("GOAL: " + text) if text != "" else ""
 
 
 func set_notice(text: String) -> void:

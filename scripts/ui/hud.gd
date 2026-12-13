@@ -140,6 +140,11 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.1, 0.08, 0, 0.3))
 		_center_text(size.y * 0.35, "DREADNOUGHT DESTROYED", 46, Color(1.0, 0.85, 0.35))
 		_center_text(size.y * 0.35 + 46, "The sector is yours, Captain. Keep flying: the deep still holds scrap and blueprints.", 17, Color(1, 0.95, 0.8))
+		var tt: Dictionary = world.totals
+		var mins := int(world.tick / 3600)
+		var stats := "%d ships destroyed   ·   %d scrap salvaged   ·   %d blueprints   ·   %d ships lost   ·   %dh %02dm in this session" % [
+			tt.kills, tt.scrap, tt.blueprints, tt.deaths, mins / 60, mins % 60]
+		_center_text(size.y * 0.35 + 82, stats, 15, Color(1, 0.85, 0.5, 0.9))
 
 
 func _center_text(y: float, text: String, fs: int, col: Color) -> void:

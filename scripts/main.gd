@@ -53,6 +53,8 @@ func _ready() -> void:
 	ui.add_child(ui_root)
 	hud = Hud.new()
 	ui_root.add_child(hud)
+	map_view = MapView.new()
+	ui_root.add_child(map_view)
 	shipyard = Shipyard.new()
 	ui_root.add_child(shipyard)
 	shipyard.hide()
@@ -107,6 +109,7 @@ var bot := false
 var pilot: BotPilot = null
 var goals: Goals = null
 var music: Music = null
+var map_view: MapView = null
 var was_critical := false
 var frames := 0
 
@@ -144,6 +147,10 @@ func _process(_d: float) -> void:
 	frames += 1
 	if _debug_pos != Vector2.INF and world != null and world.player_ship(me) != null:
 		world.player_ship(me).pos = _debug_pos
+		if "--map" in OS.get_cmdline_user_args():
+			map_view.world = world
+			map_view.me = me
+			map_view.show()
 		if "--hurt" in OS.get_cmdline_user_args():
 			var hs := world.player_ship(me)
 			for c in hs.cells:
@@ -177,7 +184,7 @@ func _setup_input() -> void:
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"boost": [KEY_SHIFT], "dock": [KEY_E], "pause": [KEY_ESCAPE, KEY_P],
-		"fire_key": [KEY_SPACE], "mute": [KEY_F2],
+		"fire_key": [KEY_SPACE], "mute": [KEY_F2], "map": [KEY_TAB],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -205,6 +212,9 @@ func _setup_input() -> void:
 	var st := InputEventJoypadButton.new()
 	st.button_index = JOY_BUTTON_START
 	InputMap.action_add_event("pause", st)
+	var back := InputEventJoypadButton.new()
+	back.button_index = JOY_BUTTON_BACK
+	InputMap.action_add_event("map", back)
 	for pair in [["move_left", JOY_AXIS_LEFT_X, -1.0], ["move_right", JOY_AXIS_LEFT_X, 1.0],
 			["move_up", JOY_AXIS_LEFT_Y, -1.0], ["move_down", JOY_AXIS_LEFT_Y, 1.0]]:
 		var j := InputEventJoypadMotion.new()
@@ -255,6 +265,11 @@ func _unhandled_input(e: InputEvent) -> void:
 		hud.message("Sound off" if muted else "Sound on")
 	if paused or menu_open:
 		return
+	if e.is_action_pressed("map"):
+		map_view.world = world
+		map_view.me = me
+		map_view.visible = not map_view.visible and world.players[me].state != "docked"
+		get_viewport().set_input_as_handled()
 	if e.is_action_pressed("dock") and world.players[me].state == "flying":
 		pending_actions.append({"type": "dock", "player": me})
 	if e is InputEventMouseButton and e.pressed:
@@ -318,6 +333,7 @@ func _enter_game(prof: Dictionary, resume: bool) -> void:
 	goals.step = int(prof.get("goal", 0))
 	goals.update(world, me)
 	hud.goals = goals
+	map_view.hide()
 	was_critical = false
 	hud.show()
 	menu.hide()
@@ -357,6 +373,7 @@ func _quit_to_title() -> void:
 	mode = Mode.TITLE
 	paused = false
 	shipyard.hide()
+	map_view.hide()
 	hud.hide()
 	world = SimWorld.new(1)
 	world.add_player("Captain")
@@ -454,6 +471,7 @@ func _after_step() -> void:
 	if goals != null and goals.update(world, me):
 		hud.goal_flash = 1.5
 		hud.message("Goal complete!", UiTheme.GOLD, 3.0)
+		shipyard.set_goal(goals.text())
 		sfx.play("blueprint", -8.0, 1.3)
 		_save()
 	var s := world.player_ship(me)
@@ -487,8 +505,11 @@ func _sync_screens(force := false) -> void:
 	last_state = state
 	hud.visible = state != "docked"
 	if state == "docked":
+		map_view.hide()
+	if state == "docked":
 		shipyard.open(world, me, design_slots)
 		shipyard.set_notice("")
+		shipyard.set_goal(goals.text() if goals != null else "")
 		shipyard.show()
 		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	else:
@@ -526,7 +547,7 @@ func _handle_events(events: Array) -> void:
 			"victory":
 				hud.victory_time = 0.0
 				_save()
-				get_tree().create_timer(9.0).timeout.connect(func(): hud.victory_time = -1.0)
+				get_tree().create_timer(14.0).timeout.connect(func(): hud.victory_time = -1.0)
 			"alert":
 				if my != null and (e.pos - my.pos).length() < 1100.0 and randf() < 0.3:
 					pass
