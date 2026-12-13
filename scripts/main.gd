@@ -795,6 +795,15 @@ func _watch_frame_rate(delta: float) -> void:
 		print("Low frame rate: film grade switched off for this session")
 
 
+## A new campaign's first launch: control talks the captain out.
+func _briefing() -> void:
+	var w := world
+	for i in Chatter.BRIEFING.size():
+		get_tree().create_timer(0.6 + 5.5 * i).timeout.connect(func():
+			if world == w and mode == Mode.PLAYING:
+				_comm(Chatter.STATION, Chatter.BRIEFING[i], UiTheme.ACCENT))
+
+
 func _comm(callsign: String, text: String, col: Color) -> void:
 	hud.comm(callsign, text, col)
 	sfx.play("radio", -15.0, randf_range(0.9, 1.1), 0.3)
@@ -992,6 +1001,8 @@ func _handle_events(events: Array) -> void:
 					hud.message("Launched. Good hunting.", UiTheme.ACCENT)
 					if world.arena:
 						_comm("ARENA CONTROL", "Back in the ring. Crowd's waiting.", UiTheme.ACCENT)
+					elif goals != null and goals.step == 0 and int(world.totals.flight_ticks) < 600:
+						_briefing()
 					else:
 						_comm(Chatter.STATION, Chatter.pick(Chatter.LAUNCH), UiTheme.ACCENT)
 					sortie = {"tick": world.tick, "kills": int(world.players[me].kills), "blueprints": int(world.totals.blueprints)}

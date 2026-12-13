@@ -70,6 +70,13 @@ const MAYDAY := [
 	"Any ship, any ship, we are under attack!",
 ]
 
+## A new campaign's first launch.
+const BRIEFING := [
+	"Welcome to Kestrel-9, Captain. That hull's on loan. Bring it back.",
+	"We pay for scrap by the tonne. Haul it home, dock inside the ring.",
+	"Past the ring it gets meaner, and richer.",
+	"Something big sits nine klicks out. Leave it be until you're ready.",
+]
 const ESCORT_START := [
 	"Glad of the company, Captain. We'll keep pace with you. Don't wander off.",
 	"Holds are full and the drive's tired. Stay close and we'll get there.",
