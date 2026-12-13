@@ -108,6 +108,8 @@ func step(delta: float) -> void:
 	if view != null and view.world != null:
 		# Missile trails and engine glow come from the live world.
 		for sh in view.world.shots:
+			if sh.kind == "rocket" and randf() < 0.6:
+				_add(sh.pos - sh.vel.normalized() * 10.0, -sh.vel * 0.15, 0.25, Color(1.0, 0.7, 0.4, 0.7), 2.0)
 			if sh.kind == "missile" and randf() < 0.8:
 				_add(sh.pos - sh.vel.normalized() * 6.0, -sh.vel * 0.1, 0.35, Color(1.0, 0.6, 0.9, 0.7), 2.5)
 	_decay(beams, 2, delta)

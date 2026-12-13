@@ -222,7 +222,8 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 	draw_arc(c, r * 0.5, 0, TAU, 32, Color(0.3, 0.9, 1.0, 0.15), 1.0)
 	var sweep := fmod(t * 1.5, TAU)
 	draw_line(c, c + Vector2(cos(sweep), sin(sweep)) * r, Color(0.3, 0.9, 1.0, 0.2), 1.0)
-	var k := r / RADAR_RANGE
+	var radar_r := RADAR_RANGE * (1.0 + 0.35 * float(s.stats.get("sensor", 0.0)))
+	var k := r / radar_r
 	var home := (Vector2.ZERO - s.pos) * k
 	if home.length() < r:
 		draw_circle(c + home, 4.0, Color(0.4, 1.0, 1.0))
@@ -256,7 +257,7 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 	var b := (world.boss_pos - s.pos) * k
 	if not world.boss_defeated and world.boss_id == -1:
 		draw_arc(c + b.limit_length(r), 5.0, 0, TAU, 10, Color(1.0, 0.55, 0.2, 0.5 + 0.3 * sin(t * 4.0)), 1.5)
-	draw_string(font, c + Vector2(-r, r + 14), "RADAR 3.2km", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.5, 0.8, 0.9, 0.7))
+	draw_string(font, c + Vector2(-r, r + 14), "RADAR %.1fkm" % (radar_r / 1000.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.5, 0.8, 0.9, 0.7))
 
 
 func _draw_boss_bar(s: SimShip, size: Vector2) -> void:

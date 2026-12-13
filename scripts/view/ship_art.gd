@@ -101,6 +101,22 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 			ci.draw_polyline(hex, col, 2.0 * s)
 			ci.draw_circle(c, h * 0.3, Color(col, 0.5 + 0.3 * sin(t * 2.0)))
 			ci.draw_rect(rect, edge, false, 1.2 * s)
+		"antenna":
+			ci.draw_rect(rect, base)
+			# A mast with a slowly sweeping dish.
+			ci.draw_line(c + Vector2(0, h * 0.7), c + Vector2(0, -h * 0.3), col, 1.5 * s)
+			var sweep := t * 1.5 + c.x * 0.1
+			ci.draw_arc(c + Vector2(0, -h * 0.3), h * 0.55, sweep, sweep + 2.2, 10, col, 2.0 * s)
+			ci.draw_circle(c + Vector2(0, -h * 0.3), 2.0 * s, col.lightened(0.3))
+			ci.draw_rect(rect, edge, false, 1.2 * s)
+		"tracker":
+			ci.draw_rect(rect, base)
+			ci.draw_arc(c, h * 0.6, 0, TAU, 16, col, 1.5 * s)
+			for k in 4:
+				var a := Vector2(0, -1).rotated(TAU * k / 4.0 + t * 0.6)
+				ci.draw_line(c + a * h * 0.25, c + a * h * 0.85, col, 1.5 * s)
+			ci.draw_circle(c, 2.0 * s, Color(1.0, 0.4, 0.3, 0.6 + 0.4 * sin(t * 6.0)))
+			ci.draw_rect(rect, edge, false, 1.2 * s)
 		"tractor":
 			ci.draw_rect(rect, base)
 			for i in 3:
@@ -137,6 +153,14 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 				"pdc":
 					for k in [-1.0, 1.0]:
 						ci.draw_line(c + p * k * 2.0 * s, c + p * k * 2.0 * s + a * h * 1.2, col, 1.5 * s)
+				"rocket":
+					# A boxy pod of four tubes.
+					var bx := PackedVector2Array([c + p * h * 0.55, c + p * h * 0.55 + a * h * 1.1, c - p * h * 0.55 + a * h * 1.1, c - p * h * 0.55])
+					ci.draw_colored_polygon(bx, Color(col, 0.35))
+					for k in [-0.3, 0.3]:
+						ci.draw_circle(c + p * h * k + a * h * 0.95, 2.0 * s, col)
+					bx.append(bx[0])
+					ci.draw_polyline(bx, col, 1.5 * s)
 				"railgun":
 					# Twin rails with a charge coil between them.
 					for k in [-1.0, 1.0]:

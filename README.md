@@ -98,12 +98,15 @@ grid holds 64 parts. Ships turn more slowly as they get heavier, so gyros help.
 | Engine, Gyro | Thrust and turning. |
 | Reactor, Battery | Energy generation and storage. A reactor explodes when destroyed. |
 | Cannon, Flak, Laser | Guns that track your aim. Flak fires a spread; lasers hit instantly. |
+| Rocket Pod | Unguided rockets: slow, hard-hitting, with a small blast. |
 | Missile | Homing missiles with splash damage. |
 | Railgun | A slow-turning, energy-hungry gun with the longest reach. Its slug punches through up to three parts in a line. Found deep. |
 | PDC | Shoots down incoming missiles on its own. |
-| Shield | A bubble that soaks damage while energy lasts. |
+| Shield | A bubble that soaks damage while energy lasts. It stops railgun slugs dead. |
 | Tractor | Pulls scrap in from farther away. |
 | Repair | Slowly repairs damaged parts during a sortie. |
+| Antenna | Each one (up to three) lets you zoom out farther and stretches the radar. |
+| Tracker | Every turret turns 40% faster (up to three trackers). |
 
 The campaign saves itself whenever you dock. The shipyard keeps three design slots.
 
@@ -252,7 +255,8 @@ else just watches it.**
   the bot playtester, and lockstep multiplayer all depend on this.
 - `scripts/view/` draws the world procedurally (ships are drawn part by part, with
   neon glow and particles) and turns events into effects. `scripts/ui/` holds the
-  HUD, shipyard, star map, menus and online lobby. `scripts/audio/` synthesises
+  HUD, shipyard, star map, menus, the how-to-play page, the goal list, on-screen
+  touch controls and the online lobby. `scripts/audio/` synthesises
   every sound effect at startup, and the music a little each frame (an ambient loop
   plus a combat layer that fades in when enemies hunt you). There are no audio files.
 - `scripts/net/` holds the lockstep session (`NetSession`), its transports (WebSocket,
@@ -264,9 +268,9 @@ else just watches it.**
 |---|---|
 | `scripts/sim/` | Deterministic game simulation |
 | `scripts/view/` | Rendering and effects |
-| `scripts/ui/` | HUD, shipyard, title, lobby |
+| `scripts/ui/` | HUD, shipyard, star map, menus, help, touch controls, lobby |
 | `scripts/net/` | Lockstep co-op |
 | `scripts/audio/` | Synthesised sound |
 | `tests/` | Headless test suite |
-| `tools/` | Relay, bot playtester, web build scripts |
+| `tools/` | Relay, bot playtester, boss duels, web build scripts |
 | `docs/` | Design notes |

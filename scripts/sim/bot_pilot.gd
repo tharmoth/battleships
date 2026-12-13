@@ -149,7 +149,7 @@ func _nearest_pickup(w: SimWorld, s: SimShip, r: float) -> SimPickup:
 
 # ---------------------------------------------------------------- refitting
 
-const CANDIDATES := ["cannon", "reactor", "engine", "armor", "hull", "laser", "missile", "railgun",
+const CANDIDATES := ["cannon", "reactor", "engine", "armor", "hull", "laser", "missile", "railgun", "rocket", "tracker",
 	"shield", "flak", "pdc", "battery", "gyro", "repair"]
 
 

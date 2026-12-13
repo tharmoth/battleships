@@ -6,9 +6,9 @@ extends RefCounted
 ## Parts that become available to enemies as the danger tier rises.
 const TIER_PARTS := [
 	["hull", "engine", "cannon", "reactor", "battery"],
-	["armor", "gyro"],
-	["flak", "laser"],
-	["missile", "tractor"],
+	["armor", "gyro", "rocket"],
+	["flak", "laser", "antenna"],
+	["missile", "tractor", "tracker"],
 	["pdc", "shield"],
 	["repair", "railgun"],
 ]
@@ -32,12 +32,12 @@ const DREADNOUGHT := [
 ]
 const GLYPHS := {"A": "armor", "B": "bridge", "H": "hull", "E": "engine", "G": "gyro",
 	"R": "reactor", "T": "battery", "C": "cannon", "L": "laser", "M": "missile",
-	"F": "flak", "P": "pdc", "S": "shield", "X": "tractor", "Q": "repair", "W": "railgun"}
+	"F": "flak", "P": "pdc", "S": "shield", "X": "tractor", "Q": "repair", "W": "railgun", "K": "rocket", "N": "antenna", "Y": "tracker"}
 
 
 ## Who flies out here. Each sector belongs to one faction; each builds and fights its own way.
 const FACTIONS := {
-	"scrappers": {"name": "Scrappers", "weapons": ["cannon", "flak"], "speed": 280.0, "armor": 0.3,
+	"scrappers": {"name": "Scrappers", "weapons": ["cannon", "flak", "rocket"], "speed": 280.0, "armor": 0.3,
 		"tint": Color(1.0, 0.4, 0.3), "pref": 0.9, "tiers": [0.0, 2.6]},
 	"corsairs": {"name": "Corsairs", "weapons": ["laser", "cannon", "missile"], "speed": 390.0, "armor": 0.15,
 		"tint": Color(1.0, 0.3, 0.62), "pref": 1.25, "tiers": [0.8, 99.0]},
@@ -105,7 +105,7 @@ static func build(rng: SimRng, budget: int, tier: float, role: String, faction :
 		want_speed = float(fdef.speed) + rng.range_f(-30.0, 30.0)
 	# Each ship gets a personality: which weapon it favours.
 	var weapons: Array = []
-	for w in ["cannon", "flak", "laser", "missile", "railgun"]:
+	for w in ["cannon", "flak", "laser", "rocket", "missile", "railgun"]:
 		if w in allowed:
 			weapons.append(w)
 	var fav: String = rng.pick(weapons)
@@ -174,7 +174,7 @@ static func _choose(rng: SimRng, st: Dictionary, allowed: Array, role: String, f
 		if rng.chance(0.7):
 			return fav
 		var weapons: Array = []
-		for w in ["cannon", "flak", "laser", "missile", "railgun", "pdc"]:
+		for w in ["cannon", "flak", "laser", "rocket", "missile", "railgun", "pdc"]:
 			if w in allowed:
 				weapons.append(w)
 		return rng.pick(weapons)
@@ -192,6 +192,10 @@ static func _choose(rng: SimRng, st: Dictionary, allowed: Array, role: String, f
 		return "pdc"
 	if roll < 0.86 and "tractor" in allowed and ShipDesign.count(cells, "tractor") < 1:
 		return "tractor"
+	if roll < 0.89 and "tracker" in allowed and st.weapons >= 3 and ShipDesign.count(cells, "tracker") < 1:
+		return "tracker"
+	if roll < 0.91 and "antenna" in allowed and ShipDesign.count(cells, "antenna") < 1:
+		return "antenna"
 	return "hull"
 
 
@@ -222,11 +226,11 @@ static func _place(rng: SimRng, cells: Dictionary, part: String, half: int) -> V
 			match part:
 				"engine":
 					s += float(m.y) * 1.5
-				"cannon", "laser", "flak", "missile", "railgun", "pdc":
+				"cannon", "laser", "flak", "rocket", "missile", "railgun", "pdc":
 					s += -float(m.y) * 1.0 + float(m.x) * 0.6
 				"armor":
 					s += -float(m.y) * 0.8 + float(m.x) * 0.8
-				"reactor", "battery", "shield", "repair", "gyro", "cargo":
+				"reactor", "battery", "shield", "repair", "gyro", "cargo", "tracker", "antenna":
 					s += -float(m.x) * 1.0 - absf(float(m.y)) * 0.3
 				_:
 					s += float(m.x) * 0.4

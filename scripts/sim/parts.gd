@@ -16,9 +16,11 @@
 ##   repair    hit points repaired per second to nearby parts
 ##   armor     kinetic damage is multiplied by (1 - armor), lasers and blasts by (1 - armor/2)
 ##   explode   [radius, damage] when destroyed
+##   sensor    longer radar and a wider view (antennas)
+##   track     faster turret turning (trackers)
 ##   start     unlocked at the start of a campaign (others are blueprints found on enemies)
 ##
-## WEAPON fields: kind (cannon, laser, missile, pdc, flak, rail), cooldown (s), damage,
+## WEAPON fields: kind (cannon, laser, missile, rocket, pdc, flak, rail), cooldown (s), damage,
 ##   speed (shot speed), ttl (s), spread (rad), energy (per shot), range, turn (turret rad/s),
 ##   splash (radius), auto (fires on its own at nearby threats), pierce (parts a shot passes through).
 class_name Parts
@@ -76,6 +78,13 @@ const DEFS := {
 		"color": Color(1.0, 0.3, 0.45), "start": false,
 		"desc": "Instant beam with long reach. Cuts through armor.",
 	},
+	"rocket": {
+		"name": "Rocket Pod", "cost": 22, "mass": 2.2, "hp": 16,
+		"weapon": {"kind": "rocket", "cooldown": 1.5, "damage": 22.0, "speed": 430.0, "ttl": 1.9,
+			"spread": 0.02, "energy": 3.0, "range": 780.0, "turn": 4.0, "splash": 26.0},
+		"color": Color(1.0, 0.6, 0.35), "start": false,
+		"desc": "Unguided rockets: slow and hard-hitting, with a small blast. Lead your target. Point defence can shoot them down.",
+	},
 	"missile": {
 		"name": "Missile Rack", "cost": 38, "mass": 2.8, "hp": 16,
 		"weapon": {"kind": "missile", "cooldown": 2.1, "damage": 16.0, "speed": 330.0, "ttl": 3.6,
@@ -119,6 +128,16 @@ const DEFS := {
 		"color": Color(0.4, 1.0, 0.4), "start": false,
 		"desc": "Slowly repairs nearby parts during a sortie.",
 	},
+	"antenna": {
+		"name": "Antenna", "cost": 15, "mass": 0.8, "hp": 8, "sensor": 1.0,
+		"color": Color(0.7, 0.85, 1.0), "start": false,
+		"desc": "Sensors: each one (up to three) lets you zoom out farther and stretches your radar.",
+	},
+	"tracker": {
+		"name": "Tracker", "cost": 18, "mass": 0.8, "hp": 10, "track": 0.4,
+		"color": Color(1.0, 0.95, 0.5), "start": false,
+		"desc": "Fire control: every turret on the ship turns 40% faster (up to three trackers).",
+	},
 	"cargo": {
 		"name": "Cargo Pod", "cost": 8, "mass": 2.0, "hp": 26,
 		"color": Color(0.6, 0.5, 0.35), "start": false, "hidden": true,
@@ -128,7 +147,8 @@ const DEFS := {
 
 ## The order parts appear in the shipyard palette.
 const ORDER := ["bridge", "hull", "armor", "engine", "gyro", "reactor", "battery",
-	"cannon", "flak", "laser", "missile", "railgun", "pdc", "shield", "tractor", "repair"]
+	"cannon", "flak", "laser", "rocket", "missile", "railgun", "pdc", "shield", "tractor", "repair",
+	"antenna", "tracker"]
 
 ## Parts unlocked at the start of a new campaign.
 static func starting_unlocks() -> Array:

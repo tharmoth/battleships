@@ -133,7 +133,7 @@ static func stats(cells: Dictionary) -> Dictionary:
 	var s := {
 		"mass": 0.0, "thrust": 0.0, "torque": 0.0, "gen": 0.0, "cap": 0.0, "shield": 0.0,
 		"magnet": 0.0, "repair": 0.0, "engine_drain": 0.0, "upkeep": 0.0, "hp": 0.0,
-		"weapons": 0, "dps": 0.0, "cost": 0, "cells": cells.size(),
+		"weapons": 0, "dps": 0.0, "cost": 0, "cells": cells.size(), "sensor": 0.0, "track": 0.0,
 	}
 	for c in cells:
 		var d: Dictionary = Parts.get_def(cells[c])
@@ -145,6 +145,8 @@ static func stats(cells: Dictionary) -> Dictionary:
 		s.shield += float(d.get("shield", 0.0))
 		s.magnet += float(d.get("magnet", 0.0))
 		s.repair += float(d.get("repair", 0.0))
+		s.sensor = minf(s.sensor + float(d.get("sensor", 0.0)), 3.0)
+		s.track = minf(s.track + float(d.get("track", 0.0)), 1.2)
 		s.hp += float(d.get("hp", 10.0))
 		s.cost += int(d.get("cost", 0))
 		if d.has("thrust"):

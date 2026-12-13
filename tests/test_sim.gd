@@ -381,6 +381,43 @@ func test_railgun_slugs_pass_through_parts() -> void:
 			if e.t == "hit" and e.kind == "rail":
 				hits += 1
 	check_eq(hits, 3, "a slug hits three parts in a line")
+	# Behind a shield bubble, the same slug stops at the first part.
+	var shielded := w._spawn_ship(design, Vector2(5600, 5000), Vector2(0, -1), 1, "raider")
+	shielded.ai = {"spin": 0.0}
+	shielded.kind = "wreck"
+	shielded.shield = 40.0
+	var sh2 := SimShot.new()
+	sh2.id = w.next_id
+	w.next_id += 1
+	sh2.team = 0
+	sh2.kind = "rail"
+	sh2.pos = shielded.pos + Vector2(0, -260)
+	sh2.vel = Vector2(0, 2300)
+	sh2.speed = 2300.0
+	sh2.ttl = 0.46
+	sh2.damage = 30.0
+	sh2.pierce = 3
+	w.shots.append(sh2)
+	var stopped := 0
+	for i in 20:
+		w.step([])
+		for e in w.events:
+			if (e.t == "hit" or e.t == "shield") and e.ship == shielded.id:
+				stopped += 1
+	check_eq(stopped, 1, "shields stop slugs")
+
+
+func test_trackers_and_antennas_stack_to_a_cap() -> void:
+	var d := ShipDesign.starter()
+	var st0 := ShipDesign.stats(d)
+	check_eq(st0.track, 0.0)
+	var x := 3
+	for i in 5:
+		d[Vector2i(x + i, 0)] = "tracker"
+		d[Vector2i(x + i, -1)] = "antenna"
+	var st := ShipDesign.stats(d)
+	check_near(st.track, 1.2, 0.001, "three trackers' worth at most")
+	check_near(st.sensor, 3.0, 0.001, "three antennas at most")
 
 
 func test_rich_fields_pay_four_times() -> void:

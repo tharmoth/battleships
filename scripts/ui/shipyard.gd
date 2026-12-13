@@ -286,6 +286,10 @@ func _refresh() -> void:
 	if st.shield > 0.0:
 		lines.append("Shield      %.0f" % st.shield)
 	lines.append("Firepower   %.0f dps" % st.dps)
+	if st.track > 0.0:
+		lines.append("Turrets     +%d%% turn speed" % int(st.track * 100.0))
+	if st.sensor > 0.0:
+		lines.append("Radar       %.1f km" % (Hud.RADAR_RANGE * (1.0 + 0.35 * st.sensor) / 1000.0))
 	var cost := ShipDesign.cost(d)
 	var fit := SimWorld.fit_tier(cost)
 	var fcols := ["88ff99", "b8ff88", "e6f07a", "ffd95a", "ffaa55", "ff7766", "ff5577"]

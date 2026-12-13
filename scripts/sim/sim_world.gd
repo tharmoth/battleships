@@ -402,7 +402,7 @@ func _ship_weapons(s: SimShip) -> void:
 			var err: float = maxf(0.02, 0.2 - s.tier * 0.04) * DIFF_AIM[clampi(difficulty, 0, 2)]
 			desired = VMath.rotate_small((at - wp).normalized(), err * (rng.rand_float() - 0.5) * 2.0)
 			want_fire = s.fire and (target.pos - wp).length() < rng_w + target.radius
-		var turn_step: float = float(w.get("turn", 4.0)) * DT
+		var turn_step: float = float(w.get("turn", 4.0)) * (1.0 + float(s.stats.get("track", 0.0))) * DT
 		var aim_now: Vector2 = cell.aim
 		cell.aim = VMath.turn_toward(aim_now, desired, turn_step)
 		if not want_fire or cell.cd > 0.0:
@@ -423,7 +423,7 @@ func _pdc_target(s: SimShip, wp: Vector2, rng_w: float) -> Variant:
 	var best = null
 	var bd := rng_w * rng_w
 	for m in shots:
-		if m.alive and m.kind == "missile" and m.team != s.team:
+		if m.alive and (m.kind == "missile" or m.kind == "rocket") and m.team != s.team:
 			var d := (m.pos - wp).length_squared()
 			if d < bd:
 				bd = d
@@ -562,7 +562,7 @@ func _station_guns() -> void:
 func _step_shots() -> void:
 	var missiles: Array[SimShot] = []
 	for sh in shots:
-		if sh.kind == "missile" and sh.alive:
+		if (sh.kind == "missile" or sh.kind == "rocket") and sh.alive:
 			missiles.append(sh)
 	for sh in shots:
 		if not sh.alive:
@@ -578,7 +578,7 @@ func _step_shots() -> void:
 				_blast(sh.pos, sh.splash, sh.damage * 0.6, sh.team, sh.owner_id)
 			continue
 		# Point-defence rounds (and any bullet) can knock missiles down.
-		if sh.kind != "missile" and not missiles.is_empty():
+		if sh.kind != "missile" and sh.kind != "rocket" and not missiles.is_empty():
 			for m in missiles:
 				if m.alive and m.team != sh.team and (m.pos - sh.pos).length_squared() < 196.0:
 					m.alive = false
@@ -634,7 +634,12 @@ func _shot_hits(sh: SimShot, prev: Vector2) -> void:
 				if sh.hit.has(key):
 					continue
 				sh.hit[key] = true
+				# A shield bubble stops a slug dead.
+				var shielded := o.shield > 0.0
 				_damage_cell(o, c, sh.damage, sh.kind, sh.owner_id, p)
+				if shielded:
+					sh.alive = false
+					return
 				sh.pierce -= 1
 				if sh.pierce <= 0:
 					sh.alive = false

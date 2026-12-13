@@ -57,7 +57,7 @@ func _process(delta: float) -> void:
 	# Bigger ships pull the camera back so the fight stays in view.
 	var fit := 1.0
 	if s != null:
-		fit = clampf(190.0 / (s.radius + 110.0), 0.55, 1.15)
+		fit = clampf(190.0 / (s.radius + 110.0), 0.55, 1.15) / (1.0 + 0.18 * float(s.stats.get("sensor", 0.0)))
 		# Keep the Dreadnought in frame while fighting it.
 		var boss := world.get_ship(world.boss_id)
 		if boss != null:
@@ -83,7 +83,9 @@ func _process(delta: float) -> void:
 
 
 func zoom_by(factor: float) -> void:
-	zoom_target = clampf(zoom_target * factor, 0.3, 1.8)
+	var s := world.player_ship(me) if world != null else null
+	var far := 0.3 / (1.0 + 0.25 * float(s.stats.get("sensor", 0.0))) if s != null else 0.3
+	zoom_target = clampf(zoom_target * factor, far, 1.8)
 
 
 ## Turns this tick's simulation events into effects.
@@ -259,6 +261,10 @@ func _draw_shot(sh: SimShot) -> void:
 			draw_circle(sh.pos, 2.5, col)
 		"pdc":
 			draw_line(sh.pos - dir * 6.0, sh.pos, Color(col, 0.8), 1.5)
+		"rocket":
+			var rcol := Color(1.0, 0.65, 0.35) if sh.team == 0 else Color(1.0, 0.45, 0.3)
+			draw_line(sh.pos - dir * 10.0, sh.pos + dir * 4.0, rcol, 4.0)
+			draw_circle(sh.pos - dir * 11.0, 3.0, Color(1.0, 0.9, 0.5, 0.8))
 		"rail":
 			var rc := Color(0.6, 0.9, 1.0) if sh.team == 0 else Color(1.0, 0.6, 0.9)
 			draw_line(sh.pos - dir * 70.0, sh.pos, Color(rc, 0.35), 5.0)
