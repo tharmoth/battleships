@@ -8,6 +8,8 @@ const LAYERS := [[0.08, 18, 1.0], [0.2, 14, 1.5], [0.45, 8, 2.0]]
 
 var view: WorldView
 var glow: Texture2D
+## The nebula drifts toward the colours of whoever holds this region of space.
+var region_col := Color(0.1, 0.25, 0.5)
 
 
 func _ready() -> void:
@@ -45,6 +47,12 @@ func _draw() -> void:
 	var calm := Color(0.1, 0.25, 0.5)
 	var danger := Color(0.5, 0.08, 0.2)
 	var neb := calm.lerp(danger, clampf(tier / 6.0, 0.0, 1.0))
+	if view != null and view.world != null and cam.length() > SimWorld.SAFE_RADIUS + 400.0:
+		var sc := Vector2i(int(floor(cam.x / SimWorld.SECTOR)), int(floor(cam.y / SimWorld.SECTOR)))
+		var tint: Color = EnemyDesigner.FACTIONS[view.world.faction_at(sc)].tint
+		neb = neb.lerp(tint * Color(0.6, 0.6, 0.6), 0.4)
+	region_col = region_col.lerp(neb, 0.02)
+	neb = region_col
 	var ntile := 1400.0
 	var noff := cam * 0.05
 	var nx0 := int(floor((noff.x - size.x) / ntile))
