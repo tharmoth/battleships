@@ -1,0 +1,214 @@
+## Draws the simulation: station, ships, shots and pickups, with effects driven
+## by the simulation's events. Reads the world; never changes it.
+class_name WorldView
+extends Node2D
+
+var world: SimWorld
+## The local player whose ship the camera follows.
+var me: int = 0
+var t: float = 0.0
+var camera: Camera2D
+var fx: FxLayer
+var zoom_target := 0.9
+var shake: float = 0.0
+var flashes: Dictionary = {}
+var aim_world := Vector2.ZERO
+var font: Font
+
+
+func _ready() -> void:
+	font = ThemeDB.fallback_font
+	camera = Camera2D.new()
+	camera.position_smoothing_enabled = true
+	camera.position_smoothing_speed = 7.0
+	add_child(camera)
+	camera.make_current()
+	fx = FxLayer.new()
+	fx.view = self
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	fx.material = mat
+	add_child(fx)
+
+
+func set_world(w: SimWorld, player: int) -> void:
+	world = w
+	me = player
+	flashes.clear()
+	fx.clear()
+	var s := w.player_ship(player)
+	camera.position = s.pos if s != null else Vector2.ZERO
+	camera.reset_smoothing()
+
+
+func _process(delta: float) -> void:
+	t += delta
+	if world == null:
+		return
+	var s := world.player_ship(me)
+	var target := Vector2(0, 30)
+	if s != null:
+		var look := (aim_world - s.pos).limit_length(900.0) * 0.18
+		target = s.pos + s.vel * 0.25 + look
+	camera.position = target
+	var z := lerpf(camera.zoom.x, zoom_target, minf(1.0, delta * 6.0))
+	camera.zoom = Vector2(z, z)
+	shake = maxf(0.0, shake - delta * 3.0)
+	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * shake * 14.0
+	for k in flashes.keys():
+		flashes[k] -= delta * 5.0
+		if flashes[k] <= 0.0:
+			flashes.erase(k)
+	queue_redraw()
+	fx.step(delta)
+	fx.queue_redraw()
+
+
+func zoom_by(factor: float) -> void:
+	zoom_target = clampf(zoom_target * factor, 0.3, 1.8)
+
+
+## Turns this tick's simulation events into effects.
+func on_events(events: Array) -> void:
+	var cam := camera.get_screen_center_position()
+	var reach := 1400.0 / maxf(camera.zoom.x, 0.3)
+	var my := world.player_ship(me)
+	for e in events:
+		var p: Vector2 = e.get("pos", Vector2.ZERO)
+		var near: bool = (p - cam).length() < reach
+		match e.t:
+			"hit":
+				if near:
+					fx.sparks(p, 3, Color(1.0, 0.8, 0.4))
+				flashes[e.ship] = 1.0
+				if my != null and e.ship == my.id:
+					shake = minf(1.0, shake + 0.15)
+			"shield":
+				if near:
+					fx.sparks(p, 3, Color(0.4, 0.7, 1.0))
+				flashes[e.ship] = 0.6
+			"explode":
+				if near:
+					var size: float = e.get("size", 1.0)
+					fx.explosion(p, size, e.get("team", 1))
+					if my != null and (p - my.pos).length() < 500.0:
+						shake = minf(1.0, shake + 0.08 * size)
+			"laser":
+				var col := Color(1.0, 0.35, 0.5) if e.team == 1 else Color(0.5, 1.0, 0.9)
+				fx.beam(e.from, e.to, col)
+				fx.sparks(e.to, 4, col)
+			"fire":
+				if near:
+					fx.muzzle(p, e.dir, e.kind, e.team)
+			"pickup":
+				if e.player == me:
+					fx.text(p, "+%d" % e.value, Color(1.0, 0.85, 0.3))
+			"blueprint":
+				fx.text(p, "BLUEPRINT: " + Parts.display_name(e.part), Color(0.4, 1.0, 1.0), 2.5)
+				fx.ring(p, 10.0, 160.0, 0.8, Color(0.4, 1.0, 1.0))
+			"kill":
+				fx.ring(p, 20.0, 220.0, 0.6, Color(1.0, 0.6, 0.3))
+			"died":
+				if e.player == me:
+					shake = 1.0
+			"victory":
+				fx.ring(p, 30.0, 900.0, 2.0, Color(1.0, 0.8, 0.3))
+
+
+func _draw() -> void:
+	if world == null:
+		return
+	var vis := _visible_rect()
+	_draw_station()
+	for p in world.pickups:
+		if vis.has_point(p.pos):
+			_draw_pickup(p)
+	for s in world.ships:
+		if vis.grow(s.radius).has_point(s.pos):
+			ShipArt.draw_ship(self, s, t, flashes.get(s.id, 0.0))
+			if s.kind == "boss" or s.team == 1:
+				_draw_health(s)
+	for sh in world.shots:
+		if vis.has_point(sh.pos):
+			_draw_shot(sh)
+
+
+func _visible_rect() -> Rect2:
+	var size := get_viewport_rect().size / camera.zoom
+	var c := camera.get_screen_center_position()
+	return Rect2(c - size * 0.5, size).grow(120.0)
+
+
+func _draw_health(s: SimShip) -> void:
+	var f := s.hp_fraction()
+	if f > 0.995 and not flashes.has(s.id):
+		return
+	var w := clampf(s.radius * 1.4, 40.0, 220.0)
+	var p := s.pos + Vector2(-w * 0.5, s.radius + 10.0)
+	draw_rect(Rect2(p, Vector2(w, 4)), Color(0, 0, 0, 0.6))
+	draw_rect(Rect2(p, Vector2(w * f, 4)), ShipArt.team_tint(s.team, s.kind))
+
+
+func _draw_station() -> void:
+	var tint := Color(0.3, 0.9, 1.0)
+	# Safe zone and docking ring.
+	draw_arc(Vector2.ZERO, SimWorld.SAFE_RADIUS, 0, TAU, 128, Color(tint, 0.06), 2.0)
+	var dash := 48
+	for i in dash:
+		var a0 := TAU * i / dash + t * 0.1
+		draw_arc(Vector2.ZERO, SimWorld.DOCK_RADIUS, a0, a0 + TAU / dash * 0.5, 4, Color(tint, 0.35), 2.0)
+	# Arms.
+	for i in 4:
+		var a := t * 0.15 + TAU * i / 4.0
+		var dir := Vector2(cos(a), sin(a))
+		var p := dir.orthogonal()
+		var pts := PackedVector2Array([dir * 40 + p * 10, dir * 150 + p * 7, dir * 150 - p * 7, dir * 40 - p * 10])
+		draw_colored_polygon(pts, Color(0.08, 0.12, 0.18))
+		pts.append(pts[0])
+		draw_polyline(pts, Color(tint, 0.7), 1.5)
+		draw_rect(Rect2(dir * 165 - Vector2(14, 14), Vector2(28, 28)), Color(0.08, 0.12, 0.18))
+		draw_rect(Rect2(dir * 165 - Vector2(14, 14), Vector2(28, 28)), Color(tint, 0.8), false, 1.5)
+		var blink := 0.5 + 0.5 * sin(t * 3.0 + i)
+		draw_circle(dir * 165, 4.0, Color(1.0, 0.9, 0.5, blink))
+	# Rings.
+	draw_circle(Vector2.ZERO, 62, Color(0.05, 0.08, 0.13))
+	draw_arc(Vector2.ZERO, 62, 0, TAU, 48, Color(tint, 0.9), 2.5)
+	for i in 6:
+		var a := -t * 0.4 + TAU * i / 6.0
+		draw_arc(Vector2.ZERO, 46, a, a + 0.7, 8, Color(tint, 0.7), 4.0)
+	draw_circle(Vector2.ZERO, 22, Color(tint, 0.25 + 0.1 * sin(t * 2.0)))
+	draw_circle(Vector2.ZERO, 10, Color(0.8, 1.0, 1.0, 0.9))
+	draw_string(font, Vector2(-60, 96), "HOME STATION", HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color(tint, 0.6))
+
+
+func _draw_pickup(p: SimPickup) -> void:
+	var fade := clampf(p.ttl / 5.0, 0.2, 1.0)
+	if p.kind == "blueprint":
+		var r := 11.0 + 2.0 * sin(t * 5.0)
+		draw_rect(Rect2(p.pos - Vector2(r, r), Vector2(r, r) * 2), Color(0.05, 0.2, 0.25, 0.8))
+		draw_rect(Rect2(p.pos - Vector2(r, r), Vector2(r, r) * 2), Color(0.4, 1.0, 1.0), false, 2.0)
+		draw_string(font, p.pos + Vector2(-6, 6), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.6, 1, 1))
+		return
+	var size := 3.0 + minf(float(p.value), 12.0) * 0.45
+	var a := t * 3.0 + float(p.id)
+	var d := Vector2(cos(a), sin(a)) * size
+	var pts := PackedVector2Array([p.pos + d, p.pos + d.orthogonal() * 0.6, p.pos - d, p.pos - d.orthogonal() * 0.6])
+	draw_colored_polygon(pts, Color(1.0, 0.8, 0.3, fade))
+
+
+func _draw_shot(sh: SimShot) -> void:
+	var col := Color(1.0, 0.95, 0.6) if sh.team == 0 else Color(1.0, 0.45, 0.3)
+	var dir := sh.vel.normalized()
+	match sh.kind:
+		"cannon":
+			draw_line(sh.pos - dir * 12.0, sh.pos, col, 3.0)
+		"flak":
+			draw_circle(sh.pos, 2.5, col)
+		"pdc":
+			draw_line(sh.pos - dir * 6.0, sh.pos, Color(col, 0.8), 1.5)
+		"missile":
+			var p := dir.orthogonal()
+			var tri := PackedVector2Array([sh.pos + dir * 8.0, sh.pos - dir * 6.0 + p * 4.0, sh.pos - dir * 6.0 - p * 4.0])
+			draw_colored_polygon(tri, Color(0.9, 0.5, 1.0) if sh.team == 0 else Color(1.0, 0.4, 0.8))
+		_:
+			draw_circle(sh.pos, 2.0, col)

@@ -1,0 +1,309 @@
+## The station's shipyard: refit the ship between sorties, then launch.
+## Changes are priced against the ship you own: new parts cost scrap, removed parts refund in full.
+class_name Shipyard
+extends Control
+
+signal launch_requested(design: Dictionary)
+signal menu_requested
+
+var world: SimWorld
+var me: int = 0
+var grid: GridEditor
+var palette: VBoxContainer
+var stats_label: RichTextLabel
+var info_label: RichTextLabel
+var launch_button: Button
+var mirror_button: Button
+var title_label: Label
+var part_buttons: Dictionary = {}
+var notice := ""
+
+
+class PartButton extends Button:
+	var part := ""
+	var locked := false
+	var t := 0.0
+
+	func _process(d: float) -> void:
+		t += d
+		queue_redraw()
+
+	func _draw() -> void:
+		var h := size.y
+		if locked:
+			draw_rect(Rect2(Vector2(8, 6), Vector2(h - 12, h - 12)), Color(0.1, 0.12, 0.16))
+			draw_string(get_theme_default_font(), Vector2(h * 0.5 - 4, h * 0.5 + 6), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.5, 0.6, 0.7))
+		else:
+			ShipArt.draw_part(self, part, Vector2(h * 0.5 + 2, h * 0.5), ShipArt.PLAYER_TINT, t, Vector2(0, -1), 0.0, 1.0, h - 10)
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var bg := ColorRect.new()
+	bg.color = Color(0.01, 0.02, 0.04, 0.82)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 18)
+	add_child(margin)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	margin.add_child(row)
+
+	# Parts palette.
+	var left := PanelContainer.new()
+	left.custom_minimum_size = Vector2(240, 0)
+	row.add_child(left)
+	var lscroll := ScrollContainer.new()
+	lscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left.add_child(lscroll)
+	palette = VBoxContainer.new()
+	palette.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lscroll.add_child(palette)
+
+	# Grid.
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(mid)
+	title_label = UiTheme.label("SHIPYARD", 26, UiTheme.ACCENT)
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(title_label)
+	var sub := UiTheme.label("Left click place  ·  Right click remove  ·  1-9 pick part  ·  M mirror  ·  Ctrl+Z undo", 13, UiTheme.MUTED)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(sub)
+	grid = GridEditor.new()
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.changed.connect(_refresh)
+	grid.hovered.connect(_on_hover_cell)
+	mid.add_child(grid)
+	var tools := HBoxContainer.new()
+	tools.alignment = BoxContainer.ALIGNMENT_CENTER
+	tools.add_theme_constant_override("separation", 8)
+	mid.add_child(tools)
+	mirror_button = UiTheme.button("Mirror: ON", _toggle_mirror, 14)
+	tools.add_child(mirror_button)
+	tools.add_child(UiTheme.button("Undo", func(): grid.undo_last(), 14))
+	tools.add_child(UiTheme.button("Revert", _revert, 14))
+	tools.add_child(UiTheme.button("Clear", _clear, 14))
+	tools.add_child(UiTheme.button("Starter ship", _starter, 14))
+	tools.add_child(UiTheme.button("Menu", func(): menu_requested.emit(), 14))
+
+	# Stats and launch.
+	var right := PanelContainer.new()
+	right.custom_minimum_size = Vector2(300, 0)
+	row.add_child(right)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 10)
+	right.add_child(rv)
+	stats_label = RichTextLabel.new()
+	stats_label.bbcode_enabled = true
+	stats_label.fit_content = true
+	stats_label.scroll_active = false
+	stats_label.add_theme_font_size_override("normal_font_size", 15)
+	stats_label.add_theme_font_size_override("bold_font_size", 15)
+	rv.add_child(stats_label)
+	info_label = RichTextLabel.new()
+	info_label.bbcode_enabled = true
+	info_label.fit_content = true
+	info_label.scroll_active = false
+	info_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	info_label.add_theme_font_size_override("normal_font_size", 14)
+	info_label.add_theme_font_size_override("bold_font_size", 15)
+	rv.add_child(info_label)
+	launch_button = UiTheme.button("LAUNCH  [Space]", _launch, 22)
+	launch_button.custom_minimum_size = Vector2(0, 56)
+	rv.add_child(launch_button)
+
+
+func open(w: SimWorld, player: int) -> void:
+	world = w
+	me = player
+	grid.set_design(w.players[player].design)
+	_build_palette()
+	if not (grid.selected in w.unlocks):
+		grid.selected = "hull"
+	_refresh()
+	_show_part(grid.selected)
+
+
+func set_notice(text: String) -> void:
+	notice = text
+	_refresh()
+
+
+func _build_palette() -> void:
+	for c in palette.get_children():
+		c.queue_free()
+	part_buttons.clear()
+	palette.add_child(UiTheme.label("PARTS", 18, UiTheme.ACCENT))
+	var n := 0
+	for id in Parts.ORDER:
+		n += 1
+		var b := PartButton.new()
+		b.part = id
+		b.locked = not (id in world.unlocks)
+		b.custom_minimum_size = Vector2(0, 40)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.focus_mode = Control.FOCUS_NONE
+		b.toggle_mode = true
+		b.add_theme_constant_override("h_separation", 0)
+		var d := Parts.get_def(id)
+		if b.locked:
+			b.text = "        Locked  ·  find blueprint"
+			b.disabled = true
+			b.tooltip_text = "Destroy enemies carrying its blueprint to unlock."
+		else:
+			b.text = "        %s%s   %d" % ["" if n > 9 else "%d " % n, d.name, int(d.cost)]
+			b.tooltip_text = d.desc
+		b.pressed.connect(_select.bind(id))
+		b.mouse_entered.connect(_show_part.bind(id))
+		palette.add_child(b)
+		part_buttons[id] = b
+	_mark_selected()
+
+
+func _mark_selected() -> void:
+	for id in part_buttons:
+		part_buttons[id].button_pressed = id == grid.selected
+
+
+func _select(id: String) -> void:
+	grid.selected = id
+	_mark_selected()
+	_show_part(id)
+
+
+func _toggle_mirror() -> void:
+	grid.mirror = not grid.mirror
+	mirror_button.text = "Mirror: ON" if grid.mirror else "Mirror: OFF"
+
+
+func _revert() -> void:
+	grid.push_undo()
+	grid.design = world.players[me].design.duplicate()
+	grid._update_bad()
+	_refresh()
+
+
+func _clear() -> void:
+	grid.push_undo()
+	grid.design = {Vector2i(0, 0): "bridge"}
+	grid._update_bad()
+	_refresh()
+
+
+func _starter() -> void:
+	grid.push_undo()
+	grid.design = ShipDesign.starter()
+	grid._update_bad()
+	_refresh()
+
+
+func _launch() -> void:
+	if not launch_button.disabled:
+		launch_requested.emit(grid.design.duplicate())
+
+
+func _on_hover_cell(c: Vector2i) -> void:
+	if grid.design.has(c):
+		_show_part(grid.design[c])
+
+
+func _show_part(id: String) -> void:
+	if world == null:
+		return
+	var d := Parts.get_def(id)
+	if not (id in world.unlocks):
+		info_label.text = "[b]Unknown part[/b]\n[color=#8899aa]Destroy enemies that carry its blueprint. Blueprints show as a cyan ? when the ship breaks apart.[/color]"
+		return
+	var lines: Array[String] = []
+	lines.append("[b][color=#%s]%s[/color][/b]   cost [color=#ffd95a]%d[/color]" % [Color(d.color).to_html(false), d.name, int(d.cost)])
+	lines.append("[color=#aabbcc]%s[/color]" % d.desc)
+	var bits: Array[String] = ["mass %.1f" % float(d.mass), "hp %d" % int(d.hp)]
+	if d.has("thrust"):
+		bits.append("thrust %d" % int(d.thrust))
+	if d.has("torque"):
+		bits.append("torque %.0f" % float(d.torque))
+	if d.has("gen"):
+		bits.append("+%.0f energy/s" % float(d.gen))
+	if d.has("cap"):
+		bits.append("stores %.0f energy" % float(d.cap))
+	if d.has("shield"):
+		bits.append("shield %.0f" % float(d.shield))
+	if d.has("weapon"):
+		var w: Dictionary = d.weapon
+		bits.append("%.0f dmg every %.2fs" % [float(w.damage) * float(w.get("pellets", 1)), float(w.cooldown)])
+		bits.append("range %d" % int(w.range))
+		bits.append("%.1f energy/shot" % float(w.energy))
+	if d.has("drain"):
+		bits.append("uses %.1f energy/s" % float(d.drain))
+	lines.append("[color=#8899aa]" + "  ·  ".join(bits) + "[/color]")
+	info_label.text = "\n".join(lines)
+
+
+func _refresh() -> void:
+	if world == null:
+		return
+	var d := grid.design
+	var st := ShipDesign.stats(d)
+	var owned: Dictionary = world.players[me].design
+	var diff := ShipDesign.cost(d) - ShipDesign.cost(owned)
+	var errs := ShipDesign.errors(d, world.unlocks)
+	var lines: Array[String] = []
+	lines.append("[b][color=#4de6ff]SHIP[/color][/b]   %d / %d parts" % [d.size(), ShipDesign.MAX_CELLS])
+	lines.append("Top speed   [b]%d[/b]" % int(st.top_speed))
+	lines.append("Turn rate   [b]%d°/s[/b]" % int(rad_to_deg(st.turn)))
+	lines.append("Mass        %.1f" % st.mass)
+	lines.append("Hull points %d" % int(st.hp))
+	var use: float = st.upkeep + st.engine_drain
+	var ecol := "88ff99" if st.gen >= use else ("ffd95a" if st.gen >= use * 0.6 else "ff7766")
+	lines.append("Energy      [color=#%s]+%.0f / -%.0f per s[/color]" % [ecol, st.gen, use])
+	lines.append("Storage     %.0f" % st.cap)
+	if st.shield > 0.0:
+		lines.append("Shield      %.0f" % st.shield)
+	lines.append("Firepower   %.0f dps" % st.dps)
+	lines.append("")
+	lines.append("Banked scrap  [color=#ffd95a]%d[/color]" % world.bank)
+	if diff > 0:
+		var col := "ffd95a" if diff <= world.bank else "ff7766"
+		lines.append("Refit cost    [color=#%s]%d[/color]" % [col, diff])
+	elif diff < 0:
+		lines.append("Refund        [color=#88ff99]+%d[/color]" % -diff)
+	else:
+		lines.append("Refit cost    0")
+	for e in errs:
+		lines.append("[color=#ff7766]• %s[/color]" % e)
+	if diff > world.bank:
+		lines.append("[color=#ff7766]• Not enough scrap: remove parts or go salvage.[/color]")
+	if st.gen < use * 0.6 and errs.is_empty():
+		lines.append("[color=#ffd95a]• Weapons and engines use more energy than you make. Add a reactor or battery.[/color]")
+	if notice != "":
+		lines.append("[color=#ff7766]%s[/color]" % notice)
+	stats_label.text = "\n".join(lines)
+	launch_button.disabled = not errs.is_empty() or diff > world.bank
+	var label := "LAUNCH  [Space]"
+	if diff > 0 and diff <= world.bank:
+		label = "PAY %d & LAUNCH" % diff
+	launch_button.text = label
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if not visible:
+		return
+	var k := e as InputEventKey
+	if k == null or not k.pressed or k.echo:
+		return
+	if k.keycode == KEY_SPACE or k.keycode == KEY_ENTER:
+		_launch()
+		get_viewport().set_input_as_handled()
+	elif k.keycode == KEY_M:
+		_toggle_mirror()
+	elif k.keycode == KEY_Z and k.ctrl_pressed:
+		grid.undo_last()
+	elif k.keycode >= KEY_1 and k.keycode <= KEY_9:
+		var idx := k.keycode - KEY_1
+		if idx < Parts.ORDER.size() and Parts.ORDER[idx] in world.unlocks:
+			_select(Parts.ORDER[idx])

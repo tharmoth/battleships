@@ -1,0 +1,186 @@
+## The in-flight display: bars, scrap, radar, markers at the screen edge and messages.
+class_name Hud
+extends Control
+
+const RADAR_RANGE := 3200.0
+
+var world: SimWorld
+var view: WorldView
+var me: int = 0
+var font: Font
+var messages: Array = []
+var t: float = 0.0
+var help_time: float = 14.0
+var victory_time: float = -1.0
+var hint := ""
+
+
+func _ready() -> void:
+	font = ThemeDB.fallback_font
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func message(text: String, col := Color(0.8, 0.95, 1.0), life := 4.0) -> void:
+	messages.append([text, col, life])
+	if messages.size() > 6:
+		messages.pop_front()
+
+
+func _process(delta: float) -> void:
+	t += delta
+	help_time -= delta
+	var i := messages.size() - 1
+	while i >= 0:
+		messages[i][2] -= delta
+		if messages[i][2] <= 0.0:
+			messages.remove_at(i)
+		i -= 1
+	queue_redraw()
+
+
+func _bar(pos: Vector2, w: float, frac: float, col: Color, label: String) -> void:
+	draw_rect(Rect2(pos, Vector2(w, 12)), Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(pos, Vector2(w * clampf(frac, 0.0, 1.0), 12)), col)
+	draw_rect(Rect2(pos, Vector2(w, 12)), Color(col, 0.6), false, 1.0)
+	draw_string(font, pos + Vector2(w + 8, 11), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.85, 0.9, 1.0))
+
+
+func _to_screen(p: Vector2) -> Vector2:
+	return get_viewport().get_canvas_transform() * p
+
+
+func _draw() -> void:
+	if world == null:
+		return
+	var size := get_viewport_rect().size
+	var s := world.player_ship(me)
+	var pl: Dictionary = world.players[me]
+	# Status panel.
+	var x := 16.0
+	var y := 16.0
+	draw_rect(Rect2(x - 8, y - 8, 300, 118), Color(0.02, 0.04, 0.08, 0.7))
+	draw_rect(Rect2(x - 8, y - 8, 300, 118), Color(0.3, 0.9, 1.0, 0.35), false, 1.0)
+	if s != null:
+		_bar(Vector2(x, y), 160, s.hp_fraction(), Color(0.3, 1.0, 0.6), "HULL %d%%" % int(s.hp_fraction() * 100))
+		var cap: float = maxf(1.0, s.stats.cap)
+		_bar(Vector2(x, y + 20), 160, s.energy / cap, Color(1.0, 0.9, 0.3), "ENERGY %d" % int(s.energy))
+		var sm: float = s.stats.shield
+		if sm > 0.0:
+			_bar(Vector2(x, y + 40), 160, s.shield / sm, Color(0.4, 0.7, 1.0), "SHIELD %d" % int(s.shield))
+		else:
+			draw_string(font, Vector2(x, y + 51), "no shield", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.5, 0.55, 0.65))
+		draw_string(font, Vector2(x, y + 76), "CARGO  %d scrap" % s.scrap, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.85, 0.35))
+	draw_string(font, Vector2(x, y + 98), "BANKED %d scrap" % world.bank, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.85, 0.9))
+	# Location.
+	var pos := s.pos if s != null else Vector2.ZERO
+	var tier := SimWorld.tier_at(pos)
+	var danger := ["Low", "Guarded", "Moderate", "High", "Severe", "Extreme", "Lethal"]
+	var dname: String = danger[mini(int(tier), danger.size() - 1)]
+	var loc := "%.1f km from home   ·   Danger: %s" % [pos.length() / 1000.0, dname]
+	if pos.length() < SimWorld.SAFE_RADIUS:
+		loc = "Station space   ·   Safe"
+	var lw := font.get_string_size(loc, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	var dcol := Color(0.6, 1.0, 0.8).lerp(Color(1.0, 0.35, 0.3), clampf(tier / 5.0, 0.0, 1.0))
+	draw_string(font, Vector2(size.x * 0.5 - lw * 0.5, 26), loc, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, dcol)
+	# Messages.
+	for i in messages.size():
+		var m: Array = messages[i]
+		var a := clampf(m[2], 0.0, 1.0)
+		var w := font.get_string_size(m[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		draw_string(font, Vector2(size.x * 0.5 - w * 0.5, 120 + i * 26), m[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(m[1], a))
+	if s != null:
+		_draw_markers(s, size)
+		_draw_radar(s, size)
+		if s.pos.length() < SimWorld.DOCK_RADIUS:
+			_center_text(size.y * 0.68, "Press E to dock", 22, Color(0.4, 1.0, 1.0, 0.7 + 0.3 * sin(t * 5.0)))
+		elif s.pos.length() < SimWorld.DOCK_RADIUS * 2.2 and s.scrap > 0:
+			_center_text(size.y * 0.68, "Fly into the ring to dock and bank your scrap", 16, Color(0.4, 1.0, 1.0, 0.6))
+	if pl.state == "dead":
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.1, 0, 0, 0.35))
+		_center_text(size.y * 0.42, "SHIP LOST", 44, Color(1.0, 0.4, 0.35))
+		_center_text(size.y * 0.42 + 44, "Your escape pod is heading home. The cargo you carried is floating where you fell.", 16, Color(1, 0.85, 0.8))
+	if help_time > 0.0 and s != null:
+		var a := clampf(help_time, 0.0, 1.0) * 0.85
+		var lines := ["WASD fly   ·   Mouse aim   ·   Left click fire   ·   Shift boost",
+			"Shoot enemies apart, collect scrap, fly home and press E to dock and upgrade.",
+			"Go farther for richer prizes. Blueprints (cyan ?) unlock new parts."]
+		for i in lines.size():
+			_center_text(size.y - 120 + i * 22, lines[i], 15, Color(0.8, 0.95, 1.0, a))
+	if hint != "":
+		_center_text(size.y - 40, hint, 14, Color(0.7, 0.8, 0.9, 0.8))
+	if victory_time >= 0.0:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.1, 0.08, 0, 0.3))
+		_center_text(size.y * 0.35, "DREADNOUGHT DESTROYED", 46, Color(1.0, 0.85, 0.35))
+		_center_text(size.y * 0.35 + 46, "The sector is yours, Captain. Keep flying: the deep still holds scrap and blueprints.", 17, Color(1, 0.95, 0.8))
+
+
+func _center_text(y: float, text: String, fs: int, col: Color) -> void:
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string(font, Vector2(get_viewport_rect().size.x * 0.5 - w * 0.5 + 1, y + 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, col.a * 0.7))
+	draw_string(font, Vector2(get_viewport_rect().size.x * 0.5 - w * 0.5, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+
+func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> void:
+	var sp := _to_screen(target)
+	var rect := Rect2(Vector2(40, 40), size - Vector2(80, 80))
+	if rect.has_point(sp):
+		return
+	var c := size * 0.5
+	var d := sp - c
+	var k := minf(absf((rect.size.x * 0.5) / maxf(absf(d.x), 0.001)), absf((rect.size.y * 0.5) / maxf(absf(d.y), 0.001)))
+	var p := c + d * k
+	var dir := d.normalized()
+	var tri := PackedVector2Array([p + dir * 12.0, p - dir * 6.0 + dir.orthogonal() * 8.0, p - dir * 6.0 - dir.orthogonal() * 8.0])
+	draw_colored_polygon(tri, col)
+	var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	draw_string(font, p - dir * 22.0 - Vector2(w * 0.5, -4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
+
+
+func _draw_markers(s: SimShip, size: Vector2) -> void:
+	_edge_marker(Vector2.ZERO, size, Color(0.4, 1.0, 1.0, 0.85), "HOME %.1fkm" % (s.pos.length() / 1000.0))
+	if not world.boss_defeated:
+		var d := (world.boss_pos - s.pos).length()
+		_edge_marker(world.boss_pos, size, Color(1.0, 0.55, 0.2, 0.7), "??? %.1fkm" % (d / 1000.0))
+	for p in world.pickups:
+		if p.kind == "blueprint" and (p.pos - s.pos).length() < 2500.0:
+			_edge_marker(p.pos, size, Color(0.4, 1.0, 1.0), "BLUEPRINT")
+
+
+func _draw_radar(s: SimShip, size: Vector2) -> void:
+	var r := 90.0
+	var c := Vector2(size.x - r - 20, size.y - r - 20)
+	draw_circle(c, r, Color(0.02, 0.05, 0.08, 0.75))
+	draw_arc(c, r, 0, TAU, 48, Color(0.3, 0.9, 1.0, 0.5), 1.5)
+	draw_arc(c, r * 0.5, 0, TAU, 32, Color(0.3, 0.9, 1.0, 0.15), 1.0)
+	var sweep := fmod(t * 1.5, TAU)
+	draw_line(c, c + Vector2(cos(sweep), sin(sweep)) * r, Color(0.3, 0.9, 1.0, 0.2), 1.0)
+	var k := r / RADAR_RANGE
+	var home := (Vector2.ZERO - s.pos) * k
+	if home.length() < r:
+		draw_circle(c + home, 4.0, Color(0.4, 1.0, 1.0))
+		draw_arc(c + home, SimWorld.SAFE_RADIUS * k, 0, TAU, 24, Color(0.4, 1.0, 1.0, 0.3), 1.0)
+	else:
+		draw_circle(c + home.normalized() * r, 3.0, Color(0.4, 1.0, 1.0))
+	for p in world.pickups:
+		var d := (p.pos - s.pos) * k
+		if d.length() < r:
+			if p.kind == "blueprint":
+				draw_rect(Rect2(c + d - Vector2(3, 3), Vector2(6, 6)), Color(0.4, 1.0, 1.0))
+			else:
+				draw_rect(Rect2(c + d, Vector2(1.5, 1.5)), Color(1.0, 0.8, 0.3, 0.8))
+	for o in world.ships:
+		var d := (o.pos - s.pos) * k
+		if d.length() > r:
+			if o.kind == "boss":
+				draw_circle(c + d.normalized() * r, 4.0, Color(1.0, 0.55, 0.2))
+			continue
+		var col := ShipArt.team_tint(o.team, o.kind)
+		var dot := 2.5 + clampf(o.radius / 40.0, 0.0, 4.0)
+		if o.kind == "hauler":
+			col = Color(1.0, 0.85, 0.3)
+		draw_circle(c + d, dot, col)
+	var b := (world.boss_pos - s.pos) * k
+	if not world.boss_defeated and world.boss_id == -1:
+		draw_arc(c + b.limit_length(r), 5.0, 0, TAU, 10, Color(1.0, 0.55, 0.2, 0.5 + 0.3 * sin(t * 4.0)), 1.5)
+	draw_string(font, c + Vector2(-r, r + 14), "RADAR 3.2km", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.5, 0.8, 0.9, 0.7))

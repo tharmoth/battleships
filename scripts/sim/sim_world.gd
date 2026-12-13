@@ -13,8 +13,8 @@ const SECTOR := 1800.0
 const SAFE_RADIUS := 950.0
 const DOCK_RADIUS := 260.0
 const STATION_GUN_RANGE := 820.0
-## Every TIER_DIST units from home the enemies get one tier tougher.
-const TIER_DIST := 1500.0
+## Every TIER_DIST units beyond the safe zone the enemies get one tier tougher.
+const TIER_DIST := 1700.0
 const BOSS_DIST := 9000.0
 const DESPAWN_DIST := 4200.0
 const RESPAWN_TIME := 3.0
@@ -78,7 +78,7 @@ func get_ship(id: int) -> SimShip:
 
 ## Danger tier at a point: 0 near home, rising with distance.
 static func tier_at(p: Vector2) -> float:
-	return p.length() / TIER_DIST
+	return maxf(0.0, p.length() - SAFE_RADIUS) / TIER_DIST
 
 
 # ---------------------------------------------------------------- the step
@@ -918,8 +918,8 @@ func _ensure_sector(sc: Vector2i) -> void:
 	var srng := SimRng.new(SimRng.hash3(seed_value, sc.x, sc.y) ^ (sec.visits * 7919))
 	var tier := tier_at(center)
 	var n := 1 + srng.range_i(0, 1 + int(tier / 2.0))
-	if tier < 1.0:
-		n = 1 + srng.range_i(0, 1)
+	if tier < 1.5:
+		n = 1 if srng.chance(0.7) else 2
 	n = mini(n, 4)
 	# Some sectors are empty space.
 	if srng.chance(0.18):

@@ -1,0 +1,405 @@
+## Entry point: wires the simulation to the screen, keyboard and mouse.
+## Steps the world at a fixed 60 Hz in _physics_process.
+extends Node
+
+const SAVE_PATH := "user://battleships_save.json"
+const SETTINGS_PATH := "user://battleships_settings.json"
+
+enum Mode { TITLE, PLAYING }
+
+var mode := Mode.TITLE
+var world: SimWorld
+var me := 0
+var paused := false
+var pending_actions: Array = []
+var tank_controls := false
+var muted := false
+
+var starfield: Starfield
+var view: WorldView
+var ui_root: Control
+var hud: Hud
+var shipyard: Shipyard
+var menu: TitleMenu
+var sfx: Sfx
+var last_state := ""
+
+
+func _ready() -> void:
+	_setup_input()
+	_load_settings()
+	var bg := CanvasLayer.new()
+	bg.layer = -10
+	add_child(bg)
+	starfield = Starfield.new()
+	bg.add_child(starfield)
+	view = WorldView.new()
+	add_child(view)
+	starfield.view = view
+	var ui := CanvasLayer.new()
+	ui.layer = 10
+	add_child(ui)
+	ui_root = Control.new()
+	ui_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_root.theme = UiTheme.build()
+	ui.add_child(ui_root)
+	hud = Hud.new()
+	ui_root.add_child(hud)
+	shipyard = Shipyard.new()
+	ui_root.add_child(shipyard)
+	shipyard.hide()
+	shipyard.launch_requested.connect(_on_launch)
+	shipyard.menu_requested.connect(_open_pause)
+	menu = TitleMenu.new()
+	ui_root.add_child(menu)
+	menu.continue_pressed.connect(func(): _start(true))
+	menu.new_game_pressed.connect(func(): _start(false))
+	menu.resume_pressed.connect(_resume)
+	menu.quit_to_title.connect(_quit_to_title)
+	menu.controls_toggled.connect(_toggle_controls)
+	menu.set_controls_label(_controls_text())
+	sfx = Sfx.new()
+	add_child(sfx)
+	sfx.muted = muted
+	# A quiet world turning behind the title screen.
+	world = SimWorld.new(1)
+	world.add_player("Captain")
+	view.set_world(world, 0)
+	hud.hide()
+	menu.show_title(FileAccess.file_exists(SAVE_PATH))
+	_debug_args()
+
+
+# ---------------------------------------------------------------- debug hooks
+
+var shot_path := ""
+var shot_frame := -1
+var bot := false
+var frames := 0
+
+
+## Command-line hooks for automated screenshots and playtests:
+##   -- --autostart --launch --bot --shot=out.png --shot-frame=300 --pos=x,y
+func _debug_args() -> void:
+	var args := OS.get_cmdline_user_args()
+	for a in args:
+		if a.begins_with("--shot="):
+			shot_path = a.substr(7)
+		elif a.begins_with("--shot-frame="):
+			shot_frame = int(a.substr(13))
+	bot = "--bot" in args
+	if "--autostart" in args:
+		_start(false)
+		for a in args:
+			if a.begins_with("--bank="):
+				world.bank = int(a.substr(7))
+			elif a == "--unlock-all":
+				world.unlocks = Parts.ORDER.duplicate()
+		if "--launch" in args:
+			pending_actions.append({"type": "launch", "player": me, "design": []})
+		for a in args:
+			if a.begins_with("--pos="):
+				var xy := a.substr(6).split(",")
+				_debug_pos = Vector2(float(xy[0]), float(xy[1]))
+
+
+var _debug_pos := Vector2.INF
+
+
+func _process(_d: float) -> void:
+	frames += 1
+	if _debug_pos != Vector2.INF and world != null and world.player_ship(me) != null:
+		world.player_ship(me).pos = _debug_pos
+		view.camera.position = _debug_pos
+		view.camera.reset_smoothing()
+		_debug_pos = Vector2.INF
+	if shot_frame > 0 and frames == shot_frame:
+		var img := get_viewport().get_texture().get_image()
+		img.save_png(shot_path)
+		print("saved ", shot_path)
+		get_tree().quit()
+
+
+func _bot_input() -> Dictionary:
+	var s := world.player_ship(me)
+	if s == null:
+		return {}
+	var best: SimShip = null
+	for o in world.ships:
+		if o.team == 1 and (best == null or (o.pos - s.pos).length() < (best.pos - s.pos).length()):
+			best = o
+	if best == null or (best.pos - s.pos).length() > 1500.0:
+		return {"move": Vector2(1, -0.3).normalized(), "aim": s.pos + s.f * 200.0}
+	var to := best.pos - s.pos
+	var mv := to.normalized() if to.length() > 350.0 else VMath.right_of(to.normalized())
+	view.aim_world = best.pos
+	return {"move": mv, "aim": best.pos + best.vel * 0.4, "fire": to.length() < 700.0}
+
+
+# ---------------------------------------------------------------- input
+
+func _setup_input() -> void:
+	var keys := {
+		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
+		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
+		"boost": [KEY_SHIFT], "dock": [KEY_E], "pause": [KEY_ESCAPE, KEY_P],
+		"fire_key": [KEY_SPACE], "mute": [KEY_F2],
+	}
+	for action in keys:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action, 0.2)
+		for k in keys[action]:
+			var e := InputEventKey.new()
+			e.physical_keycode = k
+			InputMap.action_add_event(action, e)
+	if not InputMap.has_action("fire"):
+		InputMap.add_action("fire")
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	InputMap.action_add_event("fire", mb)
+	var rt := InputEventJoypadMotion.new()
+	rt.axis = JOY_AXIS_TRIGGER_RIGHT
+	rt.axis_value = 1.0
+	InputMap.action_add_event("fire", rt)
+	var lt := InputEventJoypadMotion.new()
+	lt.axis = JOY_AXIS_TRIGGER_LEFT
+	lt.axis_value = 1.0
+	InputMap.action_add_event("boost", lt)
+	var a := InputEventJoypadButton.new()
+	a.button_index = JOY_BUTTON_A
+	InputMap.action_add_event("dock", a)
+	var st := InputEventJoypadButton.new()
+	st.button_index = JOY_BUTTON_START
+	InputMap.action_add_event("pause", st)
+	for pair in [["move_left", JOY_AXIS_LEFT_X, -1.0], ["move_right", JOY_AXIS_LEFT_X, 1.0],
+			["move_up", JOY_AXIS_LEFT_Y, -1.0], ["move_down", JOY_AXIS_LEFT_Y, 1.0]]:
+		var j := InputEventJoypadMotion.new()
+		j.axis = pair[1]
+		j.axis_value = pair[2]
+		InputMap.action_add_event(pair[0], j)
+
+
+func _local_input() -> Dictionary:
+	var s := world.player_ship(me)
+	if s == null:
+		return {}
+	var mouse := view.get_global_mouse_position()
+	var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+	var aim := mouse
+	if stick.length() > 0.3:
+		aim = s.pos + stick.normalized() * 400.0
+	view.aim_world = aim
+	var inp := {
+		"aim": aim,
+		"fire": Input.is_action_pressed("fire") or Input.is_action_pressed("fire_key"),
+		"boost": Input.is_action_pressed("boost"),
+	}
+	var mv := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if tank_controls:
+		inp["thrust"] = -mv.y
+		inp["turn"] = mv.x
+	else:
+		inp["move"] = mv
+	return inp
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if mode != Mode.PLAYING:
+		return
+	if e.is_action_pressed("pause"):
+		if paused:
+			_resume()
+		else:
+			_open_pause()
+		get_viewport().set_input_as_handled()
+		return
+	if e.is_action_pressed("mute"):
+		muted = not muted
+		sfx.muted = muted
+		hud.message("Sound off" if muted else "Sound on")
+	if paused:
+		return
+	if e.is_action_pressed("dock") and world.players[me].state == "flying":
+		pending_actions.append({"type": "dock", "player": me})
+	if e is InputEventMouseButton and e.pressed:
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			view.zoom_by(1.1)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			view.zoom_by(1.0 / 1.1)
+
+
+# ---------------------------------------------------------------- game flow
+
+func _start(resume: bool) -> void:
+	var prof := _read_save() if resume else {}
+	var world_seed := int(prof.get("seed", 0))
+	if world_seed == 0:
+		world_seed = int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
+	world = SimWorld.new(world_seed)
+	me = world.add_player("Captain")
+	if resume:
+		world.load_profile(prof)
+	view.set_world(world, me)
+	hud.world = world
+	hud.view = view
+	hud.me = me
+	hud.victory_time = -1.0
+	hud.help_time = 16.0 if not resume else 6.0
+	hud.messages.clear()
+	hud.show()
+	menu.hide()
+	mode = Mode.PLAYING
+	paused = false
+	pending_actions.clear()
+	last_state = ""
+	if not resume:
+		hud.message("Your first ship is fueled and armed. Launch when ready.", UiTheme.ACCENT, 6.0)
+		_save()
+	_sync_screens()
+
+
+func _on_launch(design: Dictionary) -> void:
+	pending_actions.append({"type": "launch", "player": me, "design": ShipDesign.to_array(design)})
+
+
+func _open_pause() -> void:
+	paused = true
+	menu.show_pause()
+
+
+func _resume() -> void:
+	paused = false
+	menu.hide()
+
+
+func _quit_to_title() -> void:
+	_save()
+	mode = Mode.TITLE
+	paused = false
+	shipyard.hide()
+	hud.hide()
+	world = SimWorld.new(1)
+	world.add_player("Captain")
+	view.set_world(world, 0)
+	menu.show_title(true)
+
+
+func _toggle_controls() -> void:
+	tank_controls = not tank_controls
+	menu.set_controls_label(_controls_text())
+	_save_settings()
+
+
+func _controls_text() -> String:
+	return "Controls: Classic (W thrust, A/D turn)" if tank_controls else "Controls: Twin-stick (WASD direction)"
+
+
+func _physics_process(_delta: float) -> void:
+	if mode == Mode.TITLE:
+		_title_attract()
+		return
+	if paused:
+		return
+	var inputs := [{}]
+	if world.players[me].state == "flying":
+		inputs = [_bot_input() if bot else _local_input()]
+	var acts := pending_actions
+	pending_actions = []
+	world.step(inputs, acts)
+	view.on_events(world.events)
+	_handle_events(world.events)
+	_sync_screens()
+
+
+## Behind the title, the camera drifts through space.
+func _title_attract() -> void:
+	view.camera.position += Vector2(30, -12) * get_physics_process_delta_time()
+
+
+func _sync_screens() -> void:
+	var state: String = world.players[me].state
+	if state == last_state:
+		return
+	last_state = state
+	hud.visible = state != "docked"
+	if state == "docked":
+		shipyard.open(world, me)
+		shipyard.set_notice("")
+		shipyard.show()
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	else:
+		shipyard.hide()
+
+
+func _handle_events(events: Array) -> void:
+	var my := world.player_ship(me)
+	for e in events:
+		sfx.on_event(e, view.camera.get_screen_center_position(), my)
+		match e.t:
+			"launch_failed":
+				if e.player == me:
+					shipyard.set_notice(e.reason)
+			"launch":
+				if e.player == me:
+					hud.message("Launched. Good hunting.", UiTheme.ACCENT)
+					_save()
+			"dock":
+				if e.player == me:
+					if int(e.scrap) > 0:
+						hud.message("Banked %d scrap." % e.scrap, UiTheme.GOLD)
+					_save()
+			"blueprint":
+				hud.message("Blueprint recovered: %s. Dock to build it." % Parts.display_name(e.part), Color(0.4, 1.0, 1.0), 6.0)
+				_save()
+			"died":
+				if e.player == me:
+					hud.message("Ship destroyed. Escape pod launched.", UiTheme.BAD, 5.0)
+			"respawn":
+				if e.player == me:
+					hud.message("Back at the station. Repairs are free.", UiTheme.ACCENT)
+			"boss":
+				hud.message("WARNING: Dreadnought detected.", Color(1.0, 0.55, 0.2), 6.0)
+			"victory":
+				hud.victory_time = 0.0
+				_save()
+				get_tree().create_timer(9.0).timeout.connect(func(): hud.victory_time = -1.0)
+			"alert":
+				if my != null and (e.pos - my.pos).length() < 1100.0 and randf() < 0.3:
+					pass
+
+
+# ---------------------------------------------------------------- saving
+
+func _save() -> void:
+	if world == null or mode != Mode.PLAYING:
+		return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(world.profile()))
+
+
+func _read_save() -> Dictionary:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return {}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return {}
+	var data = JSON.parse_string(f.get_as_text())
+	return data if data is Dictionary else {}
+
+
+func _save_settings() -> void:
+	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted}))
+
+
+func _load_settings() -> void:
+	if not FileAccess.file_exists(SETTINGS_PATH):
+		return
+	var f := FileAccess.open(SETTINGS_PATH, FileAccess.READ)
+	var data = JSON.parse_string(f.get_as_text()) if f != null else null
+	if data is Dictionary:
+		tank_controls = bool(data.get("tank", false))
+		muted = bool(data.get("muted", false))

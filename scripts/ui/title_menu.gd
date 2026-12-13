@@ -1,0 +1,108 @@
+## Title screen and pause menu.
+class_name TitleMenu
+extends Control
+
+signal continue_pressed
+signal new_game_pressed
+signal resume_pressed
+signal quit_to_title
+signal controls_toggled
+
+var buttons: VBoxContainer
+var title: Label
+var subtitle: Label
+var footer: Label
+var t := 0.0
+var showcase: Dictionary = {}
+var paused_mode := false
+var has_save := false
+var controls_label := "Controls: Twin-stick"
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.custom_minimum_size = Vector2(420, 0)
+	center.add_child(v)
+	title = UiTheme.label("BATTLESHIPS", 64, UiTheme.ACCENT)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(title)
+	subtitle = UiTheme.label("Build it. Fly it. Break them. Haul the scrap home.", 17, UiTheme.MUTED)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(subtitle)
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0, 200)
+	v.add_child(spacer)
+	buttons = VBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 8)
+	v.add_child(buttons)
+	footer = UiTheme.label("", 13, UiTheme.MUTED)
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(footer)
+	var r := SimRng.new(Time.get_ticks_usec())
+	showcase = EnemyDesigner.build(r, 260, 3.0, "raider")
+
+
+func show_title(save_exists: bool) -> void:
+	paused_mode = false
+	has_save = save_exists
+	title.text = "BATTLESHIPS"
+	subtitle.visible = true
+	_rebuild()
+	show()
+
+
+func show_pause() -> void:
+	paused_mode = true
+	title.text = "PAUSED"
+	subtitle.visible = false
+	_rebuild()
+	show()
+
+
+func set_controls_label(text: String) -> void:
+	controls_label = text
+	if visible:
+		_rebuild()
+
+
+func _rebuild() -> void:
+	for c in buttons.get_children():
+		c.queue_free()
+	if paused_mode:
+		buttons.add_child(_big("Resume", func(): resume_pressed.emit()))
+		buttons.add_child(_big(controls_label, func(): controls_toggled.emit()))
+		buttons.add_child(_big("Save and quit to title", func(): quit_to_title.emit()))
+		footer.text = "Twin-stick: WASD moves the way you press, the ship turns to follow.\nClassic: W/S thrust, A/D turn.\nEither way: mouse aims, left click fires, Shift boosts, E docks, wheel zooms."
+	else:
+		if has_save:
+			buttons.add_child(_big("Continue campaign", func(): continue_pressed.emit()))
+		buttons.add_child(_big("New campaign", func(): new_game_pressed.emit()))
+		buttons.add_child(_big(controls_label, func(): controls_toggled.emit()))
+		footer.text = "WASD fly · Mouse aim · Click fire · Shift boost · E dock · Esc pause\nA Dreadnought waits far out in the dark. Build a ship that can kill it."
+
+
+func _big(text: String, cb: Callable) -> Button:
+	var b := UiTheme.button(text, cb, 20)
+	b.custom_minimum_size = Vector2(0, 48)
+	return b
+
+
+func _process(delta: float) -> void:
+	t += delta
+	queue_redraw()
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45 if paused_mode else 0.25))
+	if paused_mode:
+		return
+	var c := size * 0.5 + Vector2(0, -50)
+	draw_set_transform(c, sin(t * 0.4) * 0.15, Vector2.ONE * 1.15)
+	ShipArt.draw_design(self, showcase, Vector2.ZERO, 1.0, t, 1)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

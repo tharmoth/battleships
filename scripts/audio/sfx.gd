@@ -1,0 +1,139 @@
+## Sound effects synthesised at start-up (no audio files), played from simulation events.
+class_name Sfx
+extends Node
+
+const RATE := 22050
+const VOICES := 20
+
+var sounds: Dictionary = {}
+var players: Array[AudioStreamPlayer] = []
+var last_play: Dictionary = {}
+var muted := false
+var next := 0
+
+
+func _ready() -> void:
+	for i in VOICES:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		players.append(p)
+	sounds["cannon"] = _make(0.12, func(t, i): return _noise(i) * 0.35 * _env(t, 0.12, 30.0) + sin(TAU * (220.0 - 900.0 * t) * t) * 0.5 * _env(t, 0.12, 25.0))
+	sounds["flak"] = _make(0.18, func(t, i): return _noise(i) * 0.6 * _env(t, 0.18, 20.0))
+	sounds["laser"] = _make(0.25, func(t, i): return _sq(TAU * (1400.0 - 4200.0 * t) * t) * 0.22 * _env(t, 0.25, 9.0))
+	sounds["missile"] = _make(0.4, func(t, i): return _noise(i) * 0.3 * sin(PI * t / 0.4) + sin(TAU * (300.0 + 300.0 * t) * t) * 0.15 * _env(t, 0.4, 5.0))
+	sounds["station"] = _make(0.1, func(t, i): return sin(TAU * (660.0 - 1500.0 * t) * t) * 0.35 * _env(t, 0.1, 30.0))
+	sounds["hit"] = _make(0.06, func(t, i): return _noise(i) * 0.4 * _env(t, 0.06, 60.0))
+	sounds["shield"] = _make(0.15, func(t, i): return sin(TAU * 900.0 * t) * 0.25 * _env(t, 0.15, 25.0))
+	sounds["boom"] = _make(0.6, func(t, i): return _lp_noise(i, 0.25) * 1.2 * _env(t, 0.6, 6.0))
+	sounds["bigboom"] = _make(1.4, func(t, i): return (_lp_noise(i, 0.12) * 1.6 + sin(TAU * 45.0 * t) * 0.4) * _env(t, 1.4, 2.6))
+	sounds["pickup"] = _make(0.09, func(t, i): return sin(TAU * (900.0 + 3000.0 * t) * t) * 0.25 * _env(t, 0.09, 20.0))
+	sounds["blueprint"] = _make(0.7, func(t, i): return sin(TAU * [523.0, 659.0, 784.0, 1046.0][mini(3, int(t / 0.12))] * t) * 0.3 * _env(t, 0.7, 3.0))
+	sounds["dock"] = _make(0.6, func(t, i): return (sin(TAU * 440.0 * t) + sin(TAU * 660.0 * t) * 0.6) * 0.25 * _env(t, 0.6, 4.0))
+	sounds["launch"] = _make(0.7, func(t, i): return _noise(i) * 0.25 * sin(PI * t / 0.7) + sin(TAU * (120.0 + 200.0 * t) * t) * 0.3 * _env(t, 0.7, 3.0))
+	sounds["alarm"] = _make(0.8, func(t, i): return _sq(TAU * (440.0 if fmod(t, 0.2) < 0.1 else 330.0) * t) * 0.15 * _env(t, 0.8, 1.5))
+	sounds["denied"] = _make(0.25, func(t, i): return _sq(TAU * 140.0 * t) * 0.2 * _env(t, 0.25, 6.0))
+
+
+func _env(t: float, length: float, k: float) -> float:
+	return exp(-k * t) * clampf((length - t) * 30.0, 0.0, 1.0) * clampf(t * 600.0, 0.0, 1.0)
+
+
+func _sq(x: float) -> float:
+	return 1.0 if sin(x) >= 0.0 else -1.0
+
+
+var _seed := 12345
+
+
+func _noise(_i: int) -> float:
+	_seed = (_seed * 1103515245 + 12345) & 0x7FFFFFFF
+	return float(_seed) / float(0x3FFFFFFF) - 1.0
+
+
+var _lp := 0.0
+
+
+func _lp_noise(i: int, k: float) -> float:
+	_lp += (_noise(i) - _lp) * k
+	return _lp * 2.0
+
+
+func _make(length: float, f: Callable) -> AudioStreamWAV:
+	var n := int(length * RATE)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	_lp = 0.0
+	for i in n:
+		var v: float = f.call(float(i) / RATE, i)
+		var s := int(clampf(v, -1.0, 1.0) * 32000.0)
+		data.encode_s16(i * 2, s)
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.stereo = false
+	w.data = data
+	return w
+
+
+func play(name: String, volume_db := 0.0, pitch := 1.0, min_gap := 0.04) -> void:
+	if muted or not sounds.has(name):
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(last_play.get(name, -1.0)) < min_gap:
+		return
+	last_play[name] = now
+	var p := players[next]
+	next = (next + 1) % VOICES
+	p.stream = sounds[name]
+	p.volume_db = volume_db
+	p.pitch_scale = pitch * randf_range(0.94, 1.06)
+	p.play()
+
+
+## Plays the sound for a simulation event, quieter the farther it is from the camera.
+func on_event(e: Dictionary, listener: Vector2, my: SimShip) -> void:
+	var p: Vector2 = e.get("pos", listener)
+	var d := (p - listener).length()
+	if d > 1600.0:
+		return
+	var vol := -18.0 * clampf(d / 1600.0, 0.0, 1.0) - 4.0
+	var mine: bool = my != null and e.get("ship", -2) == my.id
+	match e.t:
+		"fire":
+			match e.kind:
+				"cannon":
+					play("cannon", vol - (4.0 if not mine else 2.0), 1.0, 0.05)
+				"flak":
+					play("flak", vol - 2.0)
+				"missile":
+					play("missile", vol - 2.0)
+				"station":
+					play("station", vol - 6.0, 1.0, 0.1)
+		"laser":
+			play("laser", vol - 2.0, 1.0, 0.06)
+		"hit":
+			play("hit", vol - 6.0, 1.0, 0.05)
+		"shield":
+			play("shield", vol - 6.0, 1.0, 0.08)
+		"explode":
+			var size: float = e.get("size", 1.0)
+			if size >= 2.0:
+				play("bigboom", vol + 2.0, 1.0, 0.15)
+			else:
+				play("boom", vol - 3.0, 1.3 - minf(size, 1.0) * 0.3, 0.05)
+		"pickup":
+			play("pickup", -10.0, 1.0 + randf() * 0.3, 0.03)
+		"blueprint":
+			play("blueprint", -2.0, 1.0, 0.5)
+		"dock":
+			play("dock", -4.0)
+		"launch":
+			play("launch", -4.0)
+		"boss":
+			play("alarm", -2.0, 1.0, 2.0)
+		"died":
+			play("bigboom", 0.0, 0.7, 0.5)
+		"launch_failed":
+			play("denied", -6.0)
+		"victory":
+			play("blueprint", 0.0, 0.8, 1.0)
