@@ -108,6 +108,10 @@ On your first campaign, a **Goal** panel walks you through these steps.
   Scanner array (radar +40%, derelicts and outposts flagged from twice as far), a
   Salvage crane (+50% for towed hulks), a Refinery (+20% on every load docked), a
   Bounty office (jobs pay 50% more) and a Drydock (refits 15% cheaper).
+- **Ship graveyards**: about one sector in eleven past the Low band holds the hulks
+  of an old battle: three to five derelicts, picked over by a scavenger at most. They
+  show on the star map once explored (a grey cross) and on the status line when
+  you're inside one. Bring a tractor.
 - **Derelicts** are drifting wrecks with no crew. They're free salvage, and some carry
   blueprints. Shoot them apart for scrap, or, with a **Tractor** aboard, fly close and a
   tow line latches on. The hulk's mass drags on you. Dock with it in tow and the yard

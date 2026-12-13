@@ -1457,3 +1457,26 @@ func test_a_prow_meets_a_big_ship_prow_first() -> void:
 	var b := w._spawn_ship(big, Vector2(3000, 2800), Vector2(0, 1), 1, "raider")
 	check_eq(w._contact_cell(a, b.pos), Vector2i(0, -1), "the prow faces the target")
 	check_eq(b.cells[w._contact_cell(b, a.pos)].id, "hull", "the target's near side, not its middle")
+
+
+func test_graveyards_hold_a_handful_of_derelicts() -> void:
+	var w := _world()
+	var found := Vector2i(9999, 9999)
+	for r in range(2, 9):
+		for x in range(-r, r + 1):
+			for y in [-r, r]:
+				if found.x == 9999 and w.has_graveyard(Vector2i(x, y)):
+					found = Vector2i(x, y)
+	check(found.x != 9999, "there are graveyards out there")
+	w._ensure_sector(found)
+	var wrecks := 0
+	var crews := 0
+	for s in w.ships:
+		if s.sector == found:
+			if s.kind == "wreck":
+				wrecks += 1
+			elif s.team == 1:
+				crews += 1
+	check(wrecks >= 2, "several hulks drift there (%d)" % wrecks)
+	check(crews <= 2, "only a scavenger or two")
+	check(not w.has_graveyard(Vector2i(0, 0)), "not at home")

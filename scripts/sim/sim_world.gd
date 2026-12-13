@@ -1453,6 +1453,8 @@ func _ensure_sector(sc: Vector2i) -> void:
 	# Some sectors are empty space (more of them near home).
 	if srng.chance(0.3 if tier >= 1.5 else 0.45):
 		n = 0
+	if has_graveyard(sc):
+		n = mini(n, 1)
 	sec.ids = []
 	var faction := faction_at(sc)
 	var ace := _ace_lair(sc)
@@ -1478,11 +1480,17 @@ func _ensure_sector(sc: Vector2i) -> void:
 		s.blueprint = _pick_blueprint(srng, design, tier, role)
 		sec.ids.append(s.id)
 	# Now and then a derelict drifts here: no crew, but salvage (and maybe plans) aboard.
-	if srng.chance(0.14):
+	# A graveyard holds a handful, picked over by a scavenger or two.
+	var wrecks := 0
+	if has_graveyard(sc):
+		wrecks = 3 + srng.range_i(0, 2)
+	elif srng.chance(0.14):
+		wrecks = 1
+	for wi in wrecks:
 		var wbudget := int((40.0 + tier * 45.0) * srng.range_f(0.8, 1.2))
 		var wd := EnemyDesigner.build(srng, wbudget, tier, "raider")
 		var wat := center + Vector2(srng.range_f(-600.0, 600.0), srng.range_f(-600.0, 600.0))
-		if wat.length() > SAFE_RADIUS + 300.0:
+		if wat.length() > SAFE_RADIUS + 300.0 and rock_at(wat, 80.0) == null:
 			var wr := _spawn_enemy(wd, wat, "wreck", tier, sc)
 			wr.ai = {"spin": srng.range_f(-0.25, 0.25)}
 			wr.vel = VMath.rotate(Vector2(0, -1), srng.range_f(0.0, 6.28)) * srng.range_f(5.0, 25.0)
@@ -1500,6 +1508,18 @@ func _ensure_sector(sc: Vector2i) -> void:
 ## Some deeper sectors hold an outpost (see SimOutposts).
 func has_fort(sc: Vector2i) -> bool:
 	return SimOutposts.exists(self, sc)
+
+
+## A few sectors out past the Low band are ship graveyards: old battles left a
+## handful of derelicts drifting there, worth towing home.
+func has_graveyard(sc: Vector2i) -> bool:
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
+	if tier_at(center) < 1.3 or (center - boss_pos).length() < 3200.0 or has_fort(sc) or has_minefield(sc):
+		return false
+	for p in ace_pos:
+		if (p - center).length() < SECTOR:
+			return false
+	return SimRng.hash3(seed_value ^ 0x6A7E, sc.x, sc.y) % 11 == 0
 
 
 ## Some sectors past the Guarded band are sown with proximity mines.

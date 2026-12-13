@@ -151,6 +151,8 @@ func _draw() -> void:
 		loc += "   ·   %s space" % EnemyDesigner.FACTIONS[world.faction_at(sc)].name
 		if world.nebula_at(sc):
 			loc += "   ·   NEBULA: sensors degraded"
+		elif world.has_graveyard(sc):
+			loc += "   ·   Ship graveyard"
 	var lw := font.get_string_size(loc, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	var dcol := Color(0.6, 1.0, 0.8).lerp(Color(1.0, 0.35, 0.3), clampf(tier / 5.0, 0.0, 1.0))
 	draw_string(font, Vector2(size.x * 0.5 - lw * 0.5, 26), loc, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, dcol)

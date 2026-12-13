@@ -110,6 +110,11 @@ func _draw() -> void:
 			draw_string(font, ap + Vector2(10, 4), "WANTED: " + nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.82, 0.3))
 	# Outposts in explored space.
 	for sc in world.sectors:
+		if world.has_graveyard(sc):
+			var gp: Vector2 = c + (Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR * k
+			draw_line(gp + Vector2(-4, -4), gp + Vector2(4, 4), Color(0.7, 0.7, 0.75, 0.9), 2.0)
+			draw_line(gp + Vector2(-4, 4), gp + Vector2(4, -4), Color(0.7, 0.7, 0.75, 0.9), 2.0)
+			draw_string(font, gp + Vector2(8, 4), "Graveyard", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.7, 0.7, 0.75, 0.85))
 		if world.has_fort(sc):
 			var op: Vector2 = c + (Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR * k
 			draw_rect(Rect2(op - Vector2(5, 5), Vector2(10, 10)), Color(1.0, 0.5, 0.35), false, 2.0)
