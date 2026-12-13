@@ -435,6 +435,21 @@ func test_fat_holds_draw_hunters() -> void:
 	check(hunters >= 1 and hunters <= 3, "a few hunters: %d" % hunters)
 
 
+func test_lost_cargo_waits_for_its_captain() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(3000, 0)
+	me.scrap = 50
+	w._kill(me)
+	var total := 0
+	for p in w.pickups:
+		check(p.lost, "marked as lost cargo")
+		check(p.ttl > 120.0, "and lasts minutes: %.0f" % p.ttl)
+		total += p.value
+	check_eq(total, 50, "all of the hold")
+
+
 func test_derelicts_drift_harmlessly() -> void:
 	var w := _world()
 	var found: SimShip = null

@@ -47,7 +47,7 @@ The title and pause menus also offer:
 2. Shooting a part destroys it. A part cut off from the bridge breaks away. Both
    drop scrap, which floats toward you.
 3. Scrap is cargo until you bank it. Fly home and press **E** inside the ring.
-   If you die, your cargo is left floating where you fell. Your banked scrap and
+   If you die, your cargo floats where you fell for five minutes, marked on screen. Your banked scrap and
    blueprints are kept. A full hold is noisy: haul a lot of scrap through dangerous
    space and raiders may come after it.
 4. In the shipyard, paint parts onto the grid and press **Launch**. A refit costs

@@ -13,3 +13,5 @@ var vel := Vector2.ZERO
 ## Seconds left before it fades away.
 var ttl: float = 60.0
 var alive: bool = true
+## A fallen captain's cargo: lasts much longer and is marked on screen.
+var lost: bool = false

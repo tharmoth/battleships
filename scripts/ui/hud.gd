@@ -192,6 +192,11 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 	for p in world.pickups:
 		if p.kind == "blueprint" and (p.pos - s.pos).length() < 2500.0:
 			_edge_marker(p.pos, size, Color(0.4, 1.0, 1.0), "BLUEPRINT")
+	# Cargo you lost: one marker for the pile.
+	for p in world.pickups:
+		if p.lost:
+			_edge_marker(p.pos, size, Color(1.0, 0.85, 0.35), "LOST CARGO %.1fkm  %d:%02d" % [(p.pos - s.pos).length() / 1000.0, int(p.ttl) / 60, int(p.ttl) % 60])
+			break
 	# Wanted aces whose lairs are near.
 	for i in world.ace_pos.size():
 		var ap: Vector2 = world.ace_pos[i]

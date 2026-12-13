@@ -672,12 +672,27 @@ func _sync_screens(force := false) -> void:
 		map_view.hide()
 	if state == "docked":
 		shipyard.open(world, me, design_slots)
-		shipyard.set_notice("")
+		shipyard.set_notice(_lost_cargo_note())
 		shipyard.set_goal(goals.text(world) if goals != null else "")
 		shipyard.show()
 		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	else:
 		shipyard.hide()
+
+
+## Reminds a docked captain of the hold they lost, while it still floats.
+func _lost_cargo_note() -> String:
+	var total := 0
+	var at := Vector2.ZERO
+	var ttl := 0.0
+	for p in world.pickups:
+		if p.lost and p.alive:
+			total += p.value
+			at = p.pos
+			ttl = p.ttl
+	if total == 0:
+		return ""
+	return "Your lost cargo (%d scrap) floats %.1f km out for another %d:%02d." % [total, at.length() / 1000.0, int(ttl) / 60, int(ttl) % 60]
 
 
 func _handle_events(events: Array) -> void:

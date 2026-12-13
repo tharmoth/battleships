@@ -24,6 +24,8 @@ var boss_plating := 1.3
 var boss_damage := 0.8
 const DESPAWN_DIST := 4200.0
 const RESPAWN_TIME := 3.0
+## How long a fallen captain's cargo floats before it is gone.
+const LOST_CARGO_TIME := 300.0
 const SECTOR_RESPAWN := 75.0
 const PICKUP_RADIUS := 140.0
 ## Share of a part's cost dropped as scrap when it is shot away, or falls off whole.
@@ -766,8 +768,14 @@ func _kill(s: SimShip) -> void:
 			_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * DROP_DETACHED))
 	events.append({"t": "explode", "pos": s.pos, "size": 2.5 + s.radius / 60.0, "team": s.team})
 	if s.scrap > 0:
+		var first := pickups.size()
 		_drop_scrap(s.pos, s.vel, s.scrap)
 		s.scrap = 0
+		# A captain's lost hold waits for them to come back for it.
+		if s.team == 0:
+			for k in range(first, pickups.size()):
+				pickups[k].lost = true
+				pickups[k].ttl = LOST_CARGO_TIME
 	if s.team == 1:
 		totals.kills += 1
 		if killer != null and killer.owner >= 0 and killer.owner < players.size():

@@ -60,6 +60,8 @@ func _draw() -> void:
 		if o.team == 1 and o.kind != "boss":
 			draw_circle(c + o.pos * k, 2.5, ShipArt.team_tint(o.team, o.kind, o.owner, o.faction))
 	for p in world.pickups:
+		if p.lost:
+			draw_circle(c + p.pos * k, 3.5, Color(1.0, 0.85, 0.35))
 		if p.kind == "blueprint":
 			draw_rect(Rect2(c + p.pos * k - Vector2(3, 3), Vector2(6, 6)), Color(0.4, 1.0, 1.0))
 	# Wanted aces' lairs.
