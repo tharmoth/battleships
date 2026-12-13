@@ -1,0 +1,714 @@
+## Draws the simulation: station, ships, shots and pickups, with effects driven
+## by the simulation's events. Reads the world; never changes it.
+class_name WorldView
+extends Node2D
+
+var world: SimWorld
+## The local player whose ship the camera follows.
+var me: int = 0
+var t: float = 0.0
+var camera: Camera2D
+var fx: FxLayer
+var smoke: SmokeLayer
+var backdrop: Node2D
+## Delayed secondary explosions: [when, pos, size].
+var booms: Array = []
+var zoom_target := 1.0
+var shake: float = 0.0
+## 0 turns screen shake off (a setting).
+var shake_scale := 1.0
+var flashes: Dictionary = {}
+var aim_world := Vector2.ZERO
+var font: Font
+
+
+func _ready() -> void:
+	font = ThemeDB.fallback_font
+	camera = Camera2D.new()
+	camera.position_smoothing_enabled = true
+	camera.position_smoothing_speed = 7.0
+	add_child(camera)
+	camera.make_current()
+	# Dust and nebula banks sit under the smoke; everything else draws over it.
+	backdrop = Node2D.new()
+	backdrop.show_behind_parent = true
+	backdrop.draw.connect(_draw_backdrop)
+	add_child(backdrop)
+	smoke = SmokeLayer.new()
+	smoke.view = self
+	smoke.show_behind_parent = true
+	add_child(smoke)
+	fx = FxLayer.new()
+	fx.view = self
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	fx.material = mat
+	add_child(fx)
+
+
+func set_world(w: SimWorld, player: int) -> void:
+	world = w
+	me = player
+	flashes.clear()
+	fx.clear()
+	smoke.clear()
+	booms.clear()
+	var s := w.player_ship(player)
+	camera.position = s.pos if s != null else Vector2.ZERO
+	camera.reset_smoothing()
+
+
+func _process(delta: float) -> void:
+	t += delta
+	if world == null:
+		return
+	var s := world.player_ship(me)
+	var target := Vector2(0, 30)
+	var pod := pod_pos(me)
+	if pod != Vector2.INF:
+		target = pod
+	if s != null:
+		var look := (aim_world - s.pos).limit_length(900.0) * 0.18
+		target = s.pos + s.vel * 0.25 + look
+	camera.position = target
+	# Bigger ships pull the camera back so the fight stays in view.
+	var fit := 1.0
+	if s != null:
+		fit = clampf(190.0 / (s.radius + 110.0), 0.55, 1.15) / (1.0 + 0.18 * float(s.stats.get("sensor", 0.0)))
+		# Keep the Dreadnought in frame while fighting it.
+		var boss := world.get_ship(world.boss_id)
+		if boss != null:
+			var bd := (boss.pos - s.pos).length()
+			if bd < 1100.0:
+				fit = minf(fit, clampf(330.0 / (bd * 0.5 + boss.radius * 0.6 + 80.0), 0.42, 1.15))
+				target = target.lerp((s.pos + boss.pos) * 0.5, 0.35)
+	var z := lerpf(camera.zoom.x, zoom_target * fit, minf(1.0, delta * 4.0))
+	camera.zoom = Vector2(z, z)
+	shake = maxf(0.0, shake - delta * 3.0)
+	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * shake * 14.0 * shake_scale
+	for k in flashes.keys():
+		flashes[k] -= delta * 5.0
+		if flashes[k] <= 0.0:
+			flashes.erase(k)
+	for k in rock_flash.keys():
+		rock_flash[k] -= delta * 6.0
+		if rock_flash[k] <= 0.0:
+			rock_flash.erase(k)
+	queue_redraw()
+	_fire_booms()
+	fx.step(delta)
+	smoke.step(delta)
+	smoke.queue_redraw()
+	backdrop.queue_redraw()
+	fx.queue_redraw()
+
+
+func zoom_by(factor: float) -> void:
+	var s := world.player_ship(me) if world != null else null
+	var far := 0.3 / (1.0 + 0.25 * float(s.stats.get("sensor", 0.0))) if s != null else 0.3
+	zoom_target = clampf(zoom_target * factor, far, 1.8)
+
+
+func _fire_booms() -> void:
+	var i := booms.size() - 1
+	while i >= 0:
+		var b: Array = booms[i]
+		if t >= float(b[0]):
+			fx.explosion(b[1], b[2], 1)
+			smoke.explosion(b[1], b[2])
+			var my := world.player_ship(me) if world != null else null
+			if my != null and (b[1] - my.pos).length() < 900.0:
+				shake = minf(1.0, shake + 0.06 * float(b[2]))
+				_rumble(0.2 * float(b[2]), 0.12 * float(b[2]), 0.18)
+			booms.remove_at(i)
+		i -= 1
+
+
+## A gamepad buzz to go with the screen shake (and off with it).
+func _rumble(weak: float, strong: float, secs: float) -> void:
+	if shake_scale <= 0.0:
+		return
+	for d in Input.get_connected_joypads():
+		Input.start_joy_vibration(d, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), secs)
+
+
+## Turns this tick's simulation events into effects.
+func on_events(events: Array) -> void:
+	var cam := camera.get_screen_center_position()
+	var reach := 1400.0 / maxf(camera.zoom.x, 0.3)
+	var my := world.player_ship(me)
+	for e in events:
+		var p: Vector2 = e.get("pos", Vector2.ZERO)
+		var near: bool = (p - cam).length() < reach
+		match e.t:
+			"hit":
+				if near:
+					fx.sparks(p, 3, Color(1.0, 0.8, 0.4))
+				flashes[e.ship] = 1.0
+				if my != null and e.ship == my.id:
+					shake = minf(1.0, shake + 0.15)
+					_rumble(0.35, 0.15, 0.1)
+			"shield":
+				if near:
+					fx.sparks(p, 3, Color(0.4, 0.7, 1.0))
+				flashes[e.ship] = 0.6
+			"explode":
+				if near and e.get("debris", false):
+					var tint := ShipArt.team_tint(e.team, e.kind, e.owner, e.faction)
+					_add_debris(p, e.vel, e.f, e.part, tint)
+				if near:
+					var size: float = e.get("size", 1.0)
+					fx.explosion(p, size, e.get("team", 1))
+					smoke.explosion(p, size, e.get("vel", Vector2.ZERO))
+					if my != null and (p - my.pos).length() < 500.0:
+						shake = minf(1.0, shake + 0.08 * size)
+			"laser":
+				var col := Color(1.0, 0.35, 0.5) if e.team == 1 else Color(0.5, 1.0, 0.9)
+				fx.beam(e.from, e.to, col)
+				fx.sparks(e.to, 4, col)
+			"fire":
+				if near:
+					fx.muzzle(p, e.dir, e.kind, e.team)
+			"pickup":
+				if e.player == me:
+					fx.text(p, "+%d" % e.value, Color(1.0, 0.85, 0.3))
+			"blueprint":
+				fx.text(p, "BLUEPRINT: " + Parts.display_name(e.part), Color(0.45, 0.92, 0.86), 2.5)
+				fx.ring(p, 10.0, 160.0, 0.8, Color(0.45, 0.92, 0.86))
+			"rock_hit":
+				if near:
+					fx.sparks(p, 2, Color(0.75, 0.68, 0.6))
+				rock_flash[e.rock] = 1.0
+			"rock_break":
+				if near:
+					fx.debris(p, float(e.radius))
+					if my != null and (p - my.pos).length() < 600.0:
+						shake = minf(1.0, shake + 0.05 + float(e.radius) * 0.002)
+			"bump":
+				if my != null and (e.ship == my.id or int(e.get("other", -1)) == my.id):
+					shake = minf(1.0, shake + 0.3)
+			"kill":
+				fx.ring(p, 20.0, 220.0, 0.6, Color(1.0, 0.6, 0.3))
+				# Capital ships go up in a chain of secondary blasts, not all at once.
+				if e.get("kind", "") in ["boss", "outpost"] and near:
+					var big := 3.0 if e.kind == "boss" else 1.8
+					for k in int(8 * big):
+						booms.append([t + randf_range(0.1, 1.2 * big), p + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 90.0 * big, randf_range(1.2, 2.6)])
+					booms.append([t + 1.3 * big, p, 5.0 * big])
+			"died":
+				pods.append([p, t, int(e.player)])
+				if e.player == me:
+					shake = 1.0
+					_rumble(0.8, 1.0, 0.6)
+			"victory":
+				fx.ring(p, 30.0, 900.0, 2.0, Color(1.0, 0.8, 0.3))
+
+
+## Microseconds the last _draw took (for --perf).
+var draw_us := 0
+
+
+func _draw() -> void:
+	if world == null:
+		return
+	var t0 := Time.get_ticks_usec()
+	_draw_world()
+	draw_us = Time.get_ticks_usec() - t0
+
+
+func _draw_world() -> void:
+	var vis := _visible_rect()
+	_draw_station()
+	_draw_beacon(vis)
+	for rk in world.rocks:
+		if vis.grow(rk.radius).has_point(rk.pos):
+			_draw_rock(rk)
+	for p in world.pickups:
+		if vis.has_point(p.pos):
+			_draw_pickup(p)
+	for s in world.ships:
+		if vis.grow(s.radius).has_point(s.pos):
+			ShipArt.draw_ship(self, s, t, flashes.get(s.id, 0.0))
+			if s.kind == "wreck":
+				var has_bp := s.blueprint != ""
+				var label := "DERELICT  ?" if has_bp else "DERELICT"
+				var mine := world.player_ship(me)
+				if world.towed_by(s.id) >= 0:
+					label = "IN TOW"
+				elif mine != null and float(mine.stats.get("magnet", 0.0)) > 0.0:
+					label += "  ·  fly close to tow"
+				draw_string(font, s.pos + Vector2(-110, -s.radius - 12), label, HORIZONTAL_ALIGNMENT_CENTER, 220, 12,
+					Color(0.45, 0.92, 0.86, 0.7) if has_bp else Color(0.7, 0.7, 0.75, 0.6))
+			elif s.kind == "mine" and s.ai.has("ttl"):
+				# A laid mine: a faint ring while it arms, a pulsing red one once live.
+				var armed: bool = int(s.ai.ttl) - world.tick <= int(38.5 * SimWorld.TICK_RATE)
+				var a := (0.35 + 0.25 * sin(t * 8.0)) if armed else 0.12
+				draw_arc(s.pos, 34.0, 0.0, TAU, 24, Color(1.0, 0.3, 0.22, a), 1.5)
+			elif s.kind == "boss" or s.team == 1:
+				_draw_health(s)
+				if s.name == "Warlord":
+					draw_string(font, s.pos + Vector2(-110, -s.radius - 20), "WARLORD", HORIZONTAL_ALIGNMENT_CENTER, 220, 14, Color(1.0, 0.45, 0.3, 0.6 + 0.3 * sin(t * 4.0)))
+				if s.kind == "outpost":
+					draw_string(font, s.pos + Vector2(-110, -s.radius - 20), s.name.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 220, 13, Color(ShipArt.team_tint(1, s.kind, -1, s.faction), 0.85))
+				if s.ai.get("charging", false):
+					# A rammer coming in: red chevrons ahead of its prow.
+					for k in 3:
+						var off := s.radius + 18.0 + 14.0 * k + fmod(t * 60.0, 14.0)
+						var tip := s.pos + s.f * off
+						var side := s.f.orthogonal() * 9.0
+						draw_polyline(PackedVector2Array([tip - s.f * 8.0 + side, tip, tip - s.f * 8.0 - side]), Color(1.0, 0.3, 0.2, 0.75 - 0.2 * k), 2.0)
+				if s.ace >= 0:
+					# Wanted: a gold ring and the captain's name.
+					var pulse := 0.55 + 0.25 * sin(t * 3.0)
+					draw_arc(s.pos, s.radius + 18.0, 0.0, TAU, 48, Color(1.0, 0.82, 0.3, pulse * 0.6), 2.0)
+					draw_string(font, s.pos + Vector2(-90, -s.radius - 26), "WANTED  " + s.name.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 180, 13, Color(1.0, 0.82, 0.3, 0.9))
+			elif s.kind == "civilian" and SimEscort.is_escort(world, s):
+				draw_string(font, s.pos + Vector2(-110, -s.radius - 14), "%s  ·  ESCORT" % s.name.to_upper(),
+					HORIZONTAL_ALIGNMENT_CENTER, 220, 13, Color(ShipArt.CIVILIAN_TINT, 0.85))
+				_draw_health(s)
+			elif s.kind == "civilian":
+				var saved: bool = world.distress.get("state", "") == "saved"
+				draw_string(font, s.pos + Vector2(-110, -s.radius - 14), ("%s  ·  THANK YOU" if saved else "%s  ·  MAYDAY") % s.name.to_upper(),
+					HORIZONTAL_ALIGNMENT_CENTER, 220, 13, Color(ShipArt.CIVILIAN_TINT, 0.6 + (0.0 if saved else 0.3 * sin(t * 6.0))))
+				_draw_health(s)
+			elif s.kind == "wingman":
+				draw_string(font, s.pos + Vector2(-80, -s.radius - 12), "%s  ·  WINGMAN" % s.name.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 160, 12, Color(ShipArt.WINGMAN_TINT, 0.75))
+				_draw_health(s)
+			elif s.kind == "player" and s.owner >= 0 and s.owner != me:
+				var col := ShipArt.team_tint(0, "", s.owner)
+				draw_string(font, s.pos + Vector2(-60, -s.radius - 12), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, col)
+				_draw_health(s)
+	_draw_tows()
+	for sh in world.shots:
+		if vis.has_point(sh.pos):
+			_draw_shot(sh)
+	_draw_pods()
+	_draw_debris(vis)
+
+
+func _visible_rect() -> Rect2:
+	var size := get_viewport_rect().size / camera.zoom
+	var c := camera.get_screen_center_position()
+	return Rect2(c - size * 0.5, size).grow(120.0)
+
+
+func _draw_health(s: SimShip) -> void:
+	var f := s.hp_fraction()
+	if f > 0.995 and not flashes.has(s.id):
+		return
+	var w := clampf(s.radius * 1.4, 40.0, 220.0)
+	var p := s.pos + Vector2(-w * 0.5, s.radius + 10.0)
+	draw_rect(Rect2(p, Vector2(w, 4)), Color(0, 0, 0, 0.6))
+	draw_rect(Rect2(p, Vector2(w * f, 4)), ShipArt.team_tint(s.team, s.kind, s.owner, s.faction))
+
+
+func _draw_station() -> void:
+	var amber := UiTheme.ACCENT
+	var metal := Color(0.2, 0.205, 0.21)
+	var dark := Color(0.09, 0.09, 0.095)
+	var hi := Color(0.38, 0.38, 0.37)
+	# Safe zone and docking ring: faint, like a traffic-control overlay.
+	# Station space: the edge of the guns' cover, where the goal list's first step ends.
+	draw_arc(Vector2.ZERO, SimWorld.SAFE_RADIUS, 0, TAU, 160, Color(amber, 0.16), 2.0)
+	draw_string(ThemeDB.fallback_font, Vector2(-70, -SimWorld.SAFE_RADIUS - 10.0), "STATION SPACE", HORIZONTAL_ALIGNMENT_CENTER, 140, 16, Color(amber, 0.35))
+	var dash := 48
+	for i in dash:
+		var a0 := TAU * i / dash + t * 0.1
+		draw_arc(Vector2.ZERO, SimWorld.DOCK_RADIUS, a0, a0 + TAU / dash * 0.35, 4, Color(amber, 0.28), 2.0)
+	# Long solar wings on a fixed spine.
+	for side in [-1.0, 1.0]:
+		for k in 3:
+			var x0: float = side * (80.0 + 64.0 * k)
+			var r := Rect2(Vector2(minf(x0, x0 + side * 56.0), -262), Vector2(56, 34))
+			draw_rect(r, Color(0.1, 0.12, 0.15))
+			for j in 4:
+				draw_line(Vector2(r.position.x, r.position.y + 8.5 * j), Vector2(r.end.x, r.position.y + 8.5 * j), Color(0.2, 0.24, 0.28), 1.0)
+			draw_rect(r, Color(0.3, 0.32, 0.34), false, 1.0)
+	draw_rect(Rect2(-280, -247, 560, 4), metal)
+	draw_rect(Rect2(-4, -247, 8, 185), metal)
+	# Truss arms out to the docking modules, turning slowly.
+	for i in 4:
+		var a := t * 0.15 + TAU * i / 4.0
+		var dir := Vector2(cos(a), sin(a))
+		var p := dir.orthogonal()
+		var e0 := dir * 66.0
+		var e1 := dir * 150.0
+		draw_line(e0 + p * 7, e1 + p * 6, hi, 2.0)
+		draw_line(e0 - p * 7, e1 - p * 6, hi, 2.0)
+		for k in 6:
+			var u := float(k) / 6.0
+			var u2 := float(k + 1) / 6.0
+			var w := lerpf(7.0, 6.0, u)
+			draw_line(e0.lerp(e1, u) + p * w, e0.lerp(e1, u2) - p * w, Color(hi, 0.6), 1.0)
+		# Docking module: a plated block with a lit bay and nav lights.
+		var c := dir * 168.0
+		var box := PackedVector2Array([c + dir * 18 + p * 16, c + dir * 18 - p * 16, c - dir * 18 - p * 16, c - dir * 18 + p * 16])
+		draw_colored_polygon(box, metal)
+		box.append(box[0])
+		draw_polyline(box, dark, 2.0)
+		draw_line(c - dir * 18 + p * 16, c + dir * 18 + p * 16, hi, 1.0)
+		var bay := PackedVector2Array([c + dir * 18 + p * 8, c + dir * 18 - p * 8, c + dir * 8 - p * 8, c + dir * 8 + p * 8])
+		draw_colored_polygon(bay, Color(amber, 0.35 + 0.1 * sin(t * 2.0 + i)))
+		var blink := 1.0 if fmod(t * 0.8 + i * 0.25, 1.0) < 0.12 else 0.15
+		draw_circle(c + dir * 20 + p * 17, 2.5, Color(1.0, 0.25, 0.2, blink))
+		draw_circle(c + dir * 20 - p * 17, 2.5, Color(0.3, 1.0, 0.45, blink))
+	# The habitat drum: a spinning ring of plated segments with lit windows.
+	draw_circle(Vector2.ZERO, 66, dark)
+	var segs := 16
+	for i in segs:
+		var a0 := -t * 0.3 + TAU * i / segs
+		var a1 := a0 + TAU / segs * 0.9
+		draw_arc(Vector2.ZERO, 58, a0, a1, 6, metal, 14.0)
+		if (i * 7) % 3 != 0:
+			draw_arc(Vector2.ZERO, 58, a0 + 0.08, a1 - 0.08, 4, Color(1.0, 0.82, 0.5, 0.55), 2.0)
+	draw_arc(Vector2.ZERO, 66, 0, TAU, 64, hi, 1.5)
+	draw_arc(Vector2.ZERO, 50, 0, TAU, 64, Color(0.05, 0.05, 0.05), 2.0)
+	# Spokes and hub.
+	for i in 3:
+		var a := -t * 0.3 + TAU * i / 3.0
+		draw_line(Vector2.from_angle(a) * 20.0, Vector2.from_angle(a) * 50.0, metal, 5.0)
+	draw_circle(Vector2.ZERO, 22, metal)
+	draw_arc(Vector2.ZERO, 22, 0, TAU, 32, hi, 1.5)
+	draw_circle(Vector2.ZERO, 9, Color(amber, 0.55 + 0.15 * sin(t * 2.0)))
+	draw_string(font, Vector2(-80, -84), "KESTREL-9 STATION", HORIZONTAL_ALIGNMENT_CENTER, 160, 12, Color(amber, 0.55))
+
+
+## A survey beacon for the station's job: a blinking buoy with a capture ring.
+func _draw_beacon(vis: Rect2) -> void:
+	var c: Dictionary = world.contract
+	var jump: bool = c.get("kind", "") == "escort"
+	if not (c.get("kind", "") == "beacon" or jump) or int(c.have) >= int(c.need):
+		return
+	var at := Vector2(float(c.x), float(c.y))
+	if not vis.grow(300.0).has_point(at):
+		return
+	var col := Color(0.62, 0.78, 0.8)
+	var ring := SimEscort.ARRIVE if jump else 260.0
+	var dash := 36
+	for i in dash:
+		var a0 := TAU * i / dash - t * 0.2
+		draw_arc(at, ring, a0, a0 + TAU / dash * 0.45, 4, Color(col, 0.35), 2.0)
+	var ping := fmod(t * 0.6, 1.0)
+	draw_arc(at, 30.0 + ping * 200.0, 0, TAU, 40, Color(col, 0.4 * (1.0 - ping)), 2.0)
+	var pts := PackedVector2Array([at + Vector2(0, -22), at + Vector2(16, 0), at + Vector2(0, 22), at + Vector2(-16, 0)])
+	draw_colored_polygon(pts, Color(0.06, 0.1, 0.16))
+	pts.append(pts[0])
+	draw_polyline(pts, Color(col, 0.9), 2.0)
+	draw_circle(at, 5.0, Color(1.0, 1.0, 1.0, 0.5 + 0.5 * sin(t * 6.0)))
+	draw_string(font, at + Vector2(-80, 46), "JUMP POINT" if jump else "SURVEY BEACON", HORIZONTAL_ALIGNMENT_CENTER, 160, 13, Color(col, 0.8))
+
+
+func _draw_pickup(p: SimPickup) -> void:
+	var fade := clampf(p.ttl / 5.0, 0.2, 1.0)
+	if p.kind == "blueprint":
+		var r := 11.0 + 2.0 * sin(t * 5.0)
+		draw_rect(Rect2(p.pos - Vector2(r, r), Vector2(r, r) * 2), Color(0.05, 0.2, 0.25, 0.8))
+		draw_rect(Rect2(p.pos - Vector2(r, r), Vector2(r, r) * 2), Color(0.45, 0.92, 0.86), false, 2.0)
+		draw_string(font, p.pos + Vector2(-6, 6), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.6, 1, 1))
+		return
+	var size := 3.0 + minf(float(p.value), 12.0) * 0.45
+	var a := t * 3.0 + float(p.id)
+	var d := Vector2(cos(a), sin(a)) * size
+	var pts := PackedVector2Array([p.pos + d, p.pos + d.orthogonal() * 0.6, p.pos - d, p.pos - d.orthogonal() * 0.6])
+	draw_colored_polygon(pts, Color(1.0, 0.8, 0.3, fade))
+
+
+func _draw_shot(sh: SimShot) -> void:
+	var col := Color(1.0, 0.95, 0.6) if sh.team == 0 else Color(1.0, 0.45, 0.3)
+	var dir := sh.vel.normalized()
+	match sh.kind:
+		"cannon":
+			# A tracer: a long dim tail and a short hot head.
+			var tc := Color(1.0, 0.78, 0.45) if sh.team == 0 else Color(1.0, 0.42, 0.28)
+			draw_line(sh.pos - dir * 30.0, sh.pos - dir * 8.0, Color(tc, 0.3), 2.0)
+			draw_line(sh.pos - dir * 9.0, sh.pos, Color(1.0, 0.95, 0.85) if sh.team == 0 else tc.lightened(0.3), 3.0)
+		"flak":
+			draw_circle(sh.pos, 2.5, col)
+		"pdc":
+			draw_line(sh.pos - dir * 6.0, sh.pos, Color(col, 0.8), 1.5)
+		"rocket":
+			var rcol := Color(1.0, 0.65, 0.35) if sh.team == 0 else Color(1.0, 0.45, 0.3)
+			draw_line(sh.pos - dir * 10.0, sh.pos + dir * 4.0, rcol, 4.0)
+			draw_circle(sh.pos - dir * 11.0, 3.0, Color(1.0, 0.9, 0.5, 0.8))
+		"rail":
+			var rc := Color(0.66, 0.84, 0.82) if sh.team == 0 else Color(1.0, 0.6, 0.9)
+			draw_line(sh.pos - dir * 70.0, sh.pos, Color(rc, 0.35), 5.0)
+			draw_line(sh.pos - dir * 40.0, sh.pos, rc, 2.5)
+		"ion":
+			var ic := Color(0.55, 0.78, 0.8) if sh.team == 0 else Color(0.8, 0.5, 1.0)
+			draw_circle(sh.pos, 5.0, Color(ic, 0.3))
+			draw_circle(sh.pos, 2.5, ic.lightened(0.4))
+			draw_line(sh.pos - dir * 14.0, sh.pos, Color(ic, 0.5), 2.0)
+		"missile":
+			var p := dir.orthogonal()
+			var tri := PackedVector2Array([sh.pos + dir * 8.0, sh.pos - dir * 6.0 + p * 4.0, sh.pos - dir * 6.0 - p * 4.0])
+			draw_colored_polygon(tri, Color(0.62, 0.62, 0.6))
+			draw_circle(sh.pos - dir * 7.0, 2.5, Color(1.0, 0.75, 0.4) if sh.team == 0 else Color(1.0, 0.4, 0.3))
+		_:
+			draw_circle(sh.pos, 2.0, col)
+
+
+## Dust and nebula banks, on their own layer under the smoke.
+func _draw_backdrop() -> void:
+	if world == null:
+		return
+	var vis := _visible_rect()
+	_draw_dust(vis)
+	_draw_nebula(vis)
+	_draw_storms(vis)
+
+
+## Nebula sectors fill with slow banks of dust and gas.
+func _draw_nebula(vis: Rect2) -> void:
+	var S := SimWorld.SECTOR
+	var x0 := int(floor(vis.position.x / S)) - 1
+	var y0 := int(floor(vis.position.y / S)) - 1
+	var x1 := int(floor(vis.end.x / S)) + 1
+	var y1 := int(floor(vis.end.y / S)) + 1
+	if (x1 - x0) * (y1 - y0) > 64:
+		return
+	for sy in range(y0, y1 + 1):
+		for sx in range(x0, x1 + 1):
+			var sc := Vector2i(sx, sy)
+			if not world.nebula_at(sc):
+				continue
+			var r := SimRng.new(SimRng.hash3(77, sx, sy))
+			# One hue per patch of nebula: cold teal gas or warm rust dust.
+			var hue := Color(0.16, 0.42, 0.48) if SimRng.hash3(78, int(floor(sx / 2.0)), int(floor(sy / 2.0))) % 2 == 0 else Color(0.55, 0.32, 0.2)
+			for i in 8:
+				# Draw every random number first, so a bank's look doesn't depend on what's on screen.
+				var p := (Vector2(sc) + Vector2(r.range_f(0.0, 1.0), r.range_f(0.0, 1.0))) * S
+				var rad := r.range_f(380.0, 760.0)
+				var bright := r.range_f(0.7, 1.25)
+				var alpha := r.range_f(0.22, 0.4)
+				var drift := Vector2(sin(t * 0.05 + i), cos(t * 0.04 + i * 1.7)) * 40.0
+				var dark := i >= 6
+				if not vis.grow(rad).has_point(p):
+					continue
+				var col := Color(0.02, 0.02, 0.025, 0.4) if dark else Color(hue * bright, alpha)
+				backdrop.draw_texture_rect(smoke.glow, Rect2(p + drift - Vector2(rad, rad), Vector2(rad, rad) * 2.0), false, col)
+
+
+## Ion storm sectors: a cold violet haze, lit now and then by arcs of discharge.
+func _draw_storms(vis: Rect2) -> void:
+	var S := SimWorld.SECTOR
+	var x0 := int(floor(vis.position.x / S)) - 1
+	var y0 := int(floor(vis.position.y / S)) - 1
+	var x1 := int(floor(vis.end.x / S)) + 1
+	var y1 := int(floor(vis.end.y / S)) + 1
+	if (x1 - x0) * (y1 - y0) > 64:
+		return
+	for sy in range(y0, y1 + 1):
+		for sx in range(x0, x1 + 1):
+			var sc := Vector2i(sx, sy)
+			if not world.storm_at(sc):
+				continue
+			var r := SimRng.new(SimRng.hash3(91, sx, sy))
+			for i in 7:
+				var p := (Vector2(sc) + Vector2(r.range_f(0.0, 1.0), r.range_f(0.0, 1.0))) * S
+				var rad := r.range_f(420.0, 800.0)
+				var alpha := r.range_f(0.3, 0.5)
+				var phase := r.range_f(0.0, 6.28)
+				if not vis.grow(rad).has_point(p):
+					continue
+				var pulse := 0.8 + 0.2 * sin(t * 0.7 + phase)
+				var col := Color(0.32, 0.36, 0.85, alpha * pulse) if i % 3 != 2 else Color(0.5, 0.25, 0.7, alpha * pulse)
+				backdrop.draw_texture_rect(smoke.glow, Rect2(p - Vector2(rad, rad), Vector2(rad, rad) * 2.0), false, col)
+				# Discharge: a jagged arc that flickers for a moment every few seconds.
+				var cycle := fmod(t * 0.6 + phase, 2.5)
+				if cycle < 0.18:
+					var ar := SimRng.new(SimRng.hash3(sx * 31 + i, sy, int(t * 0.6 + phase)))
+					var a := p + Vector2(ar.range_f(-rad, rad), ar.range_f(-rad, rad)) * 0.5
+					var dir := Vector2.from_angle(ar.range_f(0.0, 6.28))
+					var pts := PackedVector2Array([a])
+					for k in 9:
+						a += dir * ar.range_f(30.0, 70.0) + dir.orthogonal() * ar.range_f(-35.0, 35.0)
+						pts.append(a)
+					var fl := 1.0 - cycle / 0.18
+					backdrop.draw_polyline(pts, Color(0.55, 0.65, 1.0, 0.35 * fl), 7.0)
+					backdrop.draw_polyline(pts, Color(0.85, 0.9, 1.0, 0.9 * fl), 2.0)
+
+
+## Tow cables: a sagging line when slack, a straight one when taut.
+func _draw_tows() -> void:
+	for i in world.players.size():
+		var s := world.player_ship(i)
+		if s == null or s.tow < 0:
+			continue
+		var w := world.get_ship(s.tow)
+		if w == null:
+			continue
+		var a := s.pos - s.f * s.radius * 0.6
+		var b := w.pos
+		var d := b - a
+		var rope := s.radius + w.radius + SimWorld.TOW_SLACK
+		var sag := clampf(1.0 - d.length() / rope, 0.0, 1.0) * 40.0
+		var pts := PackedVector2Array()
+		for k in 13:
+			var u := float(k) / 12.0
+			pts.append(a + d * u + d.orthogonal().normalized() * sin(u * PI) * sag)
+		draw_polyline(pts, Color(0.05, 0.05, 0.05, 0.8), 4.0, true)
+		draw_polyline(pts, Color(0.62, 0.6, 0.55, 0.9), 1.6, true)
+		draw_circle(b, 4.0, Color(UiTheme.ACCENT, 0.6 + 0.3 * sin(t * 5.0)))
+
+
+## Faint specks fixed in the world, so speed and drift are easy to feel.
+func _draw_dust(vis: Rect2) -> void:
+	var tile := 400.0
+	var x0 := int(floor(vis.position.x / tile))
+	var y0 := int(floor(vis.position.y / tile))
+	var x1 := int(floor(vis.end.x / tile))
+	var y1 := int(floor(vis.end.y / tile))
+	if (x1 - x0) * (y1 - y0) > 200:
+		return
+	var tier := SimWorld.tier_at(camera.get_screen_center_position())
+	var col := Color(0.5, 0.7, 0.9, 0.35).lerp(Color(0.9, 0.5, 0.5, 0.35), clampf(tier / 5.0, 0.0, 1.0))
+	for ty in range(y0, y1 + 1):
+		for tx in range(x0, x1 + 1):
+			var h := SimRng.hash3(tx, ty, 4242)
+			for i in 6:
+				h = SimRng.mix(h + i)
+				var p := Vector2(tx * tile + float(h & 1023) / 1023.0 * tile, ty * tile + float((h >> 10) & 1023) / 1023.0 * tile)
+				var sz := 1.0 + float((h >> 20) & 3) * 0.5
+				backdrop.draw_rect(Rect2(p, Vector2(sz, sz)), col)
+
+
+# ---------------------------------------------------------------- asteroids
+
+var rock_shapes: Dictionary = {}
+var rock_flash: Dictionary = {}
+
+
+func _rock_shape(rk: SimRock) -> PackedVector2Array:
+	var key := rk.look * 1000 + int(rk.radius)
+	if rock_shapes.has(key):
+		return rock_shapes[key]
+	var r := SimRng.new(rk.look + 1)
+	var n := 9 + int(rk.radius / 10.0)
+	var pts := PackedVector2Array()
+	for i in n:
+		var a := TAU * (float(i) + r.range_f(-0.3, 0.3)) / float(n)
+		var d := rk.radius * r.range_f(0.86, 1.08)
+		pts.append(Vector2(cos(a), sin(a)) * d)
+	rock_shapes[key] = pts
+	return pts
+
+
+func _draw_rock(rk: SimRock) -> void:
+	var base := _rock_shape(rk)
+	var spin := t * (0.05 + float(rk.look % 7) * 0.012) * (1.0 if rk.look % 2 == 0 else -1.0)
+	var c := cos(spin)
+	var sn := sin(spin)
+	var pts := PackedVector2Array()
+	for v in base:
+		pts.append(rk.pos + Vector2(v.x * c - v.y * sn, v.x * sn + v.y * c))
+	var fl: float = rock_flash.get(rk.id, 0.0)
+	var deep := clampf(rk.tier / 5.0, 0.0, 1.0)
+	var fill := Color(0.1, 0.095, 0.09).lerp(Color(0.13, 0.08, 0.07), deep).lerp(Color(0.35, 0.3, 0.28), fl * 0.5)
+	var edge := Color(0.3, 0.28, 0.26).lerp(Color(0.4, 0.26, 0.22), deep).lerp(Color(1, 0.9, 0.8), fl)
+	var lit := Color(0.62, 0.57, 0.5).lerp(Color(0.7, 0.48, 0.38), deep).lerp(Color(1, 0.9, 0.8), fl)
+	draw_colored_polygon(pts, fill)
+	pts.append(pts[0])
+	draw_polyline(pts, edge, 1.5, true)
+	# Sunlit rim on the faces turned toward the star (upper left, like the planets).
+	for i in pts.size() - 1:
+		var seg := pts[i + 1] - pts[i]
+		var n := Vector2(seg.y, -seg.x).normalized()
+		var k := n.dot(Vector2(-0.6, -0.8))
+		if k > 0.2:
+			draw_line(pts[i], pts[i + 1], Color(lit, k), 2.0, true)
+	# A few craters, then cracks as it takes damage.
+	var r := SimRng.new(rk.look + 7)
+	for i in 1 + int(rk.radius / 30.0):
+		var off := Vector2(r.range_f(-0.5, 0.5), r.range_f(-0.5, 0.5)) * rk.radius
+		off = Vector2(off.x * c - off.y * sn, off.x * sn + off.y * c)
+		draw_arc(rk.pos + off, rk.radius * r.range_f(0.1, 0.2), 0.0, TAU, 10, edge * Color(1, 1, 1, 0.35), 1.5)
+	var dmg := 1.0 - rk.hp / rk.max_hp
+	if dmg > 0.15:
+		var cracks := int(dmg * 5.0)
+		for i in cracks:
+			var a := spin + r.range_f(0.0, TAU)
+			var p0 := rk.pos + Vector2(cos(a), sin(a)) * rk.radius * 0.95
+			var p1 := rk.pos + Vector2(cos(a + 0.4), sin(a + 0.4)) * rk.radius * r.range_f(0.2, 0.5)
+			draw_line(p0, p1, Color(1.0, 0.75, 0.45, 0.35 + dmg * 0.4), 1.5)
+	if rk.rich:
+		# Glinting metal veins.
+		var vr := SimRng.new(rk.look + 99)
+		for i in 2 + int(rk.radius / 25.0):
+			var a := spin + vr.range_f(0.0, TAU)
+			var p0 := rk.pos + Vector2(cos(a), sin(a)) * rk.radius * vr.range_f(0.1, 0.5)
+			var p1 := p0 + Vector2(cos(a + 1.2), sin(a + 1.2)) * rk.radius * vr.range_f(0.25, 0.45)
+			var glint := 0.55 + 0.35 * sin(t * 3.0 + float(i) * 1.7 + float(rk.look % 11))
+			draw_line(p0, p1, Color(1.0, 0.82, 0.3, glint), 2.5)
+		draw_polyline(pts, Color(1.0, 0.8, 0.35, 0.35), 1.0, true)
+
+
+# ---------------------------------------------------------------- escape pods
+
+## [from, start time, player]: pods racing home after a ship is lost.
+var pods: Array = []
+
+
+func _pod_k(pod: Array) -> float:
+	return (t - float(pod[1])) / SimWorld.RESPAWN_TIME
+
+
+func pod_pos(player: int) -> Vector2:
+	for pod in pods:
+		if pod[2] == player and _pod_k(pod) < 1.0:
+			var k := clampf(_pod_k(pod), 0.0, 1.0)
+			var e := k * k * (3.0 - 2.0 * k)
+			return (pod[0] as Vector2).lerp(Vector2(0, 40), e)
+	return Vector2.INF
+
+
+func _draw_pods() -> void:
+	var keep: Array = []
+	for pod in pods:
+		var k := _pod_k(pod)
+		if k >= 1.0:
+			continue
+		keep.append(pod)
+		var p := pod_pos(pod[2])
+		var dir := (Vector2(0, 40) - (pod[0] as Vector2)).normalized()
+		var col := ShipArt.team_tint(0, "", pod[2])
+		for i in 8:
+			var tp := p - dir * float(i) * 14.0
+			draw_circle(tp, 5.0 - i * 0.5, Color(col, 0.5 - i * 0.06))
+		draw_circle(p, 6.0, Color(1, 1, 1))
+		draw_arc(p, 9.0, 0.0, TAU, 16, col, 2.0)
+	pods = keep
+
+
+# ---------------------------------------------------------------- debris
+
+## Broken-off parts tumbling away: [pos, vel, angle, spin, life, part, tint]
+var debris: Array = []
+const DEBRIS_LIFE := 3.0
+
+
+func _add_debris(p: Vector2, vel: Vector2, f: Vector2, part: String, tint: Color) -> void:
+	if debris.size() > 160:
+		debris.pop_front()
+	var kick := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 70.0
+	debris.append([p, vel + kick, ShipArt.heading_angle(f), randf_range(-3.0, 3.0), DEBRIS_LIFE, part, tint.darkened(0.35)])
+
+
+func _draw_debris(vis: Rect2) -> void:
+	var dt := get_process_delta_time()
+	var keep: Array = []
+	for d in debris:
+		d[4] -= dt
+		if d[4] <= 0.0:
+			continue
+		d[1] = (d[1] as Vector2) * (1.0 - 0.6 * dt)
+		d[0] += d[1] * dt
+		d[2] += d[3] * dt
+		keep.append(d)
+		if not vis.has_point(d[0]):
+			continue
+		var k: float = clampf(d[4] / 1.2, 0.0, 1.0)
+		draw_set_transform(d[0], d[2], Vector2.ONE * (0.4 + 0.6 * k))
+		ShipArt.draw_part(self, d[5], Vector2.ZERO, d[6], t, Vector2(0, -1), 0.0, 0.25)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	debris = keep

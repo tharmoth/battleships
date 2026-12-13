@@ -1,0 +1,1716 @@
+## Entry point: wires the simulation to the screen, keyboard and mouse.
+## Steps the world at a fixed 60 Hz in _physics_process.
+extends Node
+
+const SAVE_PATH := "user://battleships_save.json"
+const SETTINGS_PATH := "user://battleships_settings.json"
+
+enum Mode { TITLE, PLAYING }
+
+var mode := Mode.TITLE
+var world: SimWorld
+var me := 0
+var paused := false
+var menu_open := false
+var pending_actions: Array = []
+var tank_controls := false
+var muted := false
+var music_on := true
+var shake_on := true
+## Tick before which faction pilots keep quiet on the comms (so the feed isn't spam).
+var chatter_quiet := 0
+## Warned about minelayers this sortie.
+var mine_warned := false
+## Set when a towed hulk is sold, shown in the sortie report.
+var salvage_note := ""
+## Effects level: 0 = shake and film grade, 1 = film grade only, 2 = neither.
+var fx_level := 0
+var post: ColorRect
+## Best arena wave reached on this device.
+var arena_best := 0
+## The day number of the daily challenge being flown, or -1.
+var daily_day := -1
+## Best wave in a daily challenge, and the day it was flown.
+var daily_best_day := -1
+var daily_best_wave := 0
+## The captain's chosen paint (index into ShipArt.PAINTS, -1 for the seat's colour).
+var paint := -1
+## 0 relaxed, 1 normal, 2 hard (applies to every campaign you host).
+var difficulty := 1
+
+var starfield: Starfield
+var view: WorldView
+var ui_root: Control
+var hud: Hud
+var shipyard: Shipyard
+var menu: TitleMenu
+var online_panel: OnlinePanel
+var net: NetSession = null
+var relay_url := "ws://localhost:8765"
+var net_wait := 0.0
+var sfx: Sfx
+var last_state := ""
+var design_slots: Array = [[], [], []]
+
+
+## Small screens (phones held sideways, tiny windows) get a smaller design size,
+## so text stays readable instead of shrinking to a few pixels.
+var rotate_note: ColorRect = null
+## When the last "clamps locked" note showed (it repeats while autopilot keeps trying).
+var refused_ms := -100000
+
+
+func _fit_screen() -> void:
+	var root := get_tree().root
+	var px := Vector2(DisplayServer.window_get_size())
+	var dpr := maxf(1.0, DisplayServer.screen_get_scale())
+	var css := px / dpr
+	# The yard needs about 1070 design pixels across, so small sizes stay 1088 wide
+	# and only lose height (expand aspect adds width back on wide phones).
+	var want := Vector2i(1280, 720)
+	if css.y < 470.0 or css.x < 720.0:
+		want = Vector2i(1088, 540)
+	elif css.y < 600.0 or css.x < 1000.0:
+		want = Vector2i(1088, 612)
+	if root.content_scale_size != want:
+		root.content_scale_size = want
+	# A phone held upright can't fit the yard or the HUD: ask for it sideways.
+	var upright := css.y > css.x * 1.1 and css.x < 700.0
+	if upright and rotate_note == null:
+		var layer := CanvasLayer.new()
+		layer.layer = 100
+		add_child(layer)
+		rotate_note = ColorRect.new()
+		rotate_note.color = Color(0.01, 0.015, 0.03, 0.96)
+		rotate_note.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		layer.add_child(rotate_note)
+		rotate_note.visible = false
+		var l := Label.new()
+		l.text = "BATTLESHIPS\n\nTurn your phone sideways to play"
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_font_override("font", UiTheme.font())
+		l.add_theme_font_size_override("font_size", 44)
+		l.add_theme_color_override("font_color", Color(0.95, 0.68, 0.3))
+		l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		rotate_note.add_child(l)
+	if rotate_note != null:
+		if upright and not rotate_note.visible and mode == Mode.PLAYING and not menu_open and world != null:
+			_open_pause()
+		rotate_note.visible = upright
+
+
+func _ready() -> void:
+	# Everything drawn by hand (HUD, map, labels in space) uses the terminal face too.
+	ThemeDB.fallback_font = UiTheme.font()
+	get_tree().root.size_changed.connect(_fit_screen)
+	_fit_screen()
+	_setup_input()
+	_load_settings()
+	var bg := CanvasLayer.new()
+	bg.layer = -10
+	add_child(bg)
+	starfield = Starfield.new()
+	bg.add_child(starfield)
+	view = WorldView.new()
+	add_child(view)
+	starfield.view = view
+	# A film grade over the world (not over the menus and HUD).
+	var post_layer := CanvasLayer.new()
+	post_layer.layer = 5
+	add_child(post_layer)
+	post = ColorRect.new()
+	post.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pm := ShaderMaterial.new()
+	pm.shader = preload("res://assets/shaders/post.gdshader")
+	post.material = pm
+	post_layer.add_child(post)
+	var ui := CanvasLayer.new()
+	ui.layer = 10
+	add_child(ui)
+	ui_root = Control.new()
+	ui_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_root.theme = UiTheme.build()
+	ui.add_child(ui_root)
+	hud = Hud.new()
+	ui_root.add_child(hud)
+	map_view = MapView.new()
+	ui_root.add_child(map_view)
+	hud.map = map_view
+	touch = TouchControls.new()
+	ui_root.add_child(touch)
+	touch.hide()
+	touch.pressed_button.connect(_on_touch_button)
+	shipyard = Shipyard.new()
+	ui_root.add_child(shipyard)
+	shipyard.hide()
+	shipyard.launch_requested.connect(_on_launch)
+	shipyard.menu_requested.connect(_open_pause)
+	shipyard.license_requested.connect(func(): pending_actions.append({"type": "buy_license", "player": me}))
+	shipyard.wingman_requested.connect(func(): pending_actions.append({"type": "hire_wingman", "player": me}))
+	shipyard.rerun_requested.connect(func(): _start_arena(daily_day >= 0))
+	shipyard.perk_requested.connect(func(id): pending_actions.append({"type": "pick_perk", "player": me, "id": id}))
+	shipyard.upgrade_requested.connect(func(id): pending_actions.append({"type": "buy_upgrade", "player": me, "id": id}))
+	shipyard.paint_requested.connect(func(pn: int):
+		paint = pn
+		_save_settings()
+		pending_actions.append({"type": "paint", "player": me, "paint": pn}))
+	shipyard.skip_job_requested.connect(func(): pending_actions.append({"type": "skip_contract", "player": me}))
+	shipyard.slots_changed.connect(func(sl: Array):
+		design_slots = sl.duplicate(true)
+		_save())
+	menu = TitleMenu.new()
+	ui_root.add_child(menu)
+	menu.continue_pressed.connect(func(): _start(true))
+	menu.new_game_pressed.connect(func(): _start(false))
+	menu.arena_pressed.connect(_start_arena)
+	menu.daily_pressed.connect(func(): _start_arena(true))
+	menu.resume_pressed.connect(_resume)
+	menu.abandon_pressed.connect(func():
+		pending_actions.append({"type": "eject", "player": me})
+		_resume())
+	menu.quit_to_title.connect(_quit_to_title)
+	menu.controls_toggled.connect(_toggle_controls)
+	menu.sound_toggled.connect(_cycle_sound)
+	menu.difficulty_toggled.connect(_cycle_difficulty)
+	menu.shake_toggled.connect(func():
+		fx_level = (fx_level + 1) % 3
+		_apply_fx()
+		_save_settings())
+	menu.online_pressed.connect(func():
+		menu.hide()
+		online_panel.open(relay_url))
+	help_panel = HelpPanel.new()
+	ui_root.add_child(help_panel)
+	help_panel.hide()
+	menu.help_pressed.connect(func():
+		menu.hide()
+		help_panel.open())
+	menu.records_pressed.connect(func():
+		menu.hide()
+		help_panel.open_records(world.profile() if paused_mode_menu() else _read_save(), not paused_mode_menu()))
+	help_panel.export_requested.connect(_export_save)
+	help_panel.import_requested.connect(_import_save)
+	help_panel.closed.connect(func():
+		help_panel.hide()
+		if paused_mode_menu():
+			menu.show_pause(net != null, world.arena)
+		else:
+			_show_title(FileAccess.file_exists(SAVE_PATH)))
+	online_panel = OnlinePanel.new()
+	ui_root.add_child(online_panel)
+	online_panel.hide()
+	online_panel.back_requested.connect(func():
+		online_panel.hide()
+		_show_title(FileAccess.file_exists(SAVE_PATH)))
+	online_panel.relay_changed.connect(func(u: String):
+		relay_url = u
+		_save_settings())
+	online_panel.start_requested.connect(_start_online)
+	menu.set_controls_label(_controls_text())
+	menu.set_sound_label(_sound_text())
+	menu.set_difficulty_label(_difficulty_text())
+	_apply_fx()
+	_web_params()
+	sfx = Sfx.new()
+	add_child(sfx)
+	sfx.muted = muted
+	music = Music.new()
+	add_child(music)
+	music.muted = muted or not music_on
+	# A quiet world turning behind the title screen.
+	world = SimWorld.new(1)
+	world.add_player("Captain")
+	view.set_world(world, 0)
+	hud.hide()
+	_show_title(FileAccess.file_exists(SAVE_PATH))
+	_debug_args()
+
+
+# ---------------------------------------------------------------- debug hooks
+
+var shot_path := ""
+var shot_frame := -1
+var bot := false
+var pilot: BotPilot = null
+var goals: Goals = null
+var music: Music = null
+var map_view: MapView = null
+var touch: TouchControls = null
+var help_panel: HelpPanel = null
+var was_critical := false
+## The sortie in flight: when it left, kills and blueprints at launch. Shown as a report on docking.
+var sortie := {}
+## Aces that have already taunted this captain (once a session each).
+var taunted: Array = []
+var medals_seen: Array = []
+## The world whose captain has had the first-launch briefing.
+var briefed: SimWorld = null
+var sortie_report := ""
+var frames := 0
+
+
+## Command-line hooks for automated screenshots and playtests:
+##   -- --autostart --launch --bot --shot=out.png --shot-frame=300 --pos=x,y
+## Others: --near-boss, --kill-boss (the boss dies at frame 100), --tow (a hulk to tow
+## at frame 60), --distress, --map, --hurt, --records, --arena, --unlock-all. These
+## poke the world directly, so never use them in a co-op game.
+func _debug_args() -> void:
+	var args := OS.get_cmdline_user_args()
+	for a in args:
+		if a.begins_with("--shot="):
+			shot_path = a.substr(7)
+		elif a.begins_with("--shot-frame="):
+			shot_frame = int(a.substr(13))
+		elif a.begins_with("--paint="):
+			paint = int(a.substr(8))
+		elif a.begins_with("--dock-at="):
+			dock_frame = int(a.substr(10))
+	bot = "--bot" in args
+	if "--records" in args:
+		menu.hide()
+		help_panel.open_records(world.profile())
+	if "--help-page" in args:
+		menu.hide()
+		help_panel.open()
+	if "--pad" in args:
+		pad_mode = true
+		_make_focusable(ui_root)
+	if "--autostart" in args or "--arena" in args or "--daily" in args:
+		if "--arena" in args or "--daily" in args:
+			_start_arena("--daily" in args)
+		else:
+			_start(false)
+		for a in args:
+			if a.begins_with("--bank="):
+				world.bank = int(a.substr(7))
+			elif a == "--unlock-all":
+				world.unlocks = Parts.ORDER.duplicate()
+				world.totals.kills = maxi(int(world.totals.kills), 5)
+			elif a == "--hulk":
+				shipyard.hulk = ShipDesign.to_array(EnemyDesigner.build(world.rng, 260, 1.5, "raider"))
+			elif a.begins_with("--job="):
+				for k in 40:
+					if str(world.contract.kind) == a.substr(6):
+						break
+					SimContracts.skip(world, me)
+		if "--wingman" in args:
+			world.players[me]["wing"] = SimWingman.budget(world, me)
+		_sync_screens(true)
+		if "--load-hulk" in args and not shipyard.hulk.is_empty():
+			shipyard._load_hulk.call_deferred()
+		if "--share" in args:
+			shipyard._open_share.call_deferred()
+		if "--launch" in args:
+			var ld := []
+			if "--drones" in args:
+				var dd := ShipDesign.starter()
+				dd[Vector2i(0, -2)] = "drone_bay"
+				dd[Vector2i(0, -3)] = "drone_bay"
+				world.unlocks = Parts.ORDER.duplicate()
+				world.bank = maxi(world.bank, 200)
+				ld = ShipDesign.to_array(dd)
+			if "--deep-parts" in args:
+				var dd := ShipDesign.starter()
+				dd[Vector2i(0, -2)] = "fusion"
+				dd[Vector2i(-1, -2)] = "ion"
+				dd[Vector2i(1, -2)] = "ion"
+				dd[Vector2i(-2, 0)] = "plate"
+				dd[Vector2i(2, 0)] = "plate"
+				world.unlocks = Parts.ORDER.duplicate()
+				world.bank = maxi(world.bank, 400)
+				ld = ShipDesign.to_array(dd)
+			pending_actions.append({"type": "launch", "player": me, "design": ld})
+		if "--near-boss" in args:
+			_debug_pos = world.boss_pos - world.boss_pos.normalized() * 1000.0
+		if "--distress" in args:
+			# A call comes in two seconds after launch, a few km out.
+			world.distress_next = world.tick + 120
+			if _debug_pos == Vector2.INF:
+				_debug_pos = Vector2(0, -3200)
+		if "--escort" in args:
+			world.contract = {"kind": "escort", "need": 1, "have": 0, "reward": 150, "x": 900.0, "y": -2300.0, "ace": -1}
+		if "--near-mines" in args:
+			for r in range(1, 12):
+				for x in range(-r, r + 1):
+					for y in range(-r, r + 1):
+						if _debug_pos == Vector2.INF and world.has_minefield(Vector2i(x, y)):
+							_debug_pos = (Vector2(x, y) + Vector2(0.5, 0.5)) * SimWorld.SECTOR + Vector2(0, 500)
+		if "--near-storm" in args:
+			for r in range(1, 14):
+				for x in range(-r, r + 1):
+					for y in range(-r, r + 1):
+						if _debug_pos == Vector2.INF and world.storm_at(Vector2i(x, y)):
+							_debug_pos = (Vector2(x, y) + Vector2(0.5, 0.5)) * SimWorld.SECTOR
+		if "--near-fort" in args:
+			for r in range(1, 12):
+				for x in range(-r, r + 1):
+					for y in range(-r, r + 1):
+						if _debug_pos == Vector2.INF and world.has_fort(Vector2i(x, y)):
+							_debug_pos = (Vector2(x, y) + Vector2(0.5, 0.5)) * SimWorld.SECTOR + Vector2(0, 420)
+		if "--near-job" in args:
+			var jp := Vector2(float(world.contract.x), float(world.contract.y))
+			_debug_pos = jp - jp.normalized() * 450.0
+		if "--near-ace" in args:
+			_debug_pos = world.ace_pos[0] - world.ace_pos[0].normalized() * 500.0
+		for a in args:
+			if a.begins_with("--waypoint="):
+				var wxy := a.substr(11).split(",")
+				map_view.waypoint = Vector2(float(wxy[0]), float(wxy[1]))
+			if a.begins_with("--pos="):
+				var xy := a.substr(6).split(",")
+				_debug_pos = Vector2(float(xy[0]), float(xy[1]))
+
+
+var _debug_pos := Vector2.INF
+var dock_frame := -1
+var perf := "--perf" in OS.get_cmdline_user_args()
+var perf_draw := 0
+var perf_n := 0
+
+
+func _process(_d: float) -> void:
+	frames += 1
+	_watch_frame_rate(_d)
+	if world != null:
+		ShipArt.local_player = me
+		ShipArt.paints.resize(world.players.size())
+		for i in world.players.size():
+			ShipArt.paints[i] = int(world.players[i].get("paint", -1))
+	_pad_focus()
+	shipyard.grid.pad_enabled = not menu_open and not help_panel.visible and not online_panel.visible and not shipyard.prize_open()
+	var flying: bool = mode == Mode.PLAYING and not menu_open and world.players[me].state == "flying"
+	if mode == Mode.PLAYING and not map_view.visible and not hud.visible and world.players[me].state != "docked":
+		hud.visible = true
+	if touch.visible != flying:
+		touch.visible = flying
+		touch.release_all()
+	if flying:
+		var ts := world.player_ship(me)
+		_note_storm(ts)
+		_note_engines(ts)
+		touch.show_dock = ts != null and ts.pos.length() < SimWorld.DOCK_RADIUS and hud.dock_worth
+		touch.show_cut = ts != null and ts.tow >= 0
+		if ts != null:
+			var burn := clampf(absf(ts.thrust) + absf(ts.strafe) * 0.6, 0.0, 1.0)
+			sfx.engine(burn * (1.3 if ts.boost and ts.energy > 1.0 else 1.0), _d)
+		else:
+			sfx.engine(0.0, _d)
+	else:
+		sfx.engine(0.0, _d)
+	hud.touch = touch.active
+	if _debug_pos != Vector2.INF and world != null and world.player_ship(me) != null:
+		world.player_ship(me).pos = _debug_pos
+		if "--map" in OS.get_cmdline_user_args():
+			map_view.world = world
+			map_view.me = me
+			map_view.show()
+		if "--hurt" in OS.get_cmdline_user_args():
+			var hs := world.player_ship(me)
+			for c in hs.cells:
+				hs.cells[c].hp = hs.cells[c].max * 0.25
+		view.camera.position = _debug_pos
+		view.camera.reset_smoothing()
+		_debug_pos = Vector2.INF
+	if frames == 90 and "--ping" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		var pp := world.player_ship(me).pos
+		pending_actions.append({"type": "ping", "player": me, "x": int(pp.x + 250), "y": int(pp.y - 120)})
+		pending_actions.append({"type": "ping", "player": me, "x": int(pp.x - 2500), "y": int(pp.y)})
+	if frames == 60 and net == null and "--rammer" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		var rs := world.player_ship(me)
+		var rd := EnemyDesigner.build(world.rng, 200, 2.2, "raider", "scrappers")
+		var top := 0
+		for c in rd:
+			if c.x == 0:
+				top = mini(top, c.y)
+		rd[Vector2i(0, top - 1)] = "prow"
+		var rr := world._spawn_enemy(rd, rs.pos + Vector2(600, -300), "raider", 2.2, Vector2i(999, 999))
+		rr.faction = "scrappers"
+		rr.ai["target"] = rs.id
+		rr.ai["hunt"] = true
+	if frames == 1300 and "--pause" in OS.get_cmdline_user_args() and mode == Mode.PLAYING:
+		_open_pause()
+	if frames == 60 and net == null and "--raid" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		world.totals.kills = maxi(int(world.totals.kills), 8)
+		world.raid_next = world.tick + 1
+	if frames == 70 and "--autopilot" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		_toggle_autopilot()
+	if frames == 60 and net == null and "--minelayer" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		var ms := world.player_ship(me)
+		var ml := world._spawn_enemy(EnemyDesigner.build(world.rng, 220, 2.4, "raider", "bastion"), ms.pos + Vector2(400, -200), "raider", 2.4, Vector2i(999, 999))
+		ml.faction = "bastion"
+		ml.ai["layer"] = true
+		ml.ai["target"] = ms.id
+		ml.ai["hunt"] = true
+	if frames == 60 and "--tow" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		var ts := world.player_ship(me)
+		ts.stats.magnet = 170.0
+		var wr := world._spawn_enemy(EnemyDesigner.build(world.rng, 200, 1.5, "raider"), ts.pos + Vector2(140, -60), "wreck", 1.5, Vector2i(999, 999))
+		wr.ai = {"spin": 0.1}
+		wr.blueprint = "laser"
+	if frames == 60 and net == null and "--engines-off" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		var es := world.player_ship(me)
+		for c in es.cells.keys():
+			if es.cells.has(c) and es.cells[c].id == "engine":
+				world._destroy_cell(es, c, -1)
+	if frames == 30 and net == null and "--prize" in OS.get_cmdline_user_args() and world != null:
+		SimPerks.earn(world)
+		shipyard.refresh_prize()
+	if frames == 100 and "--kill-boss" in OS.get_cmdline_user_args() and world.get_ship(world.boss_id) != null:
+		# Debug only (it bypasses the step, so it would desync a co-op game): show its events too.
+		var n0 := world.events.size()
+		world._kill(world.get_ship(world.boss_id))
+		var fresh := world.events.slice(n0)
+		view.on_events(fresh)
+		_handle_events(fresh)
+	if dock_frame > 0 and frames == dock_frame and world.players[me].state == "flying":
+		world.player_ship(me).pos = Vector2.ZERO
+		world.player_ship(me).scrap = 137
+		pending_actions.append({"type": "dock", "player": me})
+	if perf and world != null:
+		perf_draw += view.draw_us
+		perf_n += 1
+		if perf_n == 120:
+			var cells := 0
+			for o in world.ships:
+				cells += o.cells.size()
+			print("perf: draw %.2f ms avg, fps %d, ships %d, cells %d, shots %d" % [perf_draw / 120000.0, Engine.get_frames_per_second(), world.ships.size(), cells, world.shots.size()])
+			perf_draw = 0
+			perf_n = 0
+	if shot_frame > 0 and frames == shot_frame:
+		var img := get_viewport().get_texture().get_image()
+		img.save_png(shot_path)
+		print("saved ", shot_path)
+		get_tree().quit()
+
+
+## The headless playtest pilot flies (and refits) the local ship.
+func _bot_input() -> Dictionary:
+	if pilot == null:
+		pilot = BotPilot.new(me)
+		pilot.wingmen = true
+	var r: Array = pilot.think(world)
+	pending_actions.append_array(r[1])
+	var inp: Dictionary = r[0]
+	if inp.has("aim"):
+		view.aim_world = inp["aim"]
+	return inp
+
+
+# ---------------------------------------------------------------- input
+
+func _setup_input() -> void:
+	var keys := {
+		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
+		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
+		"boost": [KEY_SHIFT], "dock": [KEY_E], "pause": [KEY_ESCAPE, KEY_P],
+		"fire_key": [KEY_SPACE], "mute": [KEY_F2], "photo": [KEY_F9], "map": [KEY_TAB], "ping": [KEY_Q], "cut_tow": [KEY_T], "autopilot": [KEY_H],
+	}
+	for action in keys:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action, 0.2)
+		for k in keys[action]:
+			var e := InputEventKey.new()
+			e.physical_keycode = k
+			InputMap.action_add_event(action, e)
+	if not InputMap.has_action("fire"):
+		InputMap.add_action("fire")
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	InputMap.action_add_event("fire", mb)
+	var rt := InputEventJoypadMotion.new()
+	rt.axis = JOY_AXIS_TRIGGER_RIGHT
+	rt.axis_value = 1.0
+	InputMap.action_add_event("fire", rt)
+	var lt := InputEventJoypadMotion.new()
+	lt.axis = JOY_AXIS_TRIGGER_LEFT
+	lt.axis_value = 1.0
+	InputMap.action_add_event("boost", lt)
+	var a := InputEventJoypadButton.new()
+	a.button_index = JOY_BUTTON_A
+	InputMap.action_add_event("dock", a)
+	var st := InputEventJoypadButton.new()
+	st.button_index = JOY_BUTTON_START
+	InputMap.action_add_event("pause", st)
+	var back := InputEventJoypadButton.new()
+	back.button_index = JOY_BUTTON_BACK
+	InputMap.action_add_event("map", back)
+	var rs := InputEventJoypadButton.new()
+	rs.button_index = JOY_BUTTON_RIGHT_STICK
+	InputMap.action_add_event("ping", rs)
+	var yb := InputEventJoypadButton.new()
+	yb.button_index = JOY_BUTTON_Y
+	InputMap.action_add_event("cut_tow", yb)
+	var xb := InputEventJoypadButton.new()
+	xb.button_index = JOY_BUTTON_X
+	InputMap.action_add_event("autopilot", xb)
+	for pair in [["move_left", JOY_AXIS_LEFT_X, -1.0], ["move_right", JOY_AXIS_LEFT_X, 1.0],
+			["move_up", JOY_AXIS_LEFT_Y, -1.0], ["move_down", JOY_AXIS_LEFT_Y, 1.0]]:
+		var j := InputEventJoypadMotion.new()
+		j.axis = pair[1]
+		j.axis_value = pair[2]
+		InputMap.action_add_event(pair[0], j)
+
+
+func _local_input() -> Dictionary:
+	var s := world.player_ship(me)
+	if s == null:
+		return {}
+	if touch.active:
+		# Not aiming: the ship looks where it is flying.
+		var look := s.f
+		if touch.firing and touch.aim != Vector2.ZERO:
+			look = touch.aim
+		elif touch.move != Vector2.ZERO:
+			look = touch.move.normalized()
+		var t_aim := s.pos + look * 400.0
+		view.aim_world = t_aim
+		return {"aim": t_aim, "fire": touch.firing, "boost": touch.boosting, "move": touch.move}
+	var mouse := view.get_global_mouse_position()
+	var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+	var aim := mouse
+	if stick.length() > 0.3:
+		aim = s.pos + stick.normalized() * 400.0
+	view.aim_world = aim
+	var inp := {
+		"aim": aim,
+		"fire": Input.is_action_pressed("fire") or Input.is_action_pressed("fire_key"),
+		"boost": Input.is_action_pressed("boost"),
+	}
+	var mv := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if tank_controls:
+		inp["thrust"] = -mv.y
+		inp["turn"] = mv.x
+	else:
+		inp["move"] = mv
+	return inp
+
+
+# ---------------------------------------------------------------- autopilot
+
+## Flying itself to the map waypoint, or home (where it docks). It only ever steers
+## through the same inputs a captain would give, so online play is unaffected.
+## Flying into an ion storm gets a crackle and, the first few times, a warning.
+var in_storm := false
+var storm_warnings := 0
+
+
+## Which ship last had engines (so "engines gone" is said once per ship).
+var engines_ship := -1
+
+
+func _note_engines(ts: SimShip) -> void:
+	if ts == null:
+		return
+	var has := ShipDesign.count(ts.design(), "engine") > 0
+	if has:
+		engines_ship = ts.id
+	elif engines_ship == ts.id:
+		engines_ship = -1
+		hud.message("All engines gone! Limp home on the bridge's thrusters, or pause (%s) and abandon ship." % ("II" if touch.active else "Esc"), Color(1.0, 0.55, 0.4), 7.0)
+		sfx.play("alarm", -8.0, 1.3, 2.0)
+
+
+func _note_storm(ts: SimShip) -> void:
+	var now := ts != null and world.storm_at_pos(ts.pos)
+	if now == in_storm:
+		return
+	in_storm = now
+	if now:
+		sfx.play("shield", -6.0, 0.5)
+		if storm_warnings < 3:
+			storm_warnings += 1
+			var shielded := float(ts.stats.get("shield", 0.0)) > 0.0
+			hud.message("Ion storm! Shields won't hold in here and reactors run at 60%%.%s" % ("  Your bubble is going down." if shielded else "  Bastion shields fail too."), Color(0.6, 0.7, 1.0), 6.0)
+			_comm("ENGINEERING", Chatter.pick(Chatter.STORM), Color(0.6, 0.7, 1.0))
+
+
+var photo_mode := false
+var autopilot := false
+var auto_target := Vector2.ZERO
+var auto_home := true
+# Stuck watch: the best distance so far and the frame it was reached.
+var auto_best := INF
+var auto_best_frame := 0
+var auto_dock_frame := -1000
+
+
+func _toggle_autopilot() -> void:
+	if autopilot:
+		_stop_autopilot("Autopilot off.")
+		return
+	if world == null or world.players[me].state != "flying" or mode != Mode.PLAYING:
+		return
+	autopilot = true
+	auto_home = map_view.waypoint == Vector2.INF
+	auto_target = Vector2.ZERO if auto_home else map_view.waypoint
+	auto_best = INF
+	auto_best_frame = world.tick
+	auto_dock_frame = -1000
+	hud.message("Autopilot engaged: %s. Move to take the helm." % ("heading home to dock" if auto_home else "flying to your waypoint"), UiTheme.ACCENT, 4.0)
+	sfx.play("blueprint", -14.0, 1.6)
+
+
+func _stop_autopilot(note: String) -> void:
+	autopilot = false
+	hud.autopilot = ""
+	if note != "":
+		hud.message(note, UiTheme.MUTED, 3.0)
+
+
+## Replaces the movement part of this frame's input while the autopilot flies.
+func _autopilot(inp: Dictionary) -> void:
+	if not autopilot:
+		return
+	var s := world.player_ship(me)
+	if s == null:
+		_stop_autopilot("")
+		return
+	var mv: Vector2 = inp.get("move", Vector2.ZERO)
+	if mv.length() > 0.25 or absf(float(inp.get("thrust", 0.0))) > 0.25 or absf(float(inp.get("turn", 0.0))) > 0.25:
+		_stop_autopilot("You have the helm.")
+		return
+	var st := s.stats
+	if float(st.get("thrust", 0.0)) <= 0.0:
+		_stop_autopilot("Autopilot: no engines left. You have the helm.")
+		return
+	# Follow the waypoint if it moves. The HUD clears it on arrival, so keep the last
+	# one when it vanishes close by; cleared from far away means the trip is off.
+	if not auto_home:
+		if map_view.waypoint != Vector2.INF:
+			if map_view.waypoint != auto_target:
+				auto_target = map_view.waypoint
+				auto_best = INF
+				auto_best_frame = world.tick
+		elif (auto_target - s.pos).length() > 400.0:
+			_stop_autopilot("Waypoint cleared. You have the helm.")
+			return
+	var off := auto_target - s.pos
+	var dist := off.length()
+	# Timed in sim ticks, so a fast display or a long pause can't trip it.
+	if dist < auto_best - 50.0:
+		auto_best = dist
+		auto_best_frame = world.tick
+	elif world.tick - auto_best_frame > 600:
+		_stop_autopilot("Autopilot: can't find a way through. You have the helm.")
+		return
+	if auto_home and dist < SimWorld.DOCK_RADIUS * 0.8:
+		# Ask to dock, and ask again if it hasn't happened in a moment; the autopilot
+		# stays on until the yard takes the ship.
+		if world.tick - auto_dock_frame > 45:
+			auto_dock_frame = world.tick
+			auto_best_frame = world.tick
+			pending_actions.append({"type": "dock", "player": me})
+	if not auto_home and dist < 160.0 and s.vel.length() < 80.0:
+		_stop_autopilot("Autopilot: arrived at your waypoint.")
+		return
+	# Cruise flat out, then come in at a speed it can still shed by flipping and burning.
+	var acc := float(st.get("thrust", 1.0)) / maxf(float(st.get("mass", 1.0)), 0.5)
+	var speed := minf(float(st.get("top_speed", 400.0)) * 0.97, sqrt(2.0 * acc * 0.45 * maxf(dist - 60.0, 0.0)))
+	var want := off / maxf(dist, 1.0) * speed
+	var dv := want - s.vel
+	if dv.length() < 8.0:
+		inp["move"] = Vector2.ZERO
+	else:
+		var dir := world.steer_around_rocks(s.pos, s.radius, dv.normalized())
+		inp["move"] = dir * clampf(dv.length() / 60.0, 0.15, 1.0)
+	inp.erase("thrust")
+	inp.erase("turn")
+	inp["boost"] = bool(inp.get("boost", false)) or (dist > 2500.0 and s.energy > float(st.get("cap", 30.0)) * 0.6 and s.f.dot(want.normalized()) > 0.95)
+	hud.autopilot = "AUTOPILOT  ·  %s %.1f km  ·  move to take the helm" % ["HOME" if auto_home else "WAYPOINT", dist / 1000.0]
+
+
+func _on_touch_button(id: String) -> void:
+	match id:
+		"pause":
+			_open_pause()
+		"map":
+			_toggle_map()
+		"dock":
+			if world.players[me].state == "flying":
+				pending_actions.append({"type": "dock", "player": me})
+		"cut_tow":
+			if world.players[me].state == "flying":
+				pending_actions.append({"type": "cut_tow", "player": me})
+		"autopilot":
+			_toggle_autopilot()
+
+
+## The help page was opened from the pause menu (rather than the title).
+func paused_mode_menu() -> bool:
+	return mode == Mode.PLAYING and menu_open
+
+
+func _toggle_map() -> void:
+	map_view.world = world
+	map_view.me = me
+	map_view.visible = not map_view.visible and world.players[me].state != "docked"
+	# The HUD's panels would show through the map.
+	hud.visible = not map_view.visible and world.players[me].state != "docked"
+
+
+## The first gamepad press makes every menu button focusable, so a pad can drive menus.
+var pad_mode := false
+
+
+func _input(e: InputEvent) -> void:
+	if pad_mode:
+		return
+	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.6):
+		pad_mode = true
+		_make_focusable(ui_root)
+
+
+func _make_focusable(n: Node) -> void:
+	for c in n.get_children():
+		if c is BaseButton:
+			(c as BaseButton).focus_mode = Control.FOCUS_ALL
+		_make_focusable(c)
+
+
+## With a gamepad, keep focus on some button of whichever menu is showing.
+func _pad_focus() -> void:
+	if not pad_mode or frames % 10 != 0:
+		return
+	# Buttons built since (design slots, upgrades) need focus too.
+	if frames % 30 == 0 and shipyard.is_visible_in_tree():
+		_make_focusable(shipyard)
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner != null and owner.is_visible_in_tree():
+		return
+	for screen in [help_panel, online_panel, menu, shipyard]:
+		if screen.is_visible_in_tree():
+			_make_focusable(screen)
+			var b := shipyard.launch_button if screen == shipyard else _first_button(screen)
+			if b != null:
+				b.grab_focus()
+			return
+
+
+func _first_button(n: Node) -> BaseButton:
+	for c in n.get_children():
+		if c is BaseButton and c.is_visible_in_tree() and not c.disabled and c.focus_mode != Control.FOCUS_NONE:
+			return c
+		var f := _first_button(c)
+		if f != null:
+			return f
+	return null
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if mode != Mode.PLAYING:
+		return
+	if e.is_action_pressed("pause"):
+		if help_panel.visible:
+			return
+		if paused or menu_open:
+			_resume()
+		else:
+			_open_pause()
+		get_viewport().set_input_as_handled()
+		return
+	if e.is_action_pressed("mute"):
+		muted = not muted
+		sfx.muted = muted
+		music.muted = muted or not music_on
+		menu.set_sound_label(_sound_text())
+		hud.message("Sound off" if muted else "Sound on")
+	if e.is_action_pressed("photo"):
+		# Photo mode: hide the HUD for a clean screenshot (F9 again brings it back).
+		photo_mode = not photo_mode
+		hud.modulate.a = 0.0 if photo_mode else 1.0
+		get_viewport().set_input_as_handled()
+	if paused or menu_open:
+		return
+	if e.is_action_pressed("map"):
+		_toggle_map()
+		get_viewport().set_input_as_handled()
+	if e.is_action_pressed("dock") and world.players[me].state == "flying":
+		pending_actions.append({"type": "dock", "player": me})
+	if e.is_action_pressed("cut_tow") and world.players[me].state == "flying":
+		pending_actions.append({"type": "cut_tow", "player": me})
+	if e.is_action_pressed("autopilot"):
+		_toggle_autopilot()
+	if e.is_action_pressed("ping") and world.players[me].state == "flying":
+		var at := view.get_global_mouse_position()
+		var ps := world.player_ship(me)
+		if pad_mode and ps != null:
+			at = ps.pos + ps.f * 400.0
+		pending_actions.append({"type": "ping", "player": me, "x": int(at.x), "y": int(at.y)})
+	if e is InputEventMouseButton and e.pressed:
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			view.zoom_by(1.1)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			view.zoom_by(1.0 / 1.1)
+
+
+# ---------------------------------------------------------------- game flow
+
+func _start(resume: bool) -> void:
+	daily_day = -1
+	# The old campaign is kept, in case starting over was a mistake: the backup holds
+	# whichever campaign has the most flying time, so starting over twice keeps it.
+	if not resume and FileAccess.file_exists(SAVE_PATH):
+		var old := FileAccess.get_file_as_string(SAVE_PATH)
+		var prev = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH + ".bak")) if FileAccess.file_exists(SAVE_PATH + ".bak") else null
+		var cur = JSON.parse_string(old)
+		var ft := func(d) -> int: return int(SimWorld._dict(d, "totals").get("flight_ticks", 0)) if d is Dictionary else -1
+		if old != "" and ft.call(cur) >= ft.call(prev):
+			var bak := FileAccess.open(SAVE_PATH + ".bak", FileAccess.WRITE)
+			if bak != null:
+				bak.store_string(old)
+	var prof := _read_save() if resume else {}
+	var world_seed := int(prof.get("seed", 0))
+	if world_seed == 0:
+		world_seed = int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):
+			world_seed = int(arg.substr(7))
+	world = SimWorld.new(world_seed)
+	me = world.add_player("Captain")
+	if resume:
+		world.load_profile(prof)
+	world.difficulty = difficulty
+	net = null
+	_enter_game(prof, resume)
+
+
+## Days since the Unix epoch, UTC: everyone shares a daily challenge. --day=N overrides.
+func _today() -> int:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--day="):
+			return int(arg.substr(6))
+	return int(Time.get_unix_time_from_system()) / 86400
+
+
+## Arena: a fresh world with every part unlocked and waves instead of a campaign.
+## The daily challenge is an arena run on the day's seed and rule, at Normal.
+func _start_arena(daily := false) -> void:
+	var world_seed := int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
+	daily_day = _today() if daily else -1
+	if daily:
+		world_seed = SimArena.daily_seed(daily_day)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):
+			world_seed = int(arg.substr(7))
+	world = SimWorld.new(world_seed)
+	me = world.add_player("Captain")
+	if daily:
+		SimArena.setup_daily(world, daily_day, Time.get_date_string_from_unix_time(daily_day * 86400))
+	else:
+		SimArena.setup(world)
+	world.difficulty = 1 if daily else difficulty
+	net = null
+	_enter_game({}, true)
+
+
+## Online: the host plays its own campaign (or a fresh one); everyone else follows.
+func _start_online(session: NetSession) -> void:
+	daily_day = -1
+	online_panel.session = null
+	online_panel.hide()
+	var prof := {}
+	var resume := false
+	if session.is_host():
+		prof = _read_save()
+		var world_seed := int(prof.get("seed", 0))
+		if world_seed == 0 or online_panel.arena:
+			world_seed = int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
+			prof = {}
+		resume = not prof.is_empty()
+		prof["difficulty"] = difficulty
+		if online_panel.arena:
+			prof["arena"] = true
+			resume = true
+		session.start(world_seed, prof)
+	net = session
+	world = session.world
+	me = session.player_index()
+	_enter_game(prof, resume)
+	hud.message("Online with %d captains. Room %s." % [session.order.size(), session.code], UiTheme.ACCENT, 6.0)
+
+
+func _enter_game(prof: Dictionary, resume: bool) -> void:
+	map_view.waypoint = Vector2.INF
+	design_slots = [[], [], []]
+	var sl = prof.get("slots", [])
+	if sl is Array and sl.size() == 3:
+		design_slots = sl
+	var hk = prof.get("hulk", [])
+	shipyard.hulk = hk if hk is Array else []
+	view.set_world(world, me)
+	hud.world = world
+	hud.view = view
+	hud.me = me
+	hud.victory_time = -1.0
+	hud.help_time = 16.0 if not resume else 6.0
+	hud.messages.clear()
+	hud.comms.clear()
+	in_storm = false
+	chatter_quiet = 0
+	medals_seen = Medals.earned(world.profile())
+	hud.hint = ""
+	goals = Goals.new()
+	goals.step = int(prof.get("goal", 0))
+	goals.update(world, me)
+	hud.goals = goals
+	map_view.hide()
+	was_critical = false
+	hud.show()
+	menu.hide()
+	mode = Mode.PLAYING
+	paused = false
+	pending_actions.clear()
+	if paint >= 0:
+		pending_actions.append({"type": "paint", "player": me, "paint": paint})
+	last_state = ""
+	if world.arena and daily_day >= 0:
+		hud.help_time = 0.0
+		var rule := SimArena.daily_rule(daily_day)
+		# The HUD is hidden in the yard, so the briefing goes on the yard's report.
+		var brief := "DAILY CHALLENGE %s · %s: %s\n%d scrap to spend. Everyone flies the same waves today." % [Time.get_date_string_from_unix_time(daily_day * 86400), rule.name, rule.text, world.bank]
+		if daily_best_day == daily_day and daily_best_wave > 0:
+			brief += "\nYour best today: wave %d." % daily_best_wave
+		sortie_report = brief
+	elif world.arena:
+		hud.help_time = 0.0
+		sortie_report = "ARENA: every part unlocked and %d scrap to spend. Build, launch, survive." % world.bank
+		if arena_best > 0:
+			sortie_report += "\nYour best: wave %d." % arena_best
+	elif not resume:
+		sortie_report = "KESTREL CONTROL: \"Your first ship is fueled and armed, Captain. Launch when ready.\""
+		_save()
+	shipyard.chosen_paint = paint
+	_sync_screens()
+	shipyard._show_paint(paint)
+
+
+func _on_launch(design: Dictionary) -> void:
+	pending_actions.append({"type": "launch", "player": me, "design": ShipDesign.to_array(design)})
+
+
+func _open_pause() -> void:
+	# Online the world keeps turning: the menu just covers the screen.
+	paused = net == null
+	menu_open = true
+	menu.share_text = _daily_share()
+	var ms := world.player_ship(me)
+	# Stranded (no engines), or toothless in an arena wave where the clamps are locked.
+	menu.can_abandon = ms != null and (ShipDesign.count(ms.design(), "engine") == 0 \
+		or (world.arena and SimArena.left(world) > 0 and int(ms.stats.get("weapons", 1)) == 0))
+	menu.show_pause(net != null, world.arena)
+
+
+func _resume() -> void:
+	paused = false
+	menu.hide()
+	menu_open = false
+
+
+func _quit_to_title() -> void:
+	_save()
+	if net != null:
+		net.close()
+		net = null
+	menu_open = false
+	mode = Mode.TITLE
+	paused = false
+	shipyard.hide()
+	map_view.hide()
+	hud.hide()
+	world = SimWorld.new(1)
+	world.add_player("Captain")
+	view.set_world(world, 0)
+	_show_title(FileAccess.file_exists(SAVE_PATH))
+
+
+func _toggle_controls() -> void:
+	tank_controls = not tank_controls
+	menu.set_controls_label(_controls_text())
+	_save_settings()
+
+
+## Music and effects, then effects only, then silence.
+func _cycle_sound() -> void:
+	if muted:
+		muted = false
+		music_on = true
+	elif music_on:
+		music_on = false
+	else:
+		muted = true
+	sfx.muted = muted
+	music.muted = muted or not music_on
+	menu.set_sound_label(_sound_text())
+	_save_settings()
+
+
+## On the web: ?relay=wss://... picks the relay, ?room=ABCD joins a room at once
+## (the host's invite link). Otherwise a page served from a real host defaults to a
+## relay on that same host.
+func _web_params() -> void:
+	if not OS.has_feature("web"):
+		return
+	var q := func(k: String) -> String:
+		return str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('%s') || ''" % k))
+	var relay: String = q.call("relay")
+	var host := str(JavaScriptBridge.eval("location.hostname"))
+	if relay != "":
+		relay_url = relay
+	elif relay_url == "ws://localhost:8765" and host != "" and host != "localhost" and host != "127.0.0.1":
+		var secure := str(JavaScriptBridge.eval("location.protocol")) == "https:"
+		relay_url = ("wss://%s:8765" if secure else "ws://%s:8765") % host
+	var room: String = q.call("room")
+	if room.length() == 4:
+		menu.hide()
+		online_panel.open(relay_url)
+		online_panel.join_room(room)
+
+
+func _cycle_difficulty() -> void:
+	if net != null:
+		hud.message("Difficulty is set by the host when the online game starts.", UiTheme.MUTED)
+		return
+	if daily_day >= 0 and mode == Mode.PLAYING:
+		hud.message("The daily challenge is always flown at Normal.", UiTheme.MUTED)
+		return
+	difficulty = (difficulty + 1) % 3
+	if mode == Mode.PLAYING:
+		world.difficulty = difficulty
+		_save()
+	menu.set_difficulty_label(_difficulty_text())
+	_save_settings()
+
+
+func _difficulty_text() -> String:
+	return "Difficulty: " + ["Relaxed (enemies hit softer)", "Normal", "Hard (enemies hit harder)"][difficulty]
+
+
+func _sound_text() -> String:
+	if muted:
+		return "Sound: off  (F2)"
+	return "Sound: music and effects" if music_on else "Sound: effects only"
+
+
+## If the machine can't keep up (a phone, or a browser without a GPU), drop the
+## film grade for this session: a smooth frame rate matters more than grain.
+var _slow_time := 0.0
+var _fps_checked := false
+var _grade_forced_off := false
+
+
+func _watch_frame_rate(delta: float) -> void:
+	if _fps_checked or not post.visible or mode != Mode.PLAYING or frames < 120:
+		return
+	_slow_time = maxf(0.0, _slow_time + (minf(delta, 0.1) - 1.0 / 35.0) * 4.0)
+	if _slow_time > 3.0:
+		_fps_checked = true
+		_grade_forced_off = true
+		post.visible = false
+		menu.set_shake_label(_shake_text())
+		print("Low frame rate: film grade switched off for this session")
+
+
+## A new campaign's first launch: control talks the captain out.
+func _briefing() -> void:
+	var w := world
+	briefed = w
+	for i in Chatter.BRIEFING.size():
+		get_tree().create_timer(0.6 + 5.5 * i).timeout.connect(func():
+			if world == w and mode == Mode.PLAYING:
+				_comm(Chatter.STATION, Chatter.BRIEFING[i], UiTheme.ACCENT))
+
+
+func _comm(callsign: String, text: String, col: Color) -> void:
+	hud.comm(callsign, text, col)
+	sfx.play("radio", -15.0, randf_range(0.9, 1.1), 0.3)
+
+
+func _apply_fx() -> void:
+	shake_on = fx_level == 0
+	view.shake_scale = 1.0 if shake_on else 0.0
+	post.visible = fx_level < 2 and not _grade_forced_off
+	menu.set_shake_label(_shake_text())
+
+
+func _shake_text() -> String:
+	if _grade_forced_off and fx_level < 2:
+		return "Effects: shake only (slow GPU)" if fx_level == 0 else "Effects: off (slow GPU)"
+	return ["Effects: shake and film grain", "Effects: film grain, no shake", "Effects: off"][fx_level]
+
+
+func _controls_text() -> String:
+	return "Controls: Classic (W thrust, A/D turn)" if tank_controls else "Controls: Twin-stick (WASD direction)"
+
+
+func _physics_process(_delta: float) -> void:
+	if mode == Mode.TITLE:
+		_title_attract()
+		return
+	if paused:
+		return
+	var inp := {}
+	if bot:
+		inp = _bot_input()
+	elif world.players[me].state == "flying" and not menu_open:
+		inp = _local_input()
+		_autopilot(inp)
+	elif autopilot:
+		# Docked, dead, or (online, where the game runs on) a menu opened over it.
+		_stop_autopilot("Autopilot off." if menu_open and world.players[me].state == "flying" else "")
+	var acts := pending_actions
+	pending_actions = []
+	if net != null:
+		_net_tick(inp, acts)
+		return
+	var inputs := []
+	inputs.resize(world.players.size())
+	inputs[me] = inp
+	world.step(inputs, acts)
+	view.on_events(world.events)
+	_handle_events(world.events)
+	_sync_screens()
+	_after_step()
+
+
+func _net_tick(inp: Dictionary, acts: Array) -> void:
+	net.poll()
+	if net.state == "error":
+		hud.hint = ""
+		if not net.is_host():
+			# The campaign is the host's: a guest can't carry it on, or save it.
+			var why := net.error
+			_quit_to_title()
+			menu.summary_note("Lost the online game: %s" % why)
+			return
+		hud.message(net.error + " Continuing offline.", UiTheme.BAD, 6.0)
+		net = null
+		for i in world.players.size():
+			if i != me:
+				pending_actions.append({"type": "leave", "player": i})
+		return
+	net.push_local(inp, acts)
+	var steps := 0
+	# Catch up when behind, but never more than a few ticks a frame.
+	var limit := 4 if net.behind() <= net.DELAY * 2 else 8
+	while net.can_step() and steps < limit:
+		net.step()
+		steps += 1
+		view.on_events(world.events)
+		_handle_events(world.events)
+	if steps == 0:
+		net_wait += get_physics_process_delta_time()
+	else:
+		net_wait = 0.0
+	hud.hint = "Waiting for the other captains..." if net_wait > 0.3 else ""
+	if net.desync_tick >= 0:
+		hud.hint = "Out of sync with the other captains (tick %d). Restart the online game." % net.desync_tick
+	for m in net.messages:
+		if m.ends_with("left."):
+			hud.message(m, UiTheme.MUTED)
+	net.messages.clear()
+	_sync_screens()
+	_after_step()
+
+
+## Goal progress and the hull alarm, checked once a frame after the world moves.
+func _after_step() -> void:
+	if goals != null and goals.update(world, me):
+		hud.goal_flash = 1.5
+		hud.message("Goal complete!", UiTheme.GOLD, 3.0)
+		# Docked, the HUD is hidden: say it on the yard's goal line instead.
+		shipyard.set_goal(("Goal complete! Next: " if world.players[me].state == "docked" else "") + goals.text(world))
+		sfx.play("blueprint", -8.0, 1.3)
+		_save()
+	var s := world.player_ship(me)
+	var critical := s != null and Hud.danger_level(s) > 0.5
+	if critical and not was_critical:
+		sfx.play("alarm", -6.0, 1.2, 1.0)
+	was_critical = critical
+	music.intensity = _threat(s)
+	music.depth = clampf((SimWorld.tier_at(s.pos) - 1.8) / 2.5, 0.0, 1.0) if s != null and not world.arena else 0.0
+	_band_warning(s)
+	# The shipyard's goal line counts down to the next Dreadnought.
+	if frames % 30 == 0 and goals != null and world.players[me].state == "docked":
+		shipyard.set_goal(goals.text(world))
+
+
+## Warns once each time a captain crosses into a band of danger beyond their ship.
+var last_band := 0
+
+
+func _band_warning(s: SimShip) -> void:
+	if s == null:
+		last_band = 0
+		return
+	var band := mini(int(SimWorld.tier_at(s.pos)), SimWorld.DANGER.size() - 1)
+	if band > last_band:
+		var fit := SimWorld.fit_tier(ShipDesign.cost(world.players[me].design))
+		if band > fit:
+			hud.message("Entering %s space. Your ship is built for %s space." % [SimWorld.DANGER[band], SimWorld.DANGER[fit]], Color(1.0, 0.55, 0.4), 5.0)
+		elif band == fit and band >= 2:
+			hud.message("Entering %s space: as deep as your ship should go." % SimWorld.DANGER[band], Color(1.0, 0.85, 0.4), 4.0)
+	last_band = band
+
+
+## How hard the music should drive: enemies hunting this ship, more for the boss.
+func _threat(s: SimShip) -> float:
+	if s == null:
+		return 0.0
+	var k := 0.0
+	for o in world.ships:
+		if o.team == 1 and o.alive and o.target_id == s.id and (o.pos - s.pos).length() < 1300.0:
+			k += 1.0 if o.kind == "boss" else 0.45
+	return clampf(k, 0.0, 1.0)
+
+
+## Behind the title, the camera drifts through space.
+func _title_attract() -> void:
+	view.camera.position += Vector2(30, -12) * get_physics_process_delta_time()
+
+
+func _sync_screens(force := false) -> void:
+	var state: String = world.players[me].state
+	if state == last_state and not force:
+		return
+	last_state = state
+	hud.visible = state != "docked"
+	if state == "docked":
+		map_view.hide()
+	if state == "docked":
+		shipyard.open(world, me, design_slots)
+		shipyard.set_report(sortie_report)
+		sortie_report = ""
+		if not (world.arena and world.lives <= 0):
+			shipyard.set_notice(_lost_cargo_note())
+		shipyard.set_goal(goals.text(world) if goals != null else "")
+		shipyard.show()
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	else:
+		shipyard.hide()
+
+
+## Reminds a docked captain of the hold they lost, while it still floats.
+func _lost_cargo_note() -> String:
+	var total := 0
+	var at := Vector2.ZERO
+	var ttl := 0.0
+	for p in world.pickups:
+		if p.lost and p.alive:
+			total += p.value
+			at = p.pos
+			ttl = p.ttl
+	if total == 0:
+		return ""
+	return "Your lost cargo (%d scrap) floats %.1f km out for another %d:%02d." % [total, at.length() / 1000.0, int(ttl) / 60, int(ttl) % 60]
+
+
+## One line about the sortie that just ended. banked < 0: the ship was lost with its hold.
+func _sortie_text(head: String, banked: int) -> String:
+	if sortie.is_empty():
+		return ""
+	var secs := int(float(world.tick - int(sortie.tick)) * SimWorld.DT)
+	var kills := int(world.players[me].kills) - int(sortie.kills)
+	var bps := int(world.totals.blueprints) - int(sortie.blueprints)
+	var parts := PackedStringArray()
+	parts.append("%d:%02d out" % [secs / 60, secs % 60])
+	parts.append("%d kill%s" % [kills, "" if kills == 1 else "s"])
+	if bps > 0:
+		parts.append("%d blueprint%s" % [bps, "" if bps == 1 else "s"])
+	if banked >= 0:
+		parts.append("%d scrap banked" % banked)
+	sortie = {}
+	return head + ": " + " · ".join(parts) + "."
+
+
+func _handle_events(events: Array) -> void:
+	var my := world.player_ship(me)
+	for e in events:
+		sfx.on_event(e, view.camera.get_screen_center_position(), my)
+		match e.t:
+			"launch_failed":
+				if e.player == me:
+					shipyard.set_notice(e.reason)
+			"launch":
+				if e.player == me:
+					mine_warned = false
+					hud.message("Launched. Good hunting.", UiTheme.ACCENT)
+					if world.arena:
+						_comm("ARENA CONTROL", "Back in the ring. Crowd's waiting.", UiTheme.ACCENT)
+					elif goals != null and goals.step == 0 and int(world.totals.flight_ticks) < 600 and briefed != world:
+						_briefing()
+					else:
+						_comm(Chatter.STATION, Chatter.pick(Chatter.LAUNCH), UiTheme.ACCENT)
+					sortie = {"tick": world.tick, "kills": int(world.players[me].kills), "blueprints": int(world.totals.blueprints)}
+					_save()
+			"dock":
+				if e.player == me:
+					if e.get("best", false):
+						hud.message("Banked %d scrap. Your best haul yet!" % e.scrap, UiTheme.GOLD)
+					elif int(e.scrap) > 0:
+						hud.message("Banked %d scrap." % e.scrap, UiTheme.GOLD)
+					sortie_report = _sortie_text("Sortie report", int(e.scrap) + int(e.get("refined", 0)))
+					if e.get("best", false):
+						sortie_report = "Banked %d scrap: your best haul yet!\n%s" % [int(e.scrap), sortie_report]
+					if int(e.get("refined", 0)) > 0:
+						sortie_report += "\nThe refinery squeezed out %d extra scrap." % int(e.refined)
+					if salvage_note != "":
+						sortie_report += "\n" + salvage_note
+						salvage_note = ""
+					# The HUD is hidden in the yard, so control's greeting heads the sortie report.
+					var hello := "%s: \"%s\"" % [Chatter.STATION, Chatter.pick(Chatter.DOCK if int(e.scrap) > 0 else Chatter.DOCK_EMPTY)]
+					sortie_report = hello + ("\n" + sortie_report if sortie_report != "" else "")
+					sfx.play("radio", -15.0, 1.0, 0.3)
+					_save()
+			"boss_phase":
+				var lines := ["", "The %s launches fighters from its hangar!", "The %s is breaking up. It throws everything it has left at you!"]
+				hud.message(lines[int(e.phase)] % e.name, Color(1.0, 0.55, 0.2), 5.0)
+				sfx.play("alarm", -10.0, 0.9, 1.0)
+			"wave":
+				var wl: String = "  A Warlord leads them!" if e.warlord else ("  It's a swarm!" if e.get("swarm", false) else "")
+				hud.message("Wave %d: %d raiders incoming.%s" % [e.wave, e.count, wl], Color(1.0, 0.55, 0.35), 5.0)
+				_comm("ARENA CONTROL", Chatter.pick(Chatter.ARENA), UiTheme.ACCENT)
+				sfx.play("alarm", -10.0, 1.1, 1.0)
+			"wave_clear":
+				hud.message("Wave %d cleared! +%d scrap bonus banked." % [e.wave, e.bonus], UiTheme.GOLD, 5.0)
+				sfx.play("blueprint", -8.0, 1.1)
+				if daily_day >= 0:
+					_note_daily(int(e.wave))
+				elif int(e.wave) > arena_best:
+					arena_best = int(e.wave)
+					_save_settings()
+			"arena_over":
+				var best_note := "A new best!" if int(e.wave) > arena_best else "Best: wave %d." % arena_best
+				if daily_day >= 0:
+					var prev := daily_best_wave if daily_best_day == daily_day else 0
+					best_note = "A new best for today!" if int(e.wave) > prev else "Today's best: wave %d." % prev
+					_note_daily(int(e.wave))
+				else:
+					arena_best = maxi(arena_best, int(e.wave))
+					_save_settings()
+				hud.message("Run over. You reached wave %d. %s" % [e.wave, best_note], UiTheme.GOLD, 10.0)
+				shipyard.can_rerun = net == null
+				shipyard.set_notice("Run over: wave %d. %s" % [e.wave, "Press New run to go again." if net == null else "Esc for the menu."])
+			"distress":
+				var dd: float = (e.pos - my.pos).length() / 1000.0 if my != null else 0.0
+				hud.message("MAYDAY: the freighter %s is under attack %.1f km out. Drive the raiders off!" % [e.name, dd], ShipArt.CIVILIAN_TINT, 7.0)
+				sfx.play("alarm", -14.0, 1.3, 1.0)
+				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.MAYDAY), ShipArt.CIVILIAN_TINT)
+			"distress_saved":
+				var extra: String = " and the plans for a %s" % Parts.get_def(e.part).name if str(e.part) != "" else ""
+				hud.message("%s: \"Bless you, Captain!\" They drop %d scrap%s." % [e.name, int(e.scrap), extra], ShipArt.CIVILIAN_TINT, 6.0)
+			"tow":
+				if e.player == me:
+					hud.message("Tow line fast. Haul it home and dock to sell the hulk (T cuts it loose).", UiTheme.ACCENT, 5.0)
+					_comm(Chatter.STATION, "We see your tow. Bring her in slow.", UiTheme.ACCENT)
+			"salvage":
+				if e.player == me:
+					var bp_note: String = "  The yard found plans for a %s aboard!" % Parts.display_name(e.part) if str(e.part) != "" else ""
+					salvage_note = "The yard stripped the hulk you towed in for %d scrap.%s" % [int(e.scrap), bp_note]
+					if (e.get("design", []) as Array).size() >= 3:
+						shipyard.hulk = e.design
+						salvage_note += "  Its layout is on file: Load hulk."
+			"escort_start":
+				hud.message("Escort job: the freighter %s is moving out. Stay close; it waits when you stray." % e.name, ShipArt.CIVILIAN_TINT, 7.0)
+				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.ESCORT_START), ShipArt.CIVILIAN_TINT)
+			"raid":
+				hud.message("RAID! %d raiders inbound on Kestrel-9. Station guns will help. Bounty: %d scrap." % [int(e.n), int(e.bounty)], Color(1.0, 0.5, 0.3), 7.0)
+				_comm("KESTREL CONTROL", Chatter.pick(Chatter.RAID), UiTheme.ACCENT)
+				sfx.play("alarm", -8.0, 0.9, 1.0)
+			"raid_over":
+				hud.message("Raid driven off. Kestrel-9 pays %d scrap into the bank for %d raider%s killed." % [int(e.bounty), int(e.n), "" if int(e.n) == 1 else "s"], UiTheme.GOLD, 6.0)
+				_comm("KESTREL CONTROL", Chatter.pick(Chatter.RAID_OVER), UiTheme.ACCENT)
+				sfx.play("blueprint", -8.0, 1.0)
+			"raid_gone":
+				hud.message("The raiders have pulled out. No bounty this time.", UiTheme.MUTED, 5.0)
+			"dock_refused":
+				if int(e.player) == me and Time.get_ticks_msec() - refused_ms > 4000:
+					refused_ms = Time.get_ticks_msec()
+					hud.message("Clamps locked: clear the wave, then dock to refit.", UiTheme.GOLD, 3.5)
+					sfx.play("denied", -8.0)
+			"mine_laid":
+				if my != null and (e.pos - my.pos).length() < 800.0:
+					sfx.play("clang", -20.0, 0.55)
+				if my != null and int(e.target) == my.id and not mine_warned:
+					mine_warned = true
+					hud.message("Minelayer! It's sowing mines astern. Don't chase it straight.", Color(1.0, 0.55, 0.3), 6.0)
+					sfx.play("alarm", -14.0, 1.4, 1.0)
+			"perk":
+				hud.message("Dreadnought prize fitted: %s. %s" % [SimPerks.name_of(str(e.id)), SimPerks.ALL[str(e.id)].desc], UiTheme.GOLD, 7.0)
+				shipyard.refresh_prize()
+				if shipyard.visible:
+					shipyard._refresh()
+				sfx.play("blueprint", -6.0, 0.9)
+				_save()
+			"wing_hired":
+				if int(e.player) == me:
+					hud.message("Wingman hired for %d scrap. They launch with you." % int(e.fee), UiTheme.ACCENT, 5.0)
+					sfx.play("blueprint", -10.0, 1.0)
+					shipyard._refresh()
+					_save()
+			"wing_launch":
+				if int(e.player) == me:
+					_comm(str(e.name).to_upper(), Chatter.pick(Chatter.WING_LAUNCH), ShipArt.WINGMAN_TINT)
+			"wing_lost":
+				if int(e.player) == me:
+					hud.message("Your wingman %s is down." % e.name, Color(1.0, 0.5, 0.4), 5.0)
+					_comm(str(e.name).to_upper(), Chatter.pick(Chatter.WING_LOST), ShipArt.WINGMAN_TINT)
+			"wing_home":
+				if int(e.player) == me and world.players[me].state != "docked":
+					hud.message("%s heads home." % e.name, UiTheme.MUTED, 4.0)
+			"escort_ambush":
+				hud.message("Ambush! Raiders are closing on the %s." % e.name, Color(1.0, 0.55, 0.3), 5.0)
+				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.ESCORT_AMBUSH), ShipArt.CIVILIAN_TINT)
+				sfx.play("alarm", -10.0, 1.2, 1.0)
+			"escort_done":
+				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.ESCORT_DONE), ShipArt.CIVILIAN_TINT)
+				sfx.play("blueprint", -8.0, 0.9)
+			"escort_lost":
+				if shipyard.visible:
+					shipyard._refresh()
+				hud.message("The %s is gone. The station will send another when you next launch." % e.name, Color(1.0, 0.5, 0.4), 6.0)
+			"escort_recalled":
+				if shipyard.visible:
+					shipyard._refresh()
+				hud.message("With no escort out, the %s turns back. It sets out again when you next launch." % e.name, ShipArt.CIVILIAN_TINT, 6.0)
+			"distress_lost":
+				if not e.get("quiet", false):
+					hud.message("The freighter's signal goes dead.", Color(1.0, 0.5, 0.4), 5.0)
+			"hit":
+				if my != null and e.ship == my.id:
+					hud.hurt = minf(1.0, hud.hurt + float(e.dmg) / 30.0)
+			"ping":
+				var who: String = "You" if e.player == me else str(world.players[e.player].name)
+				hud.add_ping(e.pos, who, ShipArt.team_tint(0, "", e.player))
+				sfx.play("pickup", -6.0, 0.55, 0.2)
+			"fort_kill":
+				hud.message("%s destroyed. Its vault spills open: grab the scrap." % e.name, Color(1.0, 0.7, 0.4), 6.0)
+				_save()
+			"contract":
+				if e.done:
+					hud.message("Station job done. Dock to collect your pay.", UiTheme.GOLD, 5.0)
+					sfx.play("blueprint", -8.0, 1.5)
+			"contract_paid":
+				var paid := "Job paid: +%d scrap." % int(e.reward)
+				hud.message(paid, UiTheme.GOLD, 5.0)
+				if e.player == me:
+					sortie_report = (sortie_report + "\n" + paid) if sortie_report != "" else paid
+				_save()
+			"upgrade":
+				shipyard.set_notice("")
+				shipyard.set_report("Station upgrade installed: %s. %s" % [SimWorld.UPGRADES[e.id].name, SimWorld.UPGRADES[e.id].desc])
+				sfx.play("blueprint", -6.0, 1.1)
+				_save()
+			"license":
+				shipyard.set_notice("")
+				shipyard.set_report("Hull license bought: ships may now have %d parts." % int(e.cells))
+				sfx.play("blueprint", -6.0, 1.1)
+				_save()
+			"contract_new":
+				shipyard._refresh()
+				_save()
+			"blueprint":
+				hud.message("Blueprint recovered: %s. Dock to build it." % Parts.display_name(e.part), Color(0.45, 0.92, 0.86), 6.0)
+				_save()
+			"died":
+				if e.player == me:
+					hud.message("Ship destroyed. Escape pod launched.", UiTheme.BAD, 5.0)
+					sortie_report = _sortie_text("Ship lost", -1)
+			"respawn":
+				if e.player == me:
+					hud.message("Back at the station. Repairs are free.", UiTheme.ACCENT)
+			"boss":
+				hud.message("WARNING: %s detected." % SimWorld.boss_name(int(e.get("level", 0))), Color(1.0, 0.55, 0.2), 6.0)
+				_comm(Chatter.STATION, Chatter.pick(Chatter.BOSS), UiTheme.ACCENT)
+			"hunters":
+				if e.player == me:
+					hud.message("Raiders caught the scent of your cargo. They're coming for it.", Color(1.0, 0.55, 0.3), 6.0)
+					_comm("INTERCEPT", Chatter.pick(Chatter.HUNTERS), Color(1.0, 0.55, 0.3))
+					sfx.play("alarm", -10.0, 1.4, 1.0)
+			"ace_kill":
+				hud.message("%s: \"%s\"" % [e.name, SimWorld.ACES[int(e.ace)].last], Color(1.0, 0.82, 0.3, 0.8), 5.0)
+				hud.message("Bounty claimed: %s is dead. Grab the plans and the scrap." % e.name, Color(1.0, 0.82, 0.3), 7.0)
+				sfx.play("blueprint", -4.0, 0.8)
+				_save()
+			"boss_return":
+				hud.message("A %s has jumped in, %.0f km out. Its escorts are hungry." % [SimWorld.boss_name(int(e.level)), e.pos.length() / 1000.0], Color(1.0, 0.55, 0.2), 8.0)
+				sfx.play("alarm", -8.0, 0.8, 1.0)
+				_save()
+			"victory":
+				hud.victory_time = 0.0
+				# A beat of slow motion as it breaks up (offline only: online must keep time).
+				if net == null:
+					Engine.time_scale = 0.3
+					get_tree().create_timer(0.6, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
+				if not world.perk_offer.is_empty():
+					hud.message("Kestrel-9's yard has a prize for the crew. Dock to pick a refit.", UiTheme.GOLD, 9.0)
+					# A captain already in the yard (co-op) sees the offer straight away.
+					if shipyard.visible:
+						shipyard.prize_later = false
+						shipyard.refresh_prize()
+				_save()
+				get_tree().create_timer(14.0).timeout.connect(func(): hud.victory_time = -1.0)
+			"alert":
+				if int(e.get("ace", -1)) >= 0 and my != null and e.get("target", -1) == my.id and not (int(e.ace) in taunted):
+					taunted.append(int(e.ace))
+					var ad: Dictionary = SimWorld.ACES[int(e.ace)]
+					hud.message("%s: \"%s\"" % [ad.name, ad.taunt], Color(1.0, 0.82, 0.3), 6.0)
+				elif my != null and e.get("target", -1) == my.id and world.tick > chatter_quiet:
+					var al := world.get_ship(int(e.ship))
+					if al != null and al.kind != "hauler" and Chatter.ALERT.has(al.faction):
+						chatter_quiet = world.tick + 60 * 9
+						_comm(Chatter.callsign(al.faction), Chatter.pick(Chatter.ALERT[al.faction]), ShipArt.team_tint(1, al.kind, -1, al.faction))
+			"kill":
+				var victim_faction: String = str(e.get("faction", ""))
+				if my != null and int(e.get("by", -1)) == my.id and str(e.get("kind", "")) != "hauler" and Chatter.LOSS.has(victim_faction) and world.tick > chatter_quiet and randf() < 0.35:
+					chatter_quiet = world.tick + 60 * 6
+					_comm(Chatter.callsign(victim_faction), Chatter.pick(Chatter.LOSS[victim_faction]), ShipArt.team_tint(1, "raider", -1, victim_faction))
+
+
+# ---------------------------------------------------------------- saving
+
+func _save() -> void:
+	if world == null or mode != Mode.PLAYING or world.arena:
+		return
+	# In co-op only the host keeps the campaign.
+	if net != null and not net.is_host():
+		return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f != null:
+		var prof := world.profile()
+		prof["slots"] = design_slots
+		prof["hulk"] = shipyard.hulk
+		if goals != null:
+			prof["goal"] = goals.step
+		f.store_string(JSON.stringify(prof))
+		_announce_medals(prof)
+
+
+## Calls out commendations earned since the campaign was opened.
+func _announce_medals(prof: Dictionary) -> void:
+	for m in Medals.earned(prof):
+		if not (m in medals_seen):
+			medals_seen.append(m)
+			hud.message("COMMENDATION: %s" % m, UiTheme.GOLD, 7.0)
+			sfx.play("blueprint", -6.0, 1.3)
+
+
+## A line to paste to friends: the day, its rule and how far this run got.
+func _daily_share() -> String:
+	if daily_day < 0 or world == null or world.wave <= 0:
+		return ""
+	var best := daily_best_wave if daily_best_day == daily_day else 0
+	var bar := "#".repeat(mini(world.wave, 20))
+	return "BATTLESHIPS daily %s · %s · wave %d [%s]%s" % [Time.get_date_string_from_unix_time(daily_day * 86400),
+		SimArena.daily_rule(daily_day).name, world.wave, bar, "  (my best today: %d)" % best if best > world.wave else ""]
+
+
+## Records a wave reached in today's daily challenge.
+func _note_daily(wave: int) -> void:
+	if daily_best_day != daily_day:
+		daily_best_day = daily_day
+		daily_best_wave = 0
+	if wave > daily_best_wave:
+		daily_best_wave = wave
+		_save_settings()
+
+
+func _show_title(has_save: bool) -> void:
+	Engine.time_scale = 1.0
+	photo_mode = false
+	hud.modulate.a = 1.0
+	menu.summary = _save_summary() if has_save else ""
+	if arena_best > 0:
+		menu.summary += ("  ·  " if menu.summary != "" else "") + "Arena best: wave %d" % arena_best
+	var today := _today()
+	menu.daily_label = "Daily: %s" % SimArena.daily_rule(today).name
+	if daily_best_day == today and daily_best_wave > 0:
+		menu.daily_label += " (wave %d)" % daily_best_wave
+	menu.show_title(has_save)
+
+
+## One line about the saved campaign for the title screen.
+func _save_summary() -> String:
+	var p := _read_save()
+	if p.is_empty():
+		return ""
+	var parts: Array[String] = ["%d scrap banked" % int(p.get("bank", 0))]
+	var u := SimWorld._arr(p, "unlocks")
+	parts.append("%d of %d parts" % [maxi(u.size(), Parts.starting_unlocks().size()), Parts.ORDER.size()])
+	var aces := SimWorld._arr(p, "aces_dead")
+	if not aces.is_empty():
+		parts.append("%d of %d aces" % [aces.size(), SimWorld.ACES.size()])
+	var bl := int(p.get("boss_level", 1 if p.get("boss_defeated", false) else 0))
+	if bl > 0:
+		parts.append("%d Dreadnought%s down" % [bl, "" if bl == 1 else "s"])
+	if not SimWorld._arr(p, "perk_offer").is_empty():
+		parts.append("a prize to pick")
+	return "Your campaign: " + "  ·  ".join(parts)
+
+
+func _export_save() -> void:
+	if mode == Mode.PLAYING and world != null and not world.arena:
+		_save()
+	if not FileAccess.file_exists(SAVE_PATH):
+		help_panel.set_save_note("There's no campaign saved yet.")
+		return
+	DisplayServer.clipboard_set(SaveCode.encode(FileAccess.get_file_as_string(SAVE_PATH)))
+	help_panel.set_save_note("Save code copied. Paste it into Records on the other machine and press Load it.")
+
+
+## Replaces the saved campaign with one from a code (the old one goes to the backup).
+func _import_save(code: String) -> void:
+	var data := SaveCode.decode(code)
+	if data.is_empty():
+		help_panel.set_save_note("That isn't a save code. It should start with %s" % SaveCode.TAG)
+		return
+	if FileAccess.file_exists(SAVE_PATH):
+		var bak := FileAccess.open(SAVE_PATH + ".bak", FileAccess.WRITE)
+		if bak != null:
+			bak.store_string(FileAccess.get_file_as_string(SAVE_PATH))
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		help_panel.set_save_note("Couldn't write the save here.")
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+	help_panel.open_records(data, true)
+	help_panel.set_save_note("Campaign loaded. Close this and press Continue.")
+
+
+func _read_save() -> Dictionary:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return {}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return {}
+	var data = JSON.parse_string(f.get_as_text())
+	return data if data is Dictionary else {}
+
+
+func _save_settings() -> void:
+	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "music": music_on, "difficulty": difficulty, "relay": relay_url, "shake": shake_on, "fx": fx_level, "paint": paint, "arena_best": arena_best, "daily_day": daily_best_day, "daily_wave": daily_best_wave}))
+
+
+func _load_settings() -> void:
+	if not FileAccess.file_exists(SETTINGS_PATH):
+		return
+	var f := FileAccess.open(SETTINGS_PATH, FileAccess.READ)
+	var data = JSON.parse_string(f.get_as_text()) if f != null else null
+	if data is Dictionary:
+		tank_controls = bool(data.get("tank", false))
+		muted = bool(data.get("muted", false))
+		music_on = bool(data.get("music", true))
+		difficulty = clampi(int(data.get("difficulty", 1)), 0, 2)
+		shake_on = bool(data.get("shake", true))
+		fx_level = clampi(int(data.get("fx", 0 if shake_on else 1)), 0, 2)
+		paint = clampi(int(data.get("paint", -1)), -1, ShipArt.PAINTS.size() - 1)
+		arena_best = int(data.get("arena_best", 0))
+		daily_best_day = int(data.get("daily_day", -1))
+		daily_best_wave = int(data.get("daily_wave", 0))
+		relay_url = str(data.get("relay", relay_url))

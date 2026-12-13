@@ -1,0 +1,304 @@
+## A computer captain that plays the whole loop: refit, launch, hunt, salvage, go home.
+## Used by the headless playtest tool, the tests and the game's --bot flag.
+## It reads the world like a player would and returns inputs and actions; it never
+## changes the world itself.
+class_name BotPilot
+extends RefCounted
+
+var player: int = 0
+## Hire a wingman for a sortie when flush (off by default, so balance runs compare).
+var wingmen := false
+var idle_since := 0
+var mode := "hunt"
+var chase_id := -1
+var chase_since := 0
+var ignored := {}
+var explore_dir := Vector2(1, -0.4).normalized()
+var last_refit := ""
+## How bold the bot is: the cargo it carries before heading home.
+var cargo_goal := 60
+
+
+func _init(p: int = 0) -> void:
+	player = p
+
+
+## Returns [input Dictionary, actions Array] for this tick.
+func think(w: SimWorld) -> Array:
+	var pl: Dictionary = w.players[player]
+	var actions: Array = []
+	if pl.state == "docked":
+		if not w.perk_offer.is_empty():
+			return [{}, [{"type": "pick_perk", "player": player, "id": w.perk_offer[0]}]]
+		if w.license < SimWorld.LICENSE_CELLS.size() - 1 and pl.design.size() >= w.max_cells() - 2 \
+				and w.bank >= int(SimWorld.LICENSE_COST[w.license + 1]) + 150:
+			actions.append({"type": "buy_license", "player": player})
+		for uid in SimWorld.UPGRADE_ORDER:
+			if not w.arena and not (uid in w.upgrades) and w.bank >= int(SimWorld.UPGRADES[uid].cost) + 250:
+				# Refit next tick, against the bank as it is after paying.
+				return [{}, [{"type": "buy_upgrade", "player": player, "id": uid}]]
+		if wingmen and not w.arena and int(pl.get("wing", 0)) == 0 and int(w.totals.kills) >= 5 \
+				and w.bank >= SimWingman.fee(w, player) + 400:
+			return [{}, [{"type": "hire_wingman", "player": player}]]
+		var d := refit(w)
+		actions.append({"type": "launch", "player": player, "design": ShipDesign.to_array(d)})
+		mode = "hunt"
+		explore_dir = VMath.rotate(explore_dir, 0.9)
+		return [{}, actions]
+	var s := w.player_ship(player)
+	if s == null:
+		return [{}, actions]
+	var full: Dictionary = pl.design
+	var worth := ShipDesign.cost(full)
+	cargo_goal = 40 + int(worth * 0.4)
+	# Against the Dreadnought, commit to the fight; otherwise limp home early.
+	var boss_near := w.get_ship(w.boss_id) != null and (w.get_ship(w.boss_id).pos - s.pos).length() < 1400.0
+	if s.cells.size() < full.size() * (0.4 if boss_near else 0.7):
+		mode = "home"
+	if ShipDesign.count(s.design(), "engine") == 0 and s.pos.length() > 2500.0:
+		actions.append({"type": "eject", "player": player})
+		return [{}, actions]
+	if (s.hp_fraction() < 0.45 and not boss_near) or s.scrap >= cargo_goal:
+		mode = "home"
+	var inp := {"aim": s.pos + s.f * 200.0}
+	if mode == "home":
+		var to := -s.pos
+		inp["move"] = to.normalized()
+		inp["boost"] = s.energy > s.stats.cap * 0.5
+		var threat := _nearest_enemy(w, s, 700.0)
+		if threat != null:
+			inp["aim"] = threat.pos + threat.vel * 0.3
+			inp["fire"] = true
+		inp["move"] = w.steer_around_rocks(s.pos, s.radius, inp["move"])
+		_unstick(w, s, inp)
+		if s.pos.length() < SimWorld.DOCK_RADIUS * 0.8:
+			actions.append({"type": "dock", "player": player})
+		return [inp, actions]
+	var e := _nearest_enemy(w, s, 1600.0)
+	# Don't chase into water deeper than the ship can handle.
+	var max_tier := float(worth) / 70.0
+	if e != null and SimWorld.tier_at(e.pos) > max_tier and (e.pos - s.pos).length() > 500.0:
+		e = null
+	# On an escort job, stay with the freighter: fight what threatens it, nothing else.
+	var civ := w.get_ship(int(w.escort.get("civ", -1)))
+	if civ != null and e != null and (e.pos - civ.pos).length() > 900.0:
+		e = null
+	var boss := w.get_ship(w.boss_id)
+	if boss != null and (boss.pos - s.pos).length() < 1400.0:
+		e = boss
+	var pick := _nearest_pickup(w, s, 600.0)
+	# Give up on scrap it can't seem to reach.
+	if pick != null:
+		if pick.id != chase_id:
+			chase_id = pick.id
+			chase_since = w.tick
+		elif w.tick - chase_since > 8 * SimWorld.TICK_RATE:
+			ignored[pick.id] = true
+	if pick != null and ignored.has(pick.id):
+		pick = null
+	if pick != null and civ != null and (pick.pos - civ.pos).length() > 450.0:
+		pick = null
+	if e != null or pick != null:
+		idle_since = w.tick
+	if e != null and (pick == null or (e.pos - s.pos).length() < 650.0):
+		var to := e.pos - s.pos
+		var d := to.length()
+		var dir := to / maxf(d, 1.0)
+		var keep := 520.0 if e.kind == "boss" else 380.0
+		if d > keep + 60.0:
+			inp["move"] = dir
+		elif d < keep - 140.0:
+			inp["move"] = (-dir + VMath.right_of(dir)).normalized()
+		else:
+			inp["move"] = VMath.right_of(dir)
+		inp["aim"] = e.pos + (e.vel - s.vel) * (d / 760.0)
+		inp["fire"] = d < 680.0
+	elif pick != null:
+		inp["move"] = (pick.pos - s.pos).normalized()
+	elif civ != null:
+		var spot := civ.pos + civ.vel * 1.5 + VMath.right_of(civ.f) * 220.0
+		var to_spot := spot - s.pos
+		inp["move"] = to_spot.normalized() if to_spot.length() > 60.0 else Vector2.ZERO
+		if to_spot.length() < 200.0 and s.vel.length() > civ.vel.length() + 40.0:
+			inp["move"] = -(s.vel - civ.vel).normalized()
+	else:
+		# Explore outward, but only as far as the ship is strong. Nothing around for a
+		# while: try another heading.
+		if w.tick - idle_since > 20 * SimWorld.TICK_RATE:
+			explore_dir = VMath.rotate(explore_dir, 1.3)
+			idle_since = w.tick
+		var reach := SimWorld.SAFE_RADIUS + max_tier * SimWorld.TIER_DIST
+		var here := s.pos.length()
+		var out := explore_dir
+		if s.value() >= 700 and not w.boss_defeated:
+			out = (w.boss_pos - s.pos).normalized()
+			reach = 99999.0
+		if here > reach:
+			out = (-s.pos.normalized() + VMath.right_of(s.pos.normalized())).normalized()
+		inp["move"] = (out + VMath.right_of(s.pos.normalized()) * 0.3).normalized()
+	inp["move"] = w.steer_around_rocks(s.pos, s.radius, inp["move"])
+	_unstick(w, s, inp)
+	return [inp, actions]
+
+
+## Wedged against rocks and barely moving: shoot the way clear.
+func _unstick(w: SimWorld, s: SimShip, inp: Dictionary) -> void:
+	if s.vel.length() > 40.0:
+		return
+	var near := w.rocks_near(s.pos, s.radius + 30.0)
+	if near.is_empty():
+		return
+	var want: Vector2 = inp.get("move", Vector2.ZERO)
+	var best: SimRock = near[0]
+	for rk in near:
+		if (rk.pos - s.pos).normalized().dot(want) > (best.pos - s.pos).normalized().dot(want):
+			best = rk
+	inp["aim"] = best.pos
+	inp["fire"] = true
+
+
+func _nearest_enemy(w: SimWorld, s: SimShip, r: float) -> SimShip:
+	var best: SimShip = null
+	var bd := r * r
+	for o in w.ships:
+		if o.team == 1 and o.alive:
+			var d := (o.pos - s.pos).length_squared()
+			if d < bd:
+				bd = d
+				best = o
+	return best
+
+
+func _nearest_pickup(w: SimWorld, s: SimShip, r: float) -> SimPickup:
+	var best: SimPickup = null
+	var bd := r * r
+	for p in w.pickups:
+		var d := (p.pos - s.pos).length_squared()
+		if d < bd:
+			bd = d
+			best = p
+	return best
+
+
+# ---------------------------------------------------------------- refitting
+
+const CANDIDATES := ["cannon", "reactor", "engine", "armor", "hull", "laser", "missile", "railgun", "rocket", "tracker",
+	"shield", "flak", "pdc", "battery", "gyro", "repair", "ion", "plate", "fusion"]
+
+
+## A rough number for how good a design is in a fight.
+static func score(d: Dictionary) -> float:
+	var st := ShipDesign.stats(d)
+	var use: float = st.upkeep + st.engine_drain * 0.6
+	var eff := 1.0 if use <= 0.0 else sqrt(clampf((st.gen * 1.25 + st.cap * 0.02) / use, 0.0, 1.0))
+	var hp: float = st.hp + st.shield * 1.5
+	var mob := clampf(st.top_speed / 260.0, 0.25, 1.0) * clampf(st.turn / 1.6, 0.5, 1.0)
+	# Reactors and the bridge on the outside of the hull get shot first.
+	var exposed := 0.0
+	for c in d:
+		var id: String = d[c]
+		if id == "reactor" or id == "bridge":
+			for n in ShipDesign.NEIGHBOURS:
+				if not d.has(c + n):
+					exposed += 1.0 if id == "reactor" else 2.0
+	# Firepower that actually lands: short-ranged guns and spread pellets count for less.
+	var dps := 0.0
+	for c in d:
+		var wpn := Parts.weapon(d[c])
+		if wpn.is_empty() or wpn.get("auto", false):
+			continue
+		var raw: float = float(wpn.get("damage", 0.0)) * float(wpn.get("pellets", 1)) / float(wpn.get("cooldown", 1.0))
+		if int(wpn.get("pellets", 1)) > 1:
+			raw *= 0.5
+		if int(wpn.get("pierce", 0)) > 1:
+			raw *= 2.0
+		dps += raw * clampf(float(wpn.range) / 620.0, 0.3, 1.0)
+	return dps * eff * sqrt(hp) * mob * maxf(0.3, 1.0 - exposed * 0.03)
+
+
+## Greedily adds the part that improves the score most per scrap, until the bank runs dry.
+func refit(w: SimWorld) -> Dictionary:
+	var d: Dictionary = w.players[player].design.duplicate()
+	var budget: int = w.bank
+	var guard := 0
+	while guard < 40:
+		guard += 1
+		var base := score(d)
+		var best_gain := 0.0
+		var best: Dictionary = {}
+		var best_cost := 0
+		for part in CANDIDATES:
+			if not (part in w.unlocks):
+				continue
+			var cost := int(Parts.get_def(part).cost)
+			for c in _frontier(d):
+				var n := 1 if c.x == 0 else 2
+				if cost * n > budget:
+					continue
+				var nd := d.duplicate()
+				nd[c] = part
+				if c.x != 0:
+					nd[ShipDesign.mirrored(c)] = part
+				if nd.size() > w.max_cells() or not ShipDesign.errors(nd, w.unlocks, true, w.max_cells()).is_empty():
+					continue
+				# Compact ships hold together better than long spines.
+				var gain := (score(nd) - base) / float(cost * n) / (1.0 + 0.25 * Vector2(c).length())
+				if gain > best_gain:
+					best_gain = gain
+					best = nd
+					best_cost = cost * n
+		if best.is_empty():
+			break
+		d = best
+		budget -= best_cost
+	# Out of room (or ideas): swap parts for better ones while the bank lasts.
+	guard = 0
+	while guard < 30:
+		guard += 1
+		var base := score(d)
+		var best_gain := 0.0
+		var best: Dictionary = {}
+		var best_cost := 0
+		for c in d:
+			if c.x < 0 or d[c] == "bridge":
+				continue
+			var n := 1 if c.x == 0 else 2
+			var old_cost := int(Parts.get_def(d[c]).cost)
+			for part in CANDIDATES:
+				if part == d[c] or not (part in w.unlocks):
+					continue
+				var delta := (int(Parts.get_def(part).cost) - old_cost) * n
+				if delta <= 0 or delta > budget:
+					continue
+				var nd := d.duplicate()
+				nd[c] = part
+				if c.x != 0:
+					nd[ShipDesign.mirrored(c)] = part
+				if not ShipDesign.errors(nd, w.unlocks, true, w.max_cells()).is_empty():
+					continue
+				var gain := (score(nd) - base) / float(delta)
+				if gain > best_gain:
+					best_gain = gain
+					best = nd
+					best_cost = delta
+		if best.is_empty():
+			break
+		d = best
+		budget -= best_cost
+	last_refit = "%d parts, %d spent" % [d.size(), w.bank - budget]
+	return d
+
+
+func _frontier(d: Dictionary) -> Array:
+	var out: Array = []
+	var seen := {}
+	for c in d:
+		for n in ShipDesign.NEIGHBOURS:
+			var m: Vector2i = c + n
+			if m.x < 0 or seen.has(m) or d.has(m):
+				continue
+			if absi(m.x) > ShipDesign.HALF or absi(m.y) > ShipDesign.HALF:
+				continue
+			seen[m] = true
+			out.append(m)
+	return out

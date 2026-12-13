@@ -1,0 +1,2385 @@
+## The whole game world, as pure data. No Nodes, no rendering, no wall clock:
+## call step(inputs, actions) sixty times a second and read `events` afterwards.
+##
+## The same seed and the same inputs always give the same world, on desktop and
+## on the web, so a game can be replayed, tested headless or run in lockstep online.
+class_name SimWorld
+extends RefCounted
+
+const DT := 1.0 / 60.0
+const TICK_RATE := 60
+const SECTOR := 1800.0
+## No enemies spawn this close to the station; its guns cover the area.
+const SAFE_RADIUS := 950.0
+## Paint colours a captain can pick (ShipArt.PAINTS has this many; a test checks).
+const PAINT_COUNT := 9
+const DOCK_RADIUS := 260.0
+const STATION_GUN_RANGE := 820.0
+## Every TIER_DIST units beyond the safe zone the enemies get one tier tougher.
+const TIER_DIST := 1700.0
+const BOSS_DIST := 9000.0
+## How long after a Dreadnought dies before the next one arrives.
+const BOSS_RETURN_TIME := 150.0
+## Capital-ship plating on the Dreadnought's parts, and how hard its guns hit
+## (variables so balance tools can sweep them).
+var boss_plating := 1.3
+var boss_damage := 0.8
+const DESPAWN_DIST := 4200.0
+const RESPAWN_TIME := 3.0
+## How long a fallen captain's cargo floats before it is gone.
+const LOST_CARGO_TIME := 300.0
+const SECTOR_RESPAWN := 75.0
+const PICKUP_RADIUS := 140.0
+## Share of a part's cost dropped as scrap when it is shot away, or falls off whole.
+const DROP_DESTROYED := 0.12
+const DROP_DETACHED := 0.3
+## Seconds without being hit before the crew starts patching the hull, and how fast.
+const CALM_TIME := 6.0
+const SELF_REPAIR := 3.0
+## Without a repair bay the crew's patching stops at this share of each part's hit points.
+const SELF_REPAIR_CAP := 0.6
+
+var seed_value: int = 1
+var tick: int = 0
+var rng := SimRng.new(1)
+
+var ships: Array[SimShip] = []
+var ship_by_id: Dictionary = {}
+var shots: Array[SimShot] = []
+var pickups: Array[SimPickup] = []
+var rocks: Array[SimRock] = []
+## Bucket -> indexes into rocks, rebuilt whenever rocks change.
+var rock_grid: Dictionary = {}
+var _rocks_dirty := true
+var _rocks_changed := false
+var _rock_spawns: Array = []
+## Sectors whose rock field was picked clean: "x,y" -> the tick it grows back.
+var mined: Dictionary = {}
+## How long a cleared field takes to drift back together (game minutes).
+const REGROW_MIN := 12.0
+var _broken_sectors: Dictionary = {}
+const ROCK_CELL := 256.0
+const ROCK_MAX_R := 95.0
+## Things that happened this tick, for the view, sounds and tests.
+var events: Array = []
+
+## One entry per player: {name, state ("docked", "flying", "dead"), ship_id,
+## design (Dictionary), respawn (seconds), kills, deaths}.
+var players: Array = []
+## Scrap banked at the station (shared by everyone on the crew).
+var bank: int = 0
+## Parts the crew can build.
+var unlocks: Array = []
+var boss_defeated: bool = false
+var boss_id: int = -1
+var boss_pos := Vector2.ZERO
+## Dreadnoughts destroyed so far; each one sends a bigger one, farther out.
+var boss_level: int = 0
+## The tick the next Dreadnought jumps in (-1: none on the way).
+var boss_return: int = -1
+## Where each wanted ace keeps its lair (fixed by the seed), and which are dead.
+var ace_pos: Array[Vector2] = []
+var aces_dead: Array[int] = []
+## The station's posted job: {kind: kills|rocks|beacon|ace, need, have, reward, x, y, ace}.
+## Done when have >= need; paid into the bank on the next dock.
+var contract := {}
+var contracts_done: int = 0
+var contract_skips: int = 0
+## Outposts destroyed for good, by sector (as "x,y" strings so they save as JSON).
+var forts_dead: Array = []
+## Arena mode (see SimArena): waves instead of a campaign.
+var arena := false
+## Parts a daily challenge rule strikes off: raiders never carry their plans.
+var banned: Array = []
+## The daily challenge's rule, for the yard to show ("" outside one).
+var rule_text := ""
+var wave: int = 0
+var wave_next: int = -1
+var lives: int = 0
+## A freighter under attack, if one is calling for help (see SimDistress); not saved.
+var distress := {}
+## The tick the next distress call may come in (-1: not scheduled yet).
+var distress_next: int = -1
+## A raid on the station in progress (see SimRaid), and when the next may come.
+var raid := {}
+var raid_next: int = -1
+## An escort job's freighter while it is out (see SimEscort; not saved).
+var escort := {}
+## Set by a launch while an escort job is posted: the next freighter may set out.
+var escort_ready := false
+## Hull licenses bought at the station: each raises the part limit.
+var license: int = 0
+const LICENSE_CELLS := [64, 80, 100, 124]
+const LICENSE_COST := [0, 300, 650, 1300]
+## Station upgrades: one-off purchases that help every sortie after.
+var upgrades: Array = []
+## Dreadnought prizes the crew has kept, and the three on offer (see SimPerks).
+var perks: Array = []
+var perk_offer: Array = []
+## Prizes earned but not yet picked (a second kill before choosing keeps both).
+var perk_credits := 0
+const UPGRADES := {
+	"scanner": {"name": "Scanner array", "cost": 250, "desc": "Radar reaches 40% farther; derelicts and outposts show from twice as far."},
+	"crane": {"name": "Salvage crane", "cost": 300, "desc": "The yard gets 50% more out of every hulk you tow home."},
+	"refinery": {"name": "Refinery", "cost": 450, "desc": "Every load of scrap you dock is worth 20% more."},
+	"bounty": {"name": "Bounty office", "cost": 700, "desc": "Station jobs pay 50% more."},
+	"drydock": {"name": "Drydock", "cost": 900, "desc": "Refits cost 15% less (and removed parts refund 15% less)."},
+}
+const UPGRADE_ORDER := ["scanner", "crane", "refinery", "bounty", "drydock"]
+
+
+## What turning one design into another costs (negative: a refund).
+func refit_cost(from: Dictionary, to: Dictionary) -> int:
+	# Price each design on its own, so the cost doesn't depend on the path taken.
+	if "drydock" in upgrades:
+		return int(float(ShipDesign.cost(to)) * 0.85) - int(float(ShipDesign.cost(from)) * 0.85)
+	return ShipDesign.cost(to) - ShipDesign.cost(from)
+var sectors: Dictionary = {}
+var next_id: int = 1
+var station_cd: float = 0.0
+var totals := {"scrap": 0, "kills": 0, "deaths": 0, "blueprints": 0, "best_haul": 0, "deepest": 0, "flight_ticks": 0, "tows": 0, "rams": 0, "wings": 0, "storm_kills": 0, "raids": 0}
+var pending_blasts: Array = []
+## 0 relaxed, 1 normal, 2 hard: scales the damage captains take and enemy aim.
+var difficulty: int = 1
+const DIFF_DAMAGE := [0.55, 1.0, 1.35]
+const DIFF_AIM := [1.6, 1.0, 0.7]
+
+
+func _init(world_seed: int = 1) -> void:
+	seed_value = world_seed
+	rng.reseed(world_seed)
+	unlocks = Parts.starting_unlocks()
+	var angle := float(SimRng.mix(world_seed ^ 0xB055) % 6283) / 1000.0
+	boss_pos = VMath.rotate(Vector2(0, -1), angle) * BOSS_DIST
+	for i in ACES.size():
+		var a := float(SimRng.hash3(world_seed ^ 0xACE5, i, 3) % 6283) / 1000.0
+		var at := VMath.rotate(Vector2(0, -1), a) * (SAFE_RADIUS + TIER_DIST * float(ACES[i].tier))
+		# Keep lairs out of the Dreadnought's waters.
+		var tries := 0
+		while (at - boss_pos).length() < 4300.0 and tries < 6:
+			at = VMath.rotate(at, 1.0)
+			tries += 1
+		ace_pos.append(at)
+	SimContracts.post(self)
+
+
+## Adds a player (docked at the station). Returns their index.
+func add_player(player_name: String = "Captain") -> int:
+	var design := ShipDesign.starter()
+	# A seat that has flown before keeps its last ship (bought from the shared bank).
+	var i := players.size()
+	if i < seat_designs.size() and seat_designs[i] is Array:
+		var d := ShipDesign.from_array(seat_designs[i])
+		if not d.is_empty():
+			design = d
+	players.append({
+		"name": player_name, "state": "docked", "ship_id": -1,
+		"design": design, "respawn": 0.0, "kills": 0, "deaths": 0, "paint": -1,
+	})
+	return players.size() - 1
+
+
+## Every seat's last design from the save, including seats not taken this session,
+## so a guest's ship isn't lost (or handed out again free) when the host flies solo.
+var seat_designs: Array = []
+
+
+func player_ship(p: int) -> SimShip:
+	if p < 0 or p >= players.size():
+		return null
+	return ship_by_id.get(players[p].ship_id, null)
+
+
+func get_ship(id: int) -> SimShip:
+	return ship_by_id.get(id, null)
+
+
+## Danger tier at a point: 0 near home, rising with distance.
+## How many parts a ship may have under the crew's hull license.
+func max_cells() -> int:
+	return int(LICENSE_CELLS[license])
+
+
+static func tier_at(p: Vector2) -> float:
+	return maxf(0.0, p.length() - SAFE_RADIUS) / TIER_DIST
+
+
+const DANGER := ["Low", "Guarded", "Moderate", "High", "Severe", "Extreme", "Lethal"]
+
+## Wanted captains, one per band of danger. Each flies a ship twice the local size,
+## sharper and tougher, and carries plans for a part you lack plus a fat bounty.
+const ACES := [
+	{"name": "Rusty Kell", "tier": 1.2, "taunt": "Nice little hull. I'll be wearing it by supper.", "last": "Should've... stayed a hauler..."},
+	{"name": "Mags Ortega", "tier": 1.9, "taunt": "You're in my sky, station rat. Pay up in parts.", "last": "Tell my crew... the stash is under the..."},
+	{"name": "Hollow Jack", "tier": 2.6, "taunt": "I heard you coming three sectors off. Sloppy.", "last": "Quiet... at last."},
+	{"name": "Sister Vane", "tier": 3.3, "taunt": "Kneel, and I'll make it quick.", "last": "The dark keeps what it takes. Even me."},
+	{"name": "The Countess", "tier": 4.1, "taunt": "Darling, you brought scrap to a duel.", "last": "How... common."},
+	{"name": "Old Iron", "tier": 5.0, "taunt": "Forty years out here. You won't be the one.", "last": "Huh. You were the one."},
+]
+
+
+## What a typical raider at this tier is built from (in scrap).
+static func enemy_budget(tier: float) -> float:
+	return 25.0 + tier * 35.0 + tier * tier * 6.0
+
+
+## The deepest danger band a ship of this cost can hold its own in (a pair of locals).
+static func fit_tier(cost: int) -> int:
+	var t := 0
+	while t < DANGER.size() - 1 and enemy_budget(float(t + 1)) * 1.4 <= float(cost):
+		t += 1
+	return t
+
+
+# ---------------------------------------------------------------- the step
+
+## inputs: Array indexed by player of Dictionary or null:
+##   {thrust, strafe, turn, move (Vector2), aim (Vector2), fire, boost}
+## actions: Array of {type: "launch"|"dock", player, design?}
+func step(inputs: Array = [], actions: Array = []) -> void:
+	tick += 1
+	events.clear()
+	for a in actions:
+		_apply_action(a)
+	for i in players.size():
+		_control_player(i, inputs[i] if i < inputs.size() else null)
+	SimDrones.step(self)
+	# Over a copy: a mine that goes off mid-loop mustn't make the next ship miss its turn.
+	for s in ships.duplicate():
+		if not s.alive:
+			continue
+		if s.kind == "drone":
+			SimDrones.think(self, s)
+		elif s.kind == "wingman":
+			SimWingman.think(self, s)
+		elif s.kind == "outpost":
+			SimOutposts.think(self, s)
+			continue
+		elif s.kind == "mine":
+			_mine_ai(s)
+			continue
+		elif s.kind == "civilian":
+			if SimEscort.is_escort(self, s):
+				SimEscort.think(self, s)
+			else:
+				SimDistress.think(self, s)
+		elif s.team == 1 and s.kind != "wreck":
+			_ai(s)
+		else:
+			continue
+		if s.face != Vector2.ZERO:
+			s.face = steer_around_rocks(s.pos, s.radius, s.face)
+	for s in ships:
+		if s.alive:
+			_step_ship(s)
+	_step_tows()
+	_station_guns()
+	_step_shots()
+	_process_blasts()
+	_separate_ships()
+	_rock_collisions()
+	_step_pickups()
+	_structure()
+	_flush_rocks()
+	_respawns()
+	if tick % 30 == 1:
+		_manage_sectors()
+		if arena:
+			SimArena.step(self)
+		else:
+			SimContracts.check_beacon(self)
+			_boss_phases()
+			SimDistress.step(self)
+			SimEscort.step(self)
+			SimWingman.step(self)
+			SimRaid.step(self)
+		var flying := false
+		for pl in players:
+			var ps := get_ship(pl.ship_id) if pl.ship_id >= 0 else null
+			if ps != null:
+				flying = true
+				totals.deepest = maxi(int(totals.deepest), int(ps.pos.length()))
+		if flying:
+			totals.flight_ticks += 30
+	if tick % 600 == 301 and not arena:
+		_cargo_hunters()
+
+
+func _apply_action(a: Dictionary) -> void:
+	var p: int = a.get("player", 0)
+	if p < 0 or p >= players.size():
+		return
+	var pl: Dictionary = players[p]
+	match a.get("type", ""):
+		"launch":
+			if pl.state != "docked":
+				return
+			if arena and lives <= 0:
+				events.append({"t": "launch_failed", "player": p, "reason": "The run is over."})
+				return
+			var d := ShipDesign.from_array(a.get("design", []))
+			if d.is_empty():
+				d = pl.design
+			var errs := ShipDesign.errors(d, unlocks, true, max_cells())
+			if not errs.is_empty():
+				events.append({"t": "launch_failed", "player": p, "reason": errs[0]})
+				return
+			var diff := refit_cost(pl.design, d)
+			if diff > bank:
+				events.append({"t": "launch_failed", "player": p, "reason": "Not enough scrap (%d more needed)." % (diff - bank)})
+				return
+			bank -= diff
+			pl.design = d
+			var s := _spawn_ship(d, Vector2(float(p) * 70.0 - float(players.size() - 1) * 35.0, -40.0), Vector2(0, -1), 0, "player")
+			s.owner = p
+			s.name = pl.name
+			s.vel = Vector2(0, -160)
+			pl.ship_id = s.id
+			pl.state = "flying"
+			events.append({"t": "launch", "player": p, "ship": s.id, "spent": diff})
+			escort_ready = SimEscort.job_active(self) and escort.is_empty()
+			SimWingman.on_launch(self, p, s)
+		"hire_wingman":
+			SimWingman.hire(self, p)
+		"pick_perk":
+			SimPerks.pick(self, str(a.get("id", "")))
+		"eject":
+			# Abandon ship: the escape pod flies home, the wreck stays behind.
+			var s := player_ship(p)
+			if s != null and pl.state == "flying":
+				var b = s.bridge_cell()
+				if b != null:
+					_destroy_cell(s, b, -1)
+		"ping":
+			# A marker for every captain (co-op): no effect on the world itself.
+			if pl.state == "flying":
+				events.append({"t": "ping", "player": p, "pos": Vector2(int(a.get("x", 0)), int(a.get("y", 0)))})
+		"buy_upgrade":
+			var uid := str(a.get("id", ""))
+			if pl.state == "docked" and not arena and UPGRADES.has(uid) and not (uid in upgrades) and bank >= int(UPGRADES[uid].cost):
+				bank -= int(UPGRADES[uid].cost)
+				upgrades.append(uid)
+				events.append({"t": "upgrade", "player": p, "id": uid})
+		"buy_license":
+			if pl.state == "docked" and license < LICENSE_CELLS.size() - 1 and bank >= int(LICENSE_COST[license + 1]):
+				license += 1
+				bank -= int(LICENSE_COST[license])
+				events.append({"t": "license", "player": p, "cells": max_cells()})
+		"cut_tow":
+			var ct := player_ship(p)
+			if ct != null and ct.tow >= 0:
+				ct.tow_ignore = ct.tow
+				ct.tow = -1
+				events.append({"t": "tow_cut", "player": p})
+		"paint":
+			# Cosmetic: which colour this captain's ships are painted.
+			pl.paint = clampi(int(a.get("paint", -1)), -1, PAINT_COUNT - 1)
+		"skip_contract":
+			if pl.state == "docked" and not arena:
+				SimContracts.skip(self, p)
+		"leave":
+			# A captain who dropped out of an online game: their ship and hold go home
+			# with them, so nothing is left drifting or keeping sectors awake.
+			var s := player_ship(p)
+			if s != null:
+				s.tow = -1
+				_remove_ship(s)
+			pl.ship_id = -1
+			# A merc hired but never flown goes back on the board, fee refunded.
+			if int(pl.get("wing", 0)) > 0:
+				bank += SimWingman.fee_for(int(pl.wing))
+				pl["wing"] = 0
+			if pl.state != "docked":
+				pl.state = "docked"
+				events.append({"t": "captain_left", "player": p})
+		"dock":
+			var s := player_ship(p)
+			if s == null or pl.state != "flying":
+				return
+			if s.pos.length() > DOCK_RADIUS:
+				return
+			# Arena: no free repairs mid-wave. The clamps open when the wave is cleared.
+			if arena and SimArena.left(self) > 0:
+				events.append({"t": "dock_refused", "player": p})
+				return
+			_salvage_tow(p, s)
+			var refined := s.scrap * 20 / 100 if "refinery" in upgrades else 0
+			bank += s.scrap + refined
+			var best: bool = s.scrap > int(totals.best_haul) and int(totals.best_haul) > 0
+			totals.best_haul = maxi(int(totals.best_haul), s.scrap)
+			events.append({"t": "dock", "player": p, "scrap": s.scrap, "best": best, "refined": refined})
+			SimContracts.pay(self, p)
+			s.scrap = 0
+			_remove_ship(s)
+			pl.ship_id = -1
+			pl.state = "docked"
+
+
+func _control_player(p: int, inp) -> void:
+	var s := player_ship(p)
+	if s == null:
+		return
+	s.clear_controls()
+	if inp == null or not (inp is Dictionary):
+		return
+	var mv: Vector2 = inp.get("move", Vector2.ZERO)
+	if mv.length_squared() > 0.01:
+		# Twin-stick: point the ship where we want to go, thrust once roughly facing it.
+		var want := mv.normalized()
+		s.face = want
+		var dot := s.f.dot(want)
+		s.thrust = clampf((dot - 0.2) / 0.6, 0.0, 1.0) * minf(mv.length(), 1.0)
+	else:
+		s.thrust = clampf(float(inp.get("thrust", 0.0)), -1.0, 1.0)
+		s.turn = clampf(float(inp.get("turn", 0.0)), -1.0, 1.0)
+	s.strafe = clampf(float(inp.get("strafe", 0.0)), -1.0, 1.0)
+	s.aim = inp.get("aim", s.pos + s.f * 300.0)
+	s.fire = bool(inp.get("fire", false))
+	s.boost = bool(inp.get("boost", false))
+	# Missiles lock onto the enemy nearest the cursor.
+	if tick % 6 == 0 or get_ship(s.target_id) == null:
+		s.target_id = _nearest_enemy_to(s.aim, 1, 420.0)
+
+
+func _nearest_enemy_to(p: Vector2, team: int, max_dist: float) -> int:
+	var best := -1
+	var bd := max_dist * max_dist
+	for o in ships:
+		if o.alive and o.team == team and o.kind != "wreck" and o.kind != "mine":
+			var d := (o.pos - p).length_squared()
+			if d < bd:
+				bd = d
+				best = o.id
+	return best
+
+
+# ---------------------------------------------------------------- ships
+
+func _spawn_ship(design: Dictionary, at: Vector2, heading: Vector2, team: int, kind: String) -> SimShip:
+	var s := SimShip.new()
+	s.id = next_id
+	next_id += 1
+	s.team = team
+	s.kind = kind
+	s.setup(design, at, heading)
+	s.home = at
+	s.aim = at + heading * 300.0
+	ships.append(s)
+	ship_by_id[s.id] = s
+	return s
+
+
+func _remove_ship(s: SimShip) -> void:
+	s.alive = false
+	ships.erase(s)
+	ship_by_id.erase(s.id)
+
+
+func _step_ship(s: SimShip) -> void:
+	if s.kind == "wreck":
+		# Dead hulks just drift and turn; nothing aboard works.
+		s.f = VMath.rotate_small(s.f, float(s.ai.get("spin", 0.1)) * DT).normalized()
+		s.vel -= s.vel * 0.2 * DT
+		s.pos += s.vel * DT
+		return
+	var st := s.stats
+	var gen: float = st.gen
+	var storm := storm_at_pos(s.pos)
+	if storm:
+		gen *= STORM_GEN
+	if not perks.is_empty() and s.kind == "player" and "reactors" in perks:
+		gen *= SimPerks.GEN
+	s.energy = minf(float(st.cap), s.energy + gen * DT)
+	# Shields recharge after a short pause, paid for with energy.
+	var smax: float = st.shield
+	if smax > 0.0:
+		if storm:
+			s.shield = maxf(0.0, s.shield - smax * STORM_SHIELD_DRAIN * DT)
+		elif s.shield_wait > 0.0:
+			s.shield_wait -= DT
+		elif s.shield < smax and s.energy > 2.0:
+			var add := minf(smax * 0.18 * DT, smax - s.shield)
+			s.shield += add
+			s.energy -= add * 0.6
+	# Repair bays mend the most damaged part, a little at a time. Out of combat the
+	# crew patches the hull too (but only enough to limp home, not to rebuild).
+	s.calm += DT
+	var rep: float = st.repair
+	if s.calm > CALM_TIME:
+		rep += SELF_REPAIR
+	if rep > 0.0 and tick % 15 == 0 and s.energy > 4.0:
+		var worst = null
+		var wr := 1.0
+		for c in s.cells:
+			var cell: Dictionary = s.cells[c]
+			var r: float = cell.hp / cell.max
+			if r < wr:
+				wr = r
+				worst = c
+		var cap := 1.0 if st.repair > 0.0 else SELF_REPAIR_CAP
+		if worst != null and wr < cap:
+			var cell: Dictionary = s.cells[worst]
+			cell.hp = minf(cell.max * cap, cell.hp + rep * 0.25)
+			s.energy -= rep * 0.25 * 0.5
+	# Turning.
+	var rate := s.turn_rate()
+	var before := s.f
+	if s.face != Vector2.ZERO:
+		s.f = VMath.turn_toward(s.f, s.face.normalized(), rate * DT)
+	elif s.turn != 0.0:
+		s.f = VMath.rotate_small(s.f, s.turn * rate * DT).normalized()
+	s.turning = VMath.side(before, s.f) / DT
+	# Thrust.
+	var t := clampf(s.thrust, -0.5, 1.0)
+	var mult := 1.0
+	var power := absf(t) + absf(s.strafe) * 0.5
+	if s.boost and t > 0.0:
+		mult = 1.8
+	var drain: float = float(st.engine_drain) * power * (3.0 if mult > 1.0 else 1.0) * DT
+	if drain > 0.0:
+		if s.energy >= drain:
+			s.energy -= drain
+		else:
+			mult *= 0.35
+			s.energy = 0.0
+	s.burning = power > 0.05
+	var mass: float = maxf(float(st.mass), 0.5)
+	if not perks.is_empty() and s.kind == "player" and "thrusters" in perks:
+		mult *= SimPerks.THRUST
+	var acc := (s.f * t + VMath.right_of(s.f) * s.strafe * 0.5) * float(st.thrust) * mult * s.drive / mass
+	s.vel += acc * DT
+	s.vel -= s.vel * ShipDesign.DRAG * DT
+	s.pos += s.vel * DT
+	_ship_weapons(s)
+
+
+func _ship_weapons(s: SimShip) -> void:
+	var target := get_ship(s.target_id)
+	if target != null and not target.alive:
+		target = null
+	var keys := s.cells.keys()
+	for c in keys:
+		if not s.cells.has(c):
+			continue
+		var cell: Dictionary = s.cells[c]
+		var w := Parts.weapon(cell.id)
+		if w.is_empty():
+			continue
+		cell.cd = maxf(0.0, float(cell.cd) - DT)
+		var wp := s.cell_world(c)
+		var rng_w: float = w.get("range", 500.0)
+		var speed: float = w.get("speed", 0.0)
+		var desired: Vector2
+		var want_fire := false
+		if w.get("auto", false):
+			var aim_at = _pdc_target(s, wp, rng_w)
+			if aim_at == null:
+				continue
+			desired = (aim_at - wp).normalized()
+			want_fire = true
+		elif s.team == 0 and s.kind == "player":
+			desired = (s.aim - wp)
+			if desired.length_squared() < 1.0:
+				desired = s.f
+			desired = desired.normalized()
+			want_fire = s.fire
+		else:
+			if target == null:
+				continue
+			var at := target.pos
+			if speed > 0.0 and w.kind != "missile":
+				at = VMath.lead(wp, target.pos, target.vel - s.vel * 0.5, speed)
+			var err: float = maxf(0.02, 0.2 - s.tier * 0.04) * (DIFF_AIM[clampi(difficulty, 0, 2)] if s.team == 1 else 1.0)
+			desired = VMath.rotate_small((at - wp).normalized(), err * (rng.rand_float() - 0.5) * 2.0)
+			want_fire = s.fire and (target.pos - wp).length() < rng_w + target.radius
+		var turn_step: float = float(w.get("turn", 4.0)) * (1.0 + float(s.stats.get("track", 0.0))) * DT
+		var aim_now: Vector2 = cell.aim
+		cell.aim = VMath.turn_toward(aim_now, desired, turn_step)
+		if not want_fire or cell.cd > 0.0:
+			continue
+		var energy_cost: float = w.get("energy", 0.0)
+		if s.energy < energy_cost:
+			continue
+		var aimed: Vector2 = cell.aim
+		if aimed.dot(desired) < 0.96:
+			continue
+		s.energy -= energy_cost
+		cell.cd = float(w.cooldown)
+		_fire(s, wp, aimed, w, target)
+
+
+## What a point-defence turret should shoot at: the nearest enemy missile, else the nearest enemy ship.
+func _pdc_target(s: SimShip, wp: Vector2, rng_w: float) -> Variant:
+	var best = null
+	var bd := rng_w * rng_w
+	for m in shots:
+		if m.alive and (m.kind == "missile" or m.kind == "rocket") and m.team != s.team:
+			var d := (m.pos - wp).length_squared()
+			if d < bd:
+				bd = d
+				best = m.pos + m.vel * ((m.pos - wp).length() / 900.0)
+	if best != null:
+		return best
+	bd = rng_w * rng_w
+	for o in ships:
+		# Derelicts aren't threats: point defence leaves them (and a hulk in tow) alone.
+		if o.alive and o.team != s.team and o.kind != "wreck":
+			var d := (o.pos - wp).length_squared()
+			if d < bd + o.radius * o.radius:
+				bd = d
+				best = o.pos
+	return best
+
+
+func _fire(s: SimShip, wp: Vector2, dir: Vector2, w: Dictionary, target: SimShip) -> void:
+	var kind: String = w.kind
+	if kind == "laser":
+		_laser(s, wp, dir, w)
+		return
+	var pellets: int = w.get("pellets", 1)
+	var spread: float = w.get("spread", 0.0)
+	var speed: float = w.speed
+	# Fire control is fitted to the gun: the shell carries it even if the ship docks or dies.
+	var gun := _gunnery(s)
+	for i in pellets:
+		var sh := SimShot.new()
+		sh.id = next_id
+		next_id += 1
+		sh.team = s.team
+		sh.owner_id = s.id
+		sh.kind = kind
+		sh.pos = wp + dir * 10.0
+		var d := VMath.rotate_small(dir, spread * (rng.rand_float() - 0.5) * 2.0)
+		sh.speed = speed * (1.0 + (rng.rand_float() - 0.5) * (0.15 if pellets > 1 else 0.0))
+		sh.ttl = float(w.ttl)
+		sh.damage = float(w.damage)
+		sh.gunnery = gun
+		sh.splash = float(w.get("splash", 0.0))
+		sh.pierce = int(w.get("pierce", 0))
+		if kind == "missile":
+			sh.vel = d * speed * 0.45 + s.vel
+			sh.target_id = target.id if target != null else s.target_id
+		else:
+			sh.vel = d * sh.speed + s.vel
+		shots.append(sh)
+	if kind != "pdc":
+		events.append({"t": "fire", "kind": kind, "pos": wp, "dir": dir, "team": s.team, "ship": s.id})
+
+
+## The Fire control prize, for a captain's own guns.
+func _gunnery(s: SimShip) -> float:
+	return SimPerks.GUNNERY if s.kind == "player" and not perks.is_empty() and "gunnery" in perks else 1.0
+
+
+func _laser(s: SimShip, from: Vector2, dir: Vector2, w: Dictionary) -> void:
+	var length: float = w.range
+	var hit_ship: SimShip = null
+	var hit_cell := Vector2i.ZERO
+	var hit_t := length
+	for o in ships:
+		if not o.alive or o.team == s.team:
+			continue
+		# Does the beam pass near this ship at all?
+		var rel := o.pos - from
+		var along := rel.dot(dir)
+		if along < -o.radius or along > length + o.radius:
+			continue
+		var perp := absf(VMath.side(dir, rel))
+		if perp > o.radius:
+			continue
+		var t0 := maxf(0.0, along - o.radius)
+		var t1 := minf(length, along + o.radius)
+		var t := t0
+		while t <= t1 and t < hit_t:
+			var c := o.cell_at(from + dir * t)
+			if o.cells.has(c):
+				hit_t = t
+				hit_ship = o
+				hit_cell = c
+				break
+			t += Parts.CELL * 0.4
+	var rock_hit: SimRock = null
+	for rk in rocks:
+		if not rk.alive:
+			continue
+		var rel2 := rk.pos - from
+		var along2 := rel2.dot(dir)
+		if along2 < 0.0 or along2 - rk.radius > hit_t:
+			continue
+		var perp2 := VMath.side(dir, rel2)
+		if absf(perp2) >= rk.radius:
+			continue
+		var t_in := along2 - sqrt(rk.radius * rk.radius - perp2 * perp2)
+		if t_in < hit_t:
+			hit_t = maxf(t_in, 0.0)
+			rock_hit = rk
+	if rock_hit != null:
+		hit_ship = null
+	var end := from + dir * hit_t
+	if rock_hit != null:
+		_damage_rock(rock_hit, float(w.damage), end, s.id)
+	events.append({"t": "laser", "from": from, "to": end, "team": s.team, "ship": s.id})
+	if hit_ship != null:
+		_damage_cell(hit_ship, hit_cell, float(w.damage) * _gunnery(s), "laser", s.id, end)
+
+
+# ---------------------------------------------------------------- towing
+
+const TOW_SLACK := 60.0
+const TOW_REACH := 70.0
+## Docking with a derelict in tow pays this share of its parts' value (less damage).
+const TOW_VALUE := 0.7
+
+
+## Captains with a tractor can tow derelicts home: fly close and the line latches.
+## A taut line drags the hulk along, and its mass drags on the tug.
+func _step_tows() -> void:
+	for i in players.size():
+		var s := player_ship(i)
+		if s == null:
+			continue
+		if s.tow >= 0:
+			var w := get_ship(s.tow)
+			if w == null or not w.alive:
+				s.tow = -1
+				continue
+			var d := w.pos - s.pos
+			var dist := d.length()
+			var rope := s.radius + w.radius + TOW_SLACK
+			if dist > rope:
+				var n := d / dist
+				var ms: float = maxf(1.0, float(s.stats.mass))
+				var mw: float = maxf(1.0, float(w.stats.mass))
+				var excess := dist - rope
+				w.pos -= n * excess * ms / (ms + mw)
+				s.pos += n * excess * mw / (ms + mw)
+				var rel := (w.vel - s.vel).dot(n)
+				if rel > 0.0:
+					var imp := rel / (1.0 / ms + 1.0 / mw)
+					w.vel -= n * imp / mw
+					s.vel += n * imp / ms
+			continue
+		if float(s.stats.get("magnet", 0.0)) <= 0.0:
+			continue
+		if s.tow_ignore >= 0:
+			var ig := get_ship(s.tow_ignore)
+			if ig == null or (ig.pos - s.pos).length() > s.radius + ig.radius + TOW_REACH + 200.0:
+				s.tow_ignore = -1
+		for w in ships:
+			if w.alive and w.kind == "wreck" and w.id != s.tow_ignore and towed_by(w.id) < 0 and (w.pos - s.pos).length() < s.radius + w.radius + TOW_REACH:
+				s.tow = w.id
+				events.append({"t": "tow", "player": i, "ship": w.id, "pos": w.pos})
+				break
+
+
+## The player towing ship `id`, or -1.
+func towed_by(id: int) -> int:
+	for i in players.size():
+		var s := player_ship(i)
+		if s != null and s.tow == id:
+			return i
+	return -1
+
+
+## What the yard would pay for a hulk: its parts (less damage) and the scrap aboard.
+static func salvage_value(w: SimShip, crane := false) -> int:
+	var v := 0.0
+	for c in w.cells:
+		var cell: Dictionary = w.cells[c]
+		v += float(Parts.get_def(cell.id).cost) * clampf(float(cell.hp) / maxf(1.0, float(cell.max)), 0.0, 1.0)
+	return int(v * TOW_VALUE * (1.5 if crane else 1.0)) + w.scrap
+
+
+func _salvage_tow(p: int, s: SimShip) -> void:
+	if s.tow < 0:
+		return
+	var w := get_ship(s.tow)
+	s.tow = -1
+	if w == null or not w.alive:
+		return
+	var value := salvage_value(w, "crane" in upgrades)
+	s.scrap += value
+	totals.scrap += value
+	var part := ""
+	if w.blueprint != "" and not (w.blueprint in unlocks):
+		part = w.blueprint
+		unlocks.append(part)
+		totals.blueprints += 1
+	totals.tows = int(totals.get("tows", 0)) + 1
+	events.append({"t": "salvage", "player": p, "scrap": value, "part": part, "pos": w.pos, "design": ShipDesign.to_array(w.design())})
+	if contract.get("kind", "") == "tow":
+		SimContracts.progress(self, 1)
+	# Its home sector forgets it, as if it had been destroyed there.
+	var sec: Dictionary = sectors.get(w.sector, {})
+	if sec.has("ids"):
+		sec.ids.erase(w.id)
+		if sec.ids.is_empty():
+			sec.state = "cleared"
+			sec.until = tick + int(SECTOR_RESPAWN * TICK_RATE)
+	_remove_ship(w)
+
+
+func _station_guns() -> void:
+	station_cd -= DT
+	if station_cd > 0.0:
+		return
+	var best: SimShip = null
+	var bd := STATION_GUN_RANGE * STATION_GUN_RANGE
+	for o in ships:
+		if o.alive and o.team == 1 and o.kind != "wreck":
+			var d := o.pos.length_squared()
+			if d < bd:
+				bd = d
+				best = o
+	if best == null:
+		return
+	station_cd = 0.22
+	var speed := 900.0
+	var from := best.pos.normalized() * 70.0
+	var at := VMath.lead(from, best.pos, best.vel, speed)
+	var dir := (at - from).normalized()
+	var sh := SimShot.new()
+	sh.id = next_id
+	next_id += 1
+	sh.team = 0
+	sh.kind = "cannon"
+	sh.pos = from
+	sh.vel = dir * speed
+	sh.speed = speed
+	sh.ttl = 1.1
+	sh.damage = 9.0
+	shots.append(sh)
+	events.append({"t": "fire", "kind": "station", "pos": from, "dir": dir, "team": 0, "ship": -1})
+
+
+# ---------------------------------------------------------------- projectiles
+
+func _step_shots() -> void:
+	var missiles: Array[SimShot] = []
+	for sh in shots:
+		if (sh.kind == "missile" or sh.kind == "rocket") and sh.alive:
+			missiles.append(sh)
+	for sh in shots:
+		if not sh.alive:
+			continue
+		if sh.kind == "missile":
+			_steer_missile(sh)
+		var prev := sh.pos
+		sh.pos += sh.vel * DT
+		sh.ttl -= DT
+		if sh.ttl <= 0.0:
+			sh.alive = false
+			if sh.kind == "missile":
+				_blast(sh.pos, sh.splash, sh.damage * 0.6, sh.team, sh.owner_id)
+			continue
+		# Point-defence rounds (and any bullet) can knock missiles down.
+		if sh.kind != "missile" and sh.kind != "rocket" and not missiles.is_empty():
+			for m in missiles:
+				if m.alive and m.team != sh.team and (m.pos - sh.pos).length_squared() < 196.0:
+					m.alive = false
+					sh.alive = false
+					events.append({"t": "explode", "pos": m.pos, "size": 0.6, "team": m.team})
+					break
+			if not sh.alive:
+				continue
+		_shot_hits(sh, prev)
+	var keep: Array[SimShot] = []
+	for sh in shots:
+		if sh.alive:
+			keep.append(sh)
+	shots = keep
+
+
+func _steer_missile(sh: SimShot) -> void:
+	var t := get_ship(sh.target_id)
+	var speed := sh.vel.length()
+	var dir := sh.vel / maxf(speed, 1.0)
+	if t != null and t.alive:
+		var at := VMath.lead(sh.pos, t.pos, t.vel, maxf(speed, 200.0))
+		var want := (at - sh.pos).normalized()
+		dir = VMath.turn_toward(dir, want, 3.2 * DT)
+	speed = minf(sh.speed, speed + sh.speed * 1.5 * DT)
+	sh.vel = dir * speed
+
+
+func _shot_hits(sh: SimShot, prev: Vector2) -> void:
+	var rk := rock_at(sh.pos, 4.0)
+	if rk != null:
+		sh.alive = false
+		if sh.splash > 0.0:
+			_blast(sh.pos, sh.splash, sh.damage, sh.team, sh.owner_id)
+		else:
+			_damage_rock(rk, sh.damage, sh.pos, sh.owner_id)
+		return
+	for o in ships:
+		if not o.alive or o.team == sh.team:
+			continue
+		var r := o.radius + 20.0
+		if (o.pos - sh.pos).length_squared() > r * r:
+			continue
+		# Fast slugs are sampled finely enough not to skip a cell.
+		var samples := 3 if sh.pierce == 0 else 6
+		for k in samples:
+			var p := prev.lerp(sh.pos, float(k + 1) / float(samples))
+			var c := o.cell_at(p)
+			if not o.cells.has(c):
+				continue
+			if sh.pierce > 0:
+				var key := Vector3i(o.id, c.x, c.y)
+				if sh.hit.has(key):
+					continue
+				sh.hit[key] = true
+				# A shield bubble stops a slug dead.
+				var shielded := o.shield > 0.0
+				_damage_cell(o, c, sh.damage * sh.gunnery, sh.kind, sh.owner_id, p)
+				if shielded:
+					sh.alive = false
+					return
+				sh.pierce -= 1
+				if sh.pierce <= 0:
+					sh.alive = false
+					return
+				continue
+			sh.alive = false
+			if sh.splash > 0.0:
+				_blast(p, sh.splash, sh.damage * sh.gunnery, sh.team, sh.owner_id)
+			else:
+				_damage_cell(o, c, sh.damage * sh.gunnery, sh.kind, sh.owner_id, p)
+			return
+
+
+## Queues an explosion; applied after the projectile pass so chains don't recurse.
+func _blast(at: Vector2, radius: float, damage: float, team: int, source: int) -> void:
+	pending_blasts.append([at, radius, damage, team, source])
+	events.append({"t": "explode", "pos": at, "size": radius / 40.0, "team": team})
+
+
+func _process_blasts() -> void:
+	var guard := 0
+	while not pending_blasts.is_empty() and guard < 64:
+		guard += 1
+		var b: Array = pending_blasts.pop_front()
+		var at: Vector2 = b[0]
+		var radius: float = b[1]
+		var damage: float = b[2]
+		var team: int = b[3]
+		for rk in rocks:
+			if rk.alive and (rk.pos - at).length() < radius + rk.radius:
+				_damage_rock(rk, damage * 0.5, at, b[4])
+		for o in ships:
+			if not o.alive or o.team == team:
+				continue
+			if (o.pos - at).length() > radius + o.radius:
+				continue
+			var keys := o.cells.keys()
+			for c in keys:
+				if not o.cells.has(c):
+					continue
+				var d := (o.cell_world(c) - at).length()
+				if d < radius:
+					_damage_cell(o, c, damage * (1.0 - 0.5 * d / radius), "blast", b[4], at)
+	pending_blasts.clear()
+
+
+func _damage_cell(o: SimShip, c: Vector2i, dmg: float, kind: String, source: int, at: Vector2) -> void:
+	if not o.cells.has(c):
+		return
+	o.last_hit_by = source
+	o.last_hit_kind = kind
+	if not perks.is_empty():
+		if o.kind == "player" and "plating" in perks:
+			dmg *= SimPerks.PLATING
+	# A raider a captain (or their wingman or drone) has hit counts toward the raid bounty,
+	# whoever lands the last shot; one only the station's guns touched does not.
+	if source >= 0 and o.ai.get("raid", false) and not o.ai.has("tagged"):
+		var src := get_ship(source)
+		if src != null and src.team == 0:
+			o.ai["tagged"] = true
+	if o.team == 0:
+		dmg *= DIFF_DAMAGE[clampi(difficulty, 0, 2)]
+		if source == boss_id and source != -1:
+			dmg *= boss_damage * (1.0 + 0.08 * float(boss_level))
+	if o.team == 1 and o.ai.get("target", -1) == -1:
+		var src := get_ship(source)
+		if src != null and src.team == 0:
+			o.ai["target"] = source
+			# Its wingmates hear the shots and join in.
+			for m in ships:
+				if m.alive and m.team == 1 and m.sector == o.sector and m.kind != "hauler" and m.kind != "mine" and m.ai.get("target", -1) == -1 \
+						and (m.pos - o.pos).length_squared() < 1100.0 * 1100.0:
+					m.ai["target"] = source
+	if kind == "ion":
+		# Ion bolts drain the target's batteries and are four times as hard on shields.
+		o.energy = maxf(0.0, o.energy - dmg * 0.8)
+		if o.shield > 0.0:
+			var hit := minf(o.shield, dmg * 4.0)
+			o.shield -= hit
+			dmg -= hit / 4.0
+			o.shield_wait = 2.5
+			events.append({"t": "shield", "pos": at, "ship": o.id})
+			if dmg <= 0.001:
+				return
+	if o.shield > 0.0:
+		var absorb := minf(o.shield, dmg)
+		o.shield -= absorb
+		dmg -= absorb
+		o.shield_wait = 2.5
+		events.append({"t": "shield", "pos": at, "ship": o.id})
+		if dmg <= 0.0:
+			return
+	o.shield_wait = 2.5
+	o.calm = 0.0
+	var cell: Dictionary = o.cells[c]
+	var armor: float = Parts.get_def(cell.id).get("armor", 0.0)
+	if armor > 0.0:
+		dmg *= (1.0 - armor) if (kind == "cannon" or kind == "flak" or kind == "pdc") else (1.0 - armor * 0.5)
+	cell.hp = float(cell.hp) - dmg
+	events.append({"t": "hit", "pos": at, "ship": o.id, "dmg": dmg, "team": o.team, "kind": kind, "part": cell.id})
+	if cell.hp <= 0.0:
+		_destroy_cell(o, c, source)
+
+
+func _destroy_cell(o: SimShip, c: Vector2i, source: int) -> void:
+	var cell: Dictionary = o.cells[c]
+	var part: String = cell.id
+	var wp := o.cell_world(c)
+	o.cells.erase(c)
+	o.dirty = true
+	var d := Parts.get_def(part)
+	events.append({"t": "explode", "pos": wp, "size": 1.0 if part != "reactor" else 2.2, "team": o.team, "part": part})
+	if o.team == 1:
+		_drop_scrap(wp, o.vel, int(float(d.cost) * DROP_DESTROYED + rng.rand_float()))
+	if o.kind == "mine" and o.ai.has("ttl"):
+		# A laid mine shot out carries the same light charge as one going off.
+		pending_blasts.append([wp, 60.0, 26.0, 1, source])
+	elif d.has("explode"):
+		var ex: Array = d.explode
+		pending_blasts.append([wp, float(ex[0]), float(ex[1]), -1, source])
+
+
+# ---------------------------------------------------------------- structure and deaths
+
+func _structure() -> void:
+	var dead: Array[SimShip] = []
+	for s in ships:
+		if not s.dirty or not s.alive:
+			continue
+		s.dirty = false
+		var b = s.bridge_cell()
+		if b == null:
+			dead.append(s)
+			continue
+		var conn := ShipDesign.connected(s.design(), b, true)
+		if conn.size() != s.cells.size():
+			var keys := s.cells.keys()
+			for c in keys:
+				if not conn.has(c):
+					var wp := s.cell_world(c)
+					var part: String = s.cells[c].id
+					s.cells.erase(c)
+					events.append({"t": "explode", "pos": wp, "size": 0.7, "team": s.team, "part": part,
+						"debris": true, "vel": s.vel, "f": s.f, "kind": s.kind, "owner": s.owner, "faction": s.faction})
+					if s.team == 1:
+						_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * DROP_DETACHED))
+		s.recompute()
+	for s in dead:
+		_kill(s)
+
+
+func _kill(s: SimShip) -> void:
+	if not ship_by_id.has(s.id):
+		return
+	var killer := get_ship(s.last_hit_by)
+	for c in s.cells.keys():
+		var wp := s.cell_world(c)
+		var part: String = s.cells[c].id
+		events.append({"t": "explode", "pos": wp, "size": 0.8, "team": s.team, "part": part,
+			"debris": true, "vel": s.vel + (wp - s.pos) * 0.8, "f": s.f, "kind": s.kind, "owner": s.owner, "faction": s.faction})
+		if s.team == 1:
+			_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * DROP_DETACHED))
+	events.append({"t": "explode", "pos": s.pos, "size": 2.5 + s.radius / 60.0, "team": s.team})
+	if s.kind == "drone" or s.kind == "mine" or s.kind == "civilian":
+		# Only a drone (its bay builds another), a spent mine or a freighter (SimDistress notices).
+		_remove_ship(s)
+		return
+	if s.scrap > 0:
+		var first := pickups.size()
+		_drop_scrap(s.pos, s.vel, s.scrap)
+		s.scrap = 0
+		# A captain's lost hold waits for them to come back for it.
+		if s.team == 0:
+			for k in range(first, pickups.size()):
+				pickups[k].lost = true
+				pickups[k].ttl = LOST_CARGO_TIME
+	# Breaking up a derelict isn't a kill: no tally, medal or job credit for it.
+	var crewed := s.kind != "wreck"
+	if s.team == 1:
+		if crewed:
+			totals.kills += 1
+		if s.ai.get("raid", false) and s.ai.has("tagged") and not raid.is_empty() and s.id in raid.ids:
+			raid["killed"] = int(raid.get("killed", 0)) + 1
+			raid["last_kill"] = tick
+		if crewed and s.last_hit_kind == "ram" and killer != null and killer.team == 0:
+			totals.rams = int(totals.get("rams", 0)) + 1
+		if crewed and killer != null and killer.team == 0 and storm_at_pos(s.pos):
+			totals.storm_kills = int(totals.get("storm_kills", 0)) + 1
+		if crewed and killer != null and killer.owner >= 0 and killer.owner < players.size():
+			players[killer.owner].kills += 1
+		if s.blueprint != "" and not (s.blueprint in unlocks):
+			var bp := SimPickup.new()
+			bp.id = next_id
+			next_id += 1
+			bp.kind = "blueprint"
+			bp.part = s.blueprint
+			bp.pos = s.pos
+			bp.vel = s.vel * 0.5
+			bp.ttl = 120.0
+			pickups.append(bp)
+		events.append({"t": "kill", "ship": s.id, "kind": s.kind, "pos": s.pos, "by": s.last_hit_by, "faction": s.faction})
+		if crewed and killer != null and killer.team == 0 and contract.get("kind", "") == "kills":
+			SimContracts.progress(self, 1)
+		if s.kind == "outpost":
+			forts_dead.append("%d,%d" % [s.sector.x, s.sector.y])
+			events.append({"t": "fort_kill", "name": s.name, "pos": s.pos})
+		if s.ace >= 0 and not (s.ace in aces_dead):
+			aces_dead.append(s.ace)
+			events.append({"t": "ace_kill", "ace": s.ace, "name": s.name, "pos": s.pos})
+			if contract.get("kind", "") == "ace" and int(contract.ace) == s.ace:
+				SimContracts.progress(self, 1)
+		var sec: Dictionary = sectors.get(s.sector, {})
+		if sec.has("ids"):
+			sec.ids.erase(s.id)
+			if sec.ids.is_empty():
+				sec.state = "cleared"
+				sec.until = tick + int(SECTOR_RESPAWN * TICK_RATE)
+		if s.id == boss_id:
+			boss_defeated = true
+			boss_id = -1
+			boss_level += 1
+			boss_return = tick + int(BOSS_RETURN_TIME * TICK_RATE)
+			SimPerks.earn(self)
+			events.append({"t": "victory", "pos": s.pos, "level": boss_level})
+	elif s.kind == "wingman":
+		events.append({"t": "wing_lost", "player": int(s.ai.get("leader", -1)), "name": s.name, "pos": s.pos})
+	else:
+		totals.deaths += 1
+		if s.owner >= 0:
+			var pl: Dictionary = players[s.owner]
+			pl.state = "dead"
+			pl.ship_id = -1
+			pl.respawn = RESPAWN_TIME
+			pl.deaths += 1
+		events.append({"t": "died", "player": s.owner, "pos": s.pos})
+		if arena:
+			SimArena.on_death(self)
+	_remove_ship(s)
+
+
+func _respawns() -> void:
+	for i in players.size():
+		var pl: Dictionary = players[i]
+		if pl.state == "dead":
+			pl.respawn -= DT
+			if pl.respawn <= 0.0:
+				pl.state = "docked"
+				events.append({"t": "respawn", "player": i})
+
+
+func _separate_ships() -> void:
+	var n := ships.size()
+	for i in n:
+		var a := ships[i]
+		for j in range(i + 1, n):
+			var b := ships[j]
+			var d := b.pos - a.pos
+			var r := (a.radius + b.radius) * 0.72
+			var d2 := d.length_squared()
+			if d2 >= r * r or d2 < 0.0001:
+				continue
+			var dist := sqrt(d2)
+			var nrm := d / dist
+			var ma: float = a.stats.mass
+			var mb: float = b.stats.mass
+			var push := (r - dist)
+			a.pos -= nrm * push * mb / (ma + mb)
+			b.pos += nrm * push * ma / (ma + mb)
+			var rel := (b.vel - a.vel).dot(nrm)
+			if rel < 0.0:
+				var imp := -rel * 1.3 / (1.0 / ma + 1.0 / mb)
+				a.vel -= nrm * imp / ma
+				b.vel += nrm * imp / mb
+				var hit := a.pos + nrm * dist * 0.5
+				var ca := _contact_cell(a, b.pos)
+				var cb := _contact_cell(b, a.pos)
+				# A ram prow at the point of contact: bites sooner, hits harder, takes less.
+				var pa: bool = a.cells.has(ca) and Parts.get_def(a.cells[ca].id).get("ram", false)
+				var pb: bool = b.cells.has(cb) and Parts.get_def(b.cells[cb].id).get("ram", false)
+				var bite := 100.0 if (pa or pb) else 160.0
+				if -rel > bite and a.team != b.team:
+					# Ramming hurts the parts that touch.
+					var dmg := (-rel - bite * 0.75) * 0.08
+					# A captain's prow hits four times as hard; a raider's, one and three quarters.
+					var to_b := dmg * ma / (ma + mb) * 2.0 * ((4.0 if a.team == 0 else 1.75) if pa else 1.0) * (0.25 if pb else 1.0)
+					var to_a := dmg * mb / (ma + mb) * 2.0 * ((4.0 if b.team == 0 else 1.75) if pb else 1.0) * (0.25 if pa else 1.0)
+					_damage_cell(b, cb, to_b, "ram", a.id, hit)
+					_damage_cell(a, ca, to_a, "ram", b.id, hit)
+					events.append({"t": "bump", "pos": hit, "ship": a.id, "other": b.id})
+
+
+## The part of a ship that meets another: its cell nearest the other ship's centre.
+func _contact_cell(s: SimShip, toward: Vector2) -> Vector2i:
+	var best := Vector2i.ZERO
+	var bd := INF
+	for c in s.cells:
+		var d := (s.cell_world(c) - toward).length_squared()
+		if d < bd:
+			bd = d
+			best = c
+	return best
+
+
+# ---------------------------------------------------------------- scrap and blueprints
+
+func _drop_scrap(at: Vector2, base_vel: Vector2, value: int) -> void:
+	if value <= 0:
+		return
+	var pieces := clampi(int(ceil(float(value) / 6.0)), 1, 6)
+	var left := value
+	for i in pieces:
+		var v := left / (pieces - i)
+		left -= v
+		var p := SimPickup.new()
+		p.id = next_id
+		next_id += 1
+		p.kind = "scrap"
+		p.value = v
+		p.pos = at
+		p.vel = base_vel * 0.6 + VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28)) * rng.range_f(30.0, 120.0)
+		p.ttl = 45.0 + rng.range_f(0.0, 10.0)
+		pickups.append(p)
+
+
+func _step_pickups() -> void:
+	var collectors: Array[SimShip] = []
+	for s in ships:
+		if s.alive and s.kind == "player":
+			collectors.append(s)
+	var magnet_perk := "magnet" in perks
+	var salvage_perk := "salvage" in perks
+	for p in pickups:
+		if not p.alive:
+			continue
+		p.ttl -= DT
+		if p.ttl <= 0.0:
+			p.alive = false
+			continue
+		p.vel -= p.vel * 1.6 * DT
+		for s in collectors:
+			var d := s.pos - p.pos
+			var pull: float = PICKUP_RADIUS + float(s.stats.magnet) + s.radius
+			if magnet_perk and s.kind == "player":
+				pull = PICKUP_RADIUS * SimPerks.MAGNET + float(s.stats.magnet) + s.radius
+			var d2 := d.length_squared()
+			if d2 > pull * pull:
+				continue
+			var dist := sqrt(d2)
+			if dist < s.radius * 0.6 + 12.0:
+				p.alive = false
+				if p.kind == "scrap":
+					var got: int = p.value
+					# A captain's own lost hold was counted when first picked up.
+					if salvage_perk and s.kind == "player" and not p.lost:
+						got = int(round(float(p.value) * SimPerks.SALVAGE))
+					s.scrap += got
+					if not p.lost:
+						totals.scrap += got
+					events.append({"t": "pickup", "player": s.owner, "value": got, "pos": p.pos})
+				else:
+					if not (p.part in unlocks):
+						unlocks.append(p.part)
+						totals.blueprints += 1
+					events.append({"t": "blueprint", "player": s.owner, "part": p.part, "pos": p.pos})
+				break
+			p.vel += d / maxf(dist, 1.0) * 1500.0 * DT
+			break
+		p.pos += p.vel * DT
+		# Scrap bounces off rocks instead of hiding inside them.
+		var rk := rock_at(p.pos, 6.0)
+		if rk != null:
+			var n := (p.pos - rk.pos).normalized() if p.pos != rk.pos else Vector2(0, -1)
+			p.pos = rk.pos + n * (rk.radius + 6.0)
+			var vn := p.vel.dot(n)
+			if vn < 0.0:
+				p.vel -= n * vn * 1.5
+	var keep: Array[SimPickup] = []
+	for p in pickups:
+		if p.alive:
+			keep.append(p)
+	pickups = keep
+
+
+# ---------------------------------------------------------------- enemies
+
+func _ai(s: SimShip) -> void:
+	s.clear_controls()
+	var ai := s.ai
+	var tgt := get_ship(ai.get("target", -1))
+	var hunting: bool = ai.get("hunt", false)
+	var chase := 2600.0 if hunting else 1700.0
+	if s.sector == SimArena.SECTOR:
+		chase = 1.0e9
+	if tgt != null and (not tgt.alive or (tgt.pos - s.pos).length() > chase):
+		tgt = null
+		ai["target"] = -1
+	if (tick + s.id) % 20 == 0:
+		# Ships in the low-danger band near home only fight when crowded or shot.
+		var aggro: float = 650.0 + s.tier * 60.0 if s.tier >= 1.0 else 320.0
+		if s.kind == "boss":
+			aggro = 1400.0
+		elif nebula_at_pos(s.pos):
+			aggro *= 0.5
+		var best: SimShip = null
+		var bd := aggro * aggro
+		for o in ships:
+			if o.alive and o.team == 0:
+				var d := (o.pos - s.pos).length_squared()
+				if d < bd:
+					bd = d
+					best = o
+		# Raiders after a freighter turn on a captain who shoots at them.
+		if tgt != null and tgt.kind == "civilian" and s.last_hit_by >= 0:
+			var atk := get_ship(s.last_hit_by)
+			if atk != null and atk.alive and atk.kind == "player" and (atk.pos - s.pos).length() < 900.0:
+				ai["target"] = atk.id
+				tgt = atk
+				events.append({"t": "alert", "ship": s.id, "pos": s.pos, "ace": s.ace, "target": atk.id})
+		if best != null and tgt == null:
+			ai["target"] = best.id
+			tgt = best
+			events.append({"t": "alert", "ship": s.id, "pos": s.pos, "ace": s.ace, "target": best.id})
+	# Never into the station's guns: turn back at the edge of the safe zone.
+	var from_home := s.pos.length()
+	# (A raiding party on the station is the exception: it comes right in.)
+	if from_home < SAFE_RADIUS and not ai.get("raid", false):
+		s.face = s.pos.normalized() if from_home > 1.0 else Vector2(0, -1)
+		s.thrust = 1.0
+		s.fire = tgt != null
+		s.target_id = tgt.id if tgt != null else -1
+		return
+	var leash := 1900.0 if s.kind != "boss" else 2600.0
+	if hunting:
+		leash = 6000.0
+	if (s.pos - s.home).length() > leash:
+		ai["target"] = -1
+		tgt = null
+	if tgt == null:
+		s.target_id = -1
+		var wp: Vector2 = ai.get("wp", s.home)
+		if (wp - s.pos).length() < 120.0 or not ai.has("wp"):
+			wp = s.home + VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28)) * rng.range_f(80.0, 520.0)
+			ai["wp"] = wp
+		s.face = (wp - s.pos).normalized()
+		s.thrust = 0.45 if s.f.dot(s.face) > 0.6 else 0.1
+		return
+	s.target_id = tgt.id
+	var to := tgt.pos - s.pos
+	var dist := to.length()
+	var dir := to / maxf(dist, 1.0)
+	# Haulers never fight; crippled raiders (no guns left) run for it too.
+	if s.kind == "hauler" or (s.kind == "raider" and s.stats.weapons == 0):
+		s.face = -dir
+		s.thrust = 1.0 if s.f.dot(s.face) > 0.3 else 0.3
+		s.boost = dist < 400.0
+		s.fire = true
+		return
+	# Seasoned crews break off once when badly hurt, then turn back to fight.
+	if s.kind == "raider" and s.tier >= 1.5 and not hunting and s.ace < 0 and not ai.has("fled") \
+			and s.cells.size() < int(ai.get("n0", 0)) / 2:
+		ai["fled"] = tick + int(6.0 * TICK_RATE)
+		events.append({"t": "flee", "ship": s.id, "pos": s.pos})
+	if int(ai.get("fled", 0)) > tick:
+		s.face = (-dir + VMath.right_of(dir) * 0.3).normalized()
+		s.thrust = 1.0 if s.f.dot(s.face) > 0.3 else 0.4
+		s.boost = s.energy > 10.0
+		s.fire = dist < float(ai.get("range", 500.0)) + tgt.radius
+		return
+	_lay_mines(s, tgt, dist)
+	# Rammers charge prow-first, peel off after the hit, then come round again.
+	var prow: Variant = ai.get("prow", null)
+	ai["charging"] = prow != null and s.cells.has(prow) and int(ai.get("ram_cd", 0)) <= tick and dist < 1000.0
+	if ai.charging:
+		var lead := tgt.pos + (tgt.vel - s.vel) * clampf(dist / 800.0, 0.0, 0.5)
+		s.face = (lead - s.pos).normalized()
+		s.thrust = 1.0 if s.f.dot(s.face) > 0.4 else 0.2
+		s.boost = s.f.dot(s.face) > 0.9 and dist < 600.0 and s.energy > 8.0
+		s.fire = dist < float(ai.get("range", 500.0)) + tgt.radius
+		if dist < s.radius + tgt.radius + 20.0:
+			ai["ram_cd"] = tick + int(2.5 * TICK_RATE)
+		return
+	var pref: float = ai.get("pref", 300.0)
+	var orbit: float = ai.get("orbit", 1.0)
+	if dist > pref * 1.3:
+		var lead_pt := tgt.pos + tgt.vel * 0.4
+		s.face = (lead_pt - s.pos).normalized()
+		s.thrust = 1.0 if s.f.dot(s.face) > 0.5 else 0.25
+	elif dist < pref * 0.65:
+		s.face = (-dir + VMath.right_of(dir) * orbit * 0.6).normalized()
+		s.thrust = 0.9 if s.f.dot(s.face) > 0.3 else 0.2
+	else:
+		s.face = (VMath.right_of(dir) * orbit + dir * ((dist - pref) / pref)).normalized()
+		s.thrust = 0.75 if s.f.dot(s.face) > 0.4 else 0.2
+	if (tick + s.id * 7) % 300 == 0:
+		ai["orbit"] = -orbit
+	s.fire = dist < float(ai.get("range", 500.0)) + tgt.radius + 60.0
+
+
+## Mines a minelayer sows: their own sector tag, so they never touch sector records.
+const LAID_SECTOR := Vector2i(999994, 999994)
+
+
+## Some Scrapper and Bastion raiders farther out are minelayers: in a fight they drop
+## a mine astern every couple of seconds (five out at most). Laid mines don't lunge
+## like a minefield's: they sit in the path of whoever chases straight, arm after a
+## second and a half, and go off by themselves after forty seconds. Decided once per ship from a hash, so no dice are thrown for it.
+func _lay_mines(s: SimShip, tgt: SimShip, dist: float) -> void:
+	var ai := s.ai
+	if not ai.has("layer"):
+		ai["layer"] = s.kind == "raider" and s.ace < 0 and s.tier >= 2.2 and s.faction in ["scrappers", "bastion"] \
+			and SimRng.hash3(seed_value ^ 0x51AE, s.id, 7) % 10 < 3
+	if not ai.layer or dist > 900.0 or int(ai.get("lay_cd", 0)) > tick:
+		return
+	var laid: Array = ai.get("laid", [])
+	var live: Array = []
+	for id in laid:
+		if get_ship(int(id)) != null:
+			live.append(id)
+	ai["laid"] = live
+	if live.size() >= 5:
+		return
+	ai["lay_cd"] = tick + int(2.2 * TICK_RATE)
+	var at := s.pos - s.f * (s.radius + 26.0)
+	if rock_at(at, 30.0) != null:
+		return
+	var m := _spawn_ship({Vector2i(0, 0): "mine"}, at, Vector2(0, -1), 1, "mine")
+	m.sector = LAID_SECTOR
+	m.home = at
+	m.tier = s.tier
+	m.vel = s.vel * 0.3
+	m.ai = {"target": -1, "pref": 0.0, "range": 0.0, "orbit": 1.0, "ttl": tick + int(40.0 * TICK_RATE)}
+	live.append(m.id)
+	events.append({"t": "mine_laid", "ship": s.id, "mine": m.id, "pos": at, "target": tgt.id})
+
+
+func _spawn_enemy(design: Dictionary, at: Vector2, kind: String, tier: float, sector: Vector2i) -> SimShip:
+	var heading := VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28))
+	var s := _spawn_ship(design, at, heading, 1, kind)
+	s.tier = tier
+	s.sector = sector
+	s.home = at
+	var lo := 10000.0
+	var hi := 0.0
+	for c in s.cells:
+		var w := Parts.weapon(s.cells[c].id)
+		if w.is_empty() or w.get("auto", false):
+			continue
+		lo = minf(lo, float(w.range))
+		hi = maxf(hi, float(w.range))
+	if hi == 0.0:
+		lo = 300.0
+		hi = 300.0
+	s.ai = {"target": -1, "pref": lo * 0.7, "range": hi, "orbit": 1.0 if rng.chance(0.5) else -1.0, "n0": s.cells.size()}
+	for c in s.cells:
+		if s.cells[c].id == "prow":
+			s.ai["prow"] = c
+	return s
+
+
+func _manage_sectors() -> void:
+	var anchors: Array[Vector2] = []
+	for i in players.size():
+		var s := player_ship(i)
+		if s != null:
+			anchors.append(s.pos)
+	if anchors.is_empty():
+		return
+	# Spawn the sectors around each player.
+	for a in anchors:
+		var sc := Vector2i(int(floor(a.x / SECTOR)), int(floor(a.y / SECTOR)))
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				_ensure_sector(sc + Vector2i(dx, dy))
+	# A new Dreadnought jumps in some time after the last one fell.
+	if boss_defeated and boss_return >= 0 and tick >= boss_return:
+		_next_boss()
+	# The boss waits far out.
+	if not boss_defeated and boss_id == -1:
+		for a in anchors:
+			if (a - boss_pos).length() < 2600.0:
+				_spawn_boss()
+				break
+	# Rocks nobody is near go too; their sector rebuilds them on the next visit.
+	# A sector's rocks go all together, so a revisit never stacks a second copy.
+	var far_rocks := false
+	var keep := {}
+	for rk in rocks:
+		if keep.has(rk.sector):
+			if not keep[rk.sector]:
+				rk.alive = false
+			continue
+		var center := (Vector2(rk.sector) + Vector2(0.5, 0.5)) * SECTOR
+		var near_r := false
+		for a in anchors:
+			if (center - a).length() < DESPAWN_DIST + 800.0 + SECTOR:
+				near_r = true
+				break
+		keep[rk.sector] = near_r
+		if not near_r:
+			rk.alive = false
+			far_rocks = true
+			if sectors.has(rk.sector):
+				sectors[rk.sector]["rocks"] = false
+	if far_rocks:
+		_compact_rocks()
+	# Forget enemies nobody is near, so the world stays small.
+	var gone: Array[SimShip] = []
+	for s in ships:
+		if s.team != 1 or s.sector == SimArena.SECTOR:
+			continue
+		# A raid stays put while anyone is close enough to fight it.
+		if s.ai.get("raid", false) and not raid.is_empty():
+			var defended := false
+			for a in anchors:
+				if a.length() < SimRaid.NEAR + 600.0:
+					defended = true
+			if defended:
+				continue
+		var near := false
+		for a in anchors:
+			if (s.pos - a).length() < DESPAWN_DIST:
+				near = true
+				break
+		if not near:
+			gone.append(s)
+	for s in gone:
+		if s.kind == "mine":
+			if sectors.has(s.sector):
+				sectors[s.sector]["mines"] = false
+			_remove_ship(s)
+			continue
+		var sec: Dictionary = sectors.get(s.sector, {})
+		if sec.has("ids"):
+			sec.ids.erase(s.id)
+			sec.state = "idle"
+		if s.id == boss_id:
+			boss_id = -1
+		_remove_ship(s)
+
+
+func _ensure_sector(sc: Vector2i) -> void:
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
+	if not sectors.has(sc):
+		sectors[sc] = {"state": "idle", "visits": 0, "ids": [], "until": 0}
+	var mkey := "%d,%d" % [sc.x, sc.y]
+	if mined.has(mkey) and tick >= int(mined[mkey]):
+		# Grown back, but never right under a captain's nose.
+		var watched := false
+		for i in players.size():
+			var ps := player_ship(i)
+			if ps != null and (ps.pos - center).length() < SECTOR * 2.2:
+				watched = true
+		if not watched:
+			mined.erase(mkey)
+	if not sectors[sc].get("rocks", false) and not mined.has(mkey):
+		sectors[sc]["rocks"] = true
+		_spawn_rocks(sc, center)
+	if arena:
+		return
+	if not sectors[sc].get("mines", false):
+		sectors[sc]["mines"] = true
+		if has_minefield(sc):
+			_spawn_mines(sc, center)
+	if center.length() < SAFE_RADIUS + 600.0:
+		return
+	# The Dreadnought's waters hold only the Dreadnought and its escort.
+	if not boss_defeated and (center - boss_pos).length() < 2700.0:
+		return
+	var sec: Dictionary = sectors.get(sc, {"state": "idle", "visits": 0, "ids": [], "until": 0})
+	sectors[sc] = sec
+	if sec.state == "active":
+		return
+	if sec.state == "cleared" and tick < int(sec.until):
+		return
+	if not sec.ids.is_empty():
+		return
+	sec.visits += 1
+	var srng := SimRng.new(SimRng.hash3(seed_value, sc.x, sc.y) ^ (sec.visits * 7919))
+	var tier := tier_at(center)
+	var n := 1 + srng.range_i(0, 1 + int(tier / 2.0))
+	if tier < 1.5:
+		n = 1 if srng.chance(0.8) else 2
+	n = mini(n, 3)
+	# Some sectors are empty space (more of them near home).
+	if srng.chance(0.3 if tier >= 1.5 else 0.45):
+		n = 0
+	if has_graveyard(sc):
+		n = mini(n, 1)
+	sec.ids = []
+	var faction := faction_at(sc)
+	var ace := _ace_lair(sc)
+	if ace >= 0:
+		n = mini(n, 1)
+		_spawn_ace(ace, srng, faction, sc)
+		sec.ids.append(ships[ships.size() - 1].id)
+	elif has_fort(sc) and not SimOutposts.alive(self, sc):
+		n = mini(n, 2)
+		sec.ids.append(SimOutposts.spawn(self, sc, srng, faction).id)
+	for i in n:
+		var role := "hauler" if srng.chance(0.12) else "raider"
+		var budget := int(enemy_budget(tier) * srng.range_f(0.85, 1.15))
+		if role == "hauler":
+			budget = int(budget * 0.8)
+		var design := EnemyDesigner.build(srng, budget, tier, role, faction)
+		var at := center + Vector2(srng.range_f(-550.0, 550.0), srng.range_f(-550.0, 550.0))
+		var s := _spawn_enemy(design, at, role, tier, sc)
+		s.faction = faction
+		s.ai.pref = float(s.ai.pref) * float(EnemyDesigner.FACTIONS[faction].pref)
+		if role == "hauler":
+			s.scrap = int(15.0 + tier * 12.0)
+		s.blueprint = _pick_blueprint(srng, design, tier, role)
+		sec.ids.append(s.id)
+	# Now and then a derelict drifts here: no crew, but salvage (and maybe plans) aboard.
+	# A graveyard holds a handful, picked over by a scavenger or two.
+	var wrecks := 0
+	if has_graveyard(sc):
+		wrecks = 3 + srng.range_i(0, 2)
+	elif srng.chance(0.14):
+		wrecks = 1
+	for wi in wrecks:
+		var wbudget := int((40.0 + tier * 45.0) * srng.range_f(0.8, 1.2))
+		var wd := EnemyDesigner.build(srng, wbudget, tier, "raider")
+		var wat := center + Vector2(srng.range_f(-600.0, 600.0), srng.range_f(-600.0, 600.0))
+		if wat.length() > SAFE_RADIUS + 300.0 and rock_at(wat, 80.0) == null:
+			var wr := _spawn_enemy(wd, wat, "wreck", tier, sc)
+			wr.ai = {"spin": srng.range_f(-0.25, 0.25)}
+			wr.vel = VMath.rotate(Vector2(0, -1), srng.range_f(0.0, 6.28)) * srng.range_f(5.0, 25.0)
+			wr.energy = 0.0
+			for c in wr.cells:
+				wr.cells[c].hp = float(wr.cells[c].max) * srng.range_f(0.3, 0.85)
+			wr.scrap = int(10.0 + tier * 9.0)
+			wr.blueprint = _pick_blueprint(srng, wd, tier + 0.5, "hauler")
+			sec.ids.append(wr.id)
+			n += 1
+	sec.state = "active" if not sec.ids.is_empty() else "cleared"
+	sec.until = tick + int(SECTOR_RESPAWN * TICK_RATE)
+
+
+## Some deeper sectors hold an outpost (see SimOutposts).
+func has_fort(sc: Vector2i) -> bool:
+	return SimOutposts.exists(self, sc)
+
+
+## A few sectors out past the Low band are ship graveyards: old battles left a
+## handful of derelicts drifting there, worth towing home.
+func has_graveyard(sc: Vector2i) -> bool:
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
+	if tier_at(center) < 1.3 or (center - boss_pos).length() < 3200.0 or has_fort(sc) or has_minefield(sc):
+		return false
+	for p in ace_pos:
+		if (p - center).length() < SECTOR:
+			return false
+	return SimRng.hash3(seed_value ^ 0x6A7E, sc.x, sc.y) % 11 == 0
+
+
+## Some sectors past the Guarded band are sown with proximity mines.
+func has_minefield(sc: Vector2i) -> bool:
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
+	if tier_at(center) < 1.8 or (center - boss_pos).length() < 3200.0 or has_fort(sc):
+		return false
+	for p in ace_pos:
+		if (p - center).length() < SECTOR:
+			return false
+	return SimRng.hash3(seed_value ^ 0x313E, sc.x, sc.y) % 8 == 0
+
+
+func _spawn_mines(sc: Vector2i, center: Vector2) -> void:
+	var srng := SimRng.new(SimRng.hash3(seed_value ^ 0x313F, sc.x, sc.y))
+	var n := 6 + srng.range_i(0, 4)
+	for i in n:
+		var at := center + Vector2(srng.range_f(-750.0, 750.0), srng.range_f(-750.0, 750.0))
+		if rock_at(at, 40.0) != null:
+			continue
+		var m := _spawn_ship({Vector2i(0, 0): "mine"}, at, Vector2(0, -1), 1, "mine")
+		m.sector = sc
+		m.home = at
+		m.tier = tier_at(center)
+		m.ai = {"target": -1, "pref": 0.0, "range": 0.0, "orbit": 1.0}
+
+
+## A mine idles where it was sown; when a captain (or a drone) comes close it lunges
+## and goes off on contact.
+func _mine_ai(s: SimShip) -> void:
+	s.clear_controls()
+	# A laid mine's charge runs down: it goes off where it sits.
+	if int(s.ai.get("ttl", 1 << 40)) < tick:
+		_pop_laid_mine(s)
+		return
+	var best: SimShip = null
+	var bd := 190.0 * 190.0
+	for o in ships:
+		if o.alive and o.team == 0:
+			var d := (o.pos - s.pos).length_squared() - o.radius * o.radius
+			if d < bd:
+				bd = d
+				best = o
+	if best == null:
+		s.vel = s.vel * 0.96 + (s.home - s.pos) * 0.002
+		return
+	var to := best.pos - s.pos
+	if s.ai.has("ttl"):
+		# Laid mines don't lunge: they drift where they were dropped and arm after a moment.
+		s.vel *= 0.98
+		if int(s.ai.ttl) - tick > int(38.5 * TICK_RATE):
+			return
+	else:
+		s.vel = s.vel.move_toward(to.normalized() * 300.0, 600.0 * DT)
+	if to.length() < best.radius * 0.8 + 20.0 and s.cells.has(Vector2i.ZERO):
+		if s.ai.has("ttl"):
+			_pop_laid_mine(s)
+		else:
+			_destroy_cell(s, Vector2i.ZERO, s.id)
+
+
+## A laid mine carries a lighter charge than a minefield's, and spares raiders.
+func _pop_laid_mine(s: SimShip) -> void:
+	pending_blasts.append([s.pos, 60.0, 26.0, 1, s.id])
+	events.append({"t": "explode", "pos": s.pos, "size": 1.5, "team": 1})
+	_remove_ship(s)
+
+
+## Describes a station job for the HUD and the shipyard (see SimContracts).
+static func contract_text(c: Dictionary) -> String:
+	return SimContracts.text(c)
+
+
+## A fat hold is noisy: every ten seconds, a captain hauling plenty of scrap through
+## dangerous space may draw raiders who come straight for them.
+const HUNTER_SECTOR := Vector2i(999998, 999998)
+
+
+func _cargo_hunters() -> void:
+	var hunters := 0
+	for o in ships:
+		if o.alive and o.sector == HUNTER_SECTOR:
+			hunters += 1
+	for i in players.size():
+		var s := player_ship(i)
+		if s == null or hunters >= 3:
+			continue
+		var tier := tier_at(s.pos)
+		var worth := (60.0 + 30.0 * tier) * (1.6 if difficulty == 0 else 1.0)
+		if tier < 1.0 or float(s.scrap) < worth:
+			continue
+		if not rng.chance(clampf(float(s.scrap) / (worth * 6.0), 0.12, 0.45)):
+			continue
+		var sc := Vector2i(int(floor(s.pos.x / SECTOR)), int(floor(s.pos.y / SECTOR)))
+		var faction := faction_at(sc)
+		var dir := VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28))
+		var n := 1 if tier < 2.0 else 2
+		for k in n:
+			if hunters >= 3:
+				break
+			var design := EnemyDesigner.build(rng, int(enemy_budget(tier) * 0.9), tier, "raider", faction)
+			var at := s.pos + VMath.rotate(dir, 0.25 * float(k)) * 1500.0
+			if at.length() < SAFE_RADIUS + 200.0 or rock_at(at, 60.0) != null:
+				continue
+			var h := _spawn_enemy(design, at, "raider", tier, HUNTER_SECTOR)
+			h.faction = faction
+			h.ai["target"] = s.id
+			h.ai["hunt"] = true
+			hunters += 1
+		events.append({"t": "hunters", "player": i, "pos": s.pos + dir * 1500.0})
+
+
+## The living ace whose lair is in this sector, or -1.
+func _ace_lair(sc: Vector2i) -> int:
+	for i in ace_pos.size():
+		if i in aces_dead:
+			continue
+		var p := ace_pos[i]
+		if Vector2i(int(floor(p.x / SECTOR)), int(floor(p.y / SECTOR))) == sc:
+			for o in ships:
+				if o.ace == i:
+					return -1
+			return i
+	return -1
+
+
+func _spawn_ace(i: int, srng: SimRng, faction: String, sc: Vector2i) -> void:
+	var tier: float = ACES[i].tier
+	var design := EnemyDesigner.build(srng, int(enemy_budget(tier) * 2.0), tier + 0.5, "raider", faction)
+	var s := _spawn_enemy(design, ace_pos[i], "raider", tier + 0.8, sc)
+	s.faction = faction
+	s.ace = i
+	s.name = ACES[i].name
+	s.ai.pref = float(s.ai.pref) * float(EnemyDesigner.FACTIONS[faction].pref)
+	for c in s.cells:
+		s.cells[c].hp = float(s.cells[c].hp) * 1.25
+		s.cells[c].max = float(s.cells[c].max) * 1.25
+	s.scrap = int(60.0 + 45.0 * tier)
+	var options: Array = []
+	for id in EnemyDesigner.parts_for_tier(tier + 1.0):
+		if id in Parts.ORDER and not (id in unlocks) and not (id in banned):
+			options.append(id)
+	if options.is_empty():
+		s.scrap = int(s.scrap * 1.5)
+	else:
+		s.blueprint = srng.pick(options)
+
+
+## A part the crew hasn't unlocked yet that this ship could carry plans for.
+## Raiders carry plans for parts they are built from; haulers carry plans in their holds.
+func _pick_blueprint(srng: SimRng, design: Dictionary, tier: float, role: String) -> String:
+	if not srng.chance(0.6 if role == "hauler" else 0.3):
+		return ""
+	var options: Array = []
+	for c in design:
+		var id: String = design[c]
+		if id in Parts.ORDER and not (id in unlocks) and not (id in options) and not (id in banned):
+			options.append(id)
+	if options.is_empty() and (role == "hauler" or srng.chance(0.4)):
+		for id in EnemyDesigner.parts_for_tier(tier + (0.5 if role == "hauler" else 0.0)):
+			if id in Parts.ORDER and not (id in unlocks) and not (id in banned):
+				options.append(id)
+	if options.is_empty():
+		return ""
+	return srng.pick(options)
+
+
+func _spawn_boss() -> void:
+	var srng := SimRng.new(SimRng.hash3(seed_value, 777, 777 + boss_level))
+	var s := _spawn_enemy(EnemyDesigner.dreadnought(boss_level), boss_pos, "boss", 6.0, Vector2i(999999, 999999))
+	s.name = boss_name(boss_level)
+	# Capital-ship plating: every part is much tougher than its small-ship version,
+	# and each new Dreadnought is tougher than the last.
+	var plating := boss_plating * (1.0 + 0.25 * float(boss_level))
+	for c in s.cells:
+		s.cells[c].hp = float(s.cells[c].hp) * plating
+		s.cells[c].max = float(s.cells[c].max) * plating
+	s.ai.pref = 420.0
+	s.scrap = 500 + 300 * boss_level
+	# Big guns are slow to track: aim like a mid-tier crew (sharper every time).
+	s.tier = 3.0 + 0.2 * float(boss_level)
+	boss_id = s.id
+	var hp0 := 0.0
+	for c in s.cells:
+		hp0 += float(s.cells[c].max)
+	s.ai["hp0"] = hp0
+	s.ai["phase"] = 0
+	var escorts := mini(2 + (boss_level + 1) / 2, 4)
+	for i in escorts:
+		var ed := EnemyDesigner.build(srng, 110 + 25 * boss_level, 3.0 + 0.5 * float(boss_level), "raider", "bastion")
+		var at := boss_pos + VMath.rotate(Vector2(0, 300), -0.9 + 1.8 * float(i) / float(maxi(escorts - 1, 1)))
+		var e := _spawn_enemy(ed, at, "escort", 4.0, Vector2i(999999, 999999))
+		e.faction = "bastion"
+		e.home = boss_pos
+	events.append({"t": "boss", "pos": boss_pos, "level": boss_level})
+
+
+## A wounded Dreadnought launches fighters from its hangar: once at 60% of its
+## plating, again at 30%.
+func _boss_phases() -> void:
+	var b := get_ship(boss_id)
+	if b == null or not b.alive or not b.ai.has("hp0"):
+		return
+	var hp := 0.0
+	for c in b.cells:
+		hp += float(b.cells[c].hp)
+	var frac := hp / maxf(float(b.ai.hp0), 1.0)
+	var phase := int(b.ai.get("phase", 0))
+	var want := 2 if frac < 0.3 else (1 if frac < 0.6 else 0)
+	if want <= phase:
+		return
+	b.ai["phase"] = want
+	var srng := SimRng.new(SimRng.hash3(seed_value, 991 + want, boss_level))
+	# One fighter per phase for the first Dreadnought, two for the bigger ones.
+	for i in (1 if boss_level == 0 else 2):
+		var ed := EnemyDesigner.build(srng, 60 + 15 * boss_level, 2.5 + 0.4 * float(boss_level), "raider", "corsairs")
+		var at := b.pos + VMath.rotate(-b.f, -0.5 + float(i)) * (b.radius + 60.0)
+		var e := _spawn_enemy(ed, at, "escort", 3.5, Vector2i(999999, 999999))
+		e.faction = "corsairs"
+		e.home = b.pos
+		e.vel = b.vel + VMath.rotate(-b.f, -0.5 + float(i)) * 220.0
+		e.ai["target"] = b.ai.get("target", -1)
+	events.append({"t": "boss_phase", "phase": want, "pos": b.pos, "name": b.name})
+
+
+## "Dreadnought", then "Carrier Mk II", "Lancer Mk III", "Dreadnought Mk IV"...
+static func boss_name(level: int) -> String:
+	if level <= 0:
+		return "Dreadnought"
+	var numerals := ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+	var cls: String = EnemyDesigner.DREADNOUGHT_NAMES[level % 3]
+	return cls + " Mk " + (numerals[level] if level < numerals.size() else str(level + 1))
+
+
+## Picks where the next, bigger Dreadnought waits: farther out, somewhere new.
+func _next_boss() -> void:
+	boss_return = -1
+	boss_defeated = false
+	var angle := float(SimRng.hash3(seed_value ^ 0xB055, boss_level, 1) % 6283) / 1000.0
+	var dist := BOSS_DIST * minf(1.0 + 0.22 * float(boss_level), 2.2)
+	boss_pos = VMath.rotate(Vector2(0, -1), angle) * dist
+	# Keep clear of living aces' lairs: nothing else spawns in a Dreadnought's waters.
+	for tries in 12:
+		var clear := true
+		for i in ace_pos.size():
+			if not (i in aces_dead) and (ace_pos[i] - boss_pos).length() < 4300.0:
+				clear = false
+				break
+		if clear:
+			break
+		boss_pos = VMath.rotate(boss_pos, 0.5)
+	events.append({"t": "boss_return", "pos": boss_pos, "level": boss_level})
+
+
+# ---------------------------------------------------------------- saving and checking
+
+## The parts of the world that outlive a sortie (saved to disk between sessions).
+func profile() -> Dictionary:
+	var designs: Array = seat_designs.duplicate(true)
+	var wings: Array = []
+	for i in players.size():
+		var pl: Dictionary = players[i]
+		var arr: Array = ShipDesign.to_array(pl.design)
+		if i < designs.size():
+			designs[i] = arr
+		else:
+			designs.append(arr)
+		wings.append(int(pl.get("wing", 0)))
+	return {"seed": seed_value, "bank": bank, "unlocks": unlocks.duplicate(),
+		"boss_defeated": boss_defeated, "designs": designs, "totals": totals.duplicate(), "difficulty": difficulty,
+		"boss_level": boss_level, "boss_x": boss_pos.x, "boss_y": boss_pos.y,
+		"boss_wait": maxi(boss_return - tick, 0) if boss_return >= 0 else -1,
+		"aces_dead": aces_dead.duplicate(), "contract": contract.duplicate(), "contracts_done": contracts_done,
+		"contract_skips": contract_skips, "forts_dead": forts_dead.duplicate(), "mined": _mined_left(), "license": license,
+		"upgrades": upgrades.duplicate(), "wings": wings, "perks": perks.duplicate(), "perk_offer": perk_offer.duplicate(), "perk_credits": perk_credits}
+
+
+func load_profile(p: Dictionary) -> void:
+	bank = int(p.get("bank", 0))
+	var u := _arr(p, "unlocks")
+	unlocks = Parts.starting_unlocks()
+	for id in u:
+		if Parts.DEFS.has(str(id)) and not (str(id) in unlocks):
+			unlocks.append(str(id))
+	boss_defeated = bool(p.get("boss_defeated", false))
+	boss_level = int(p.get("boss_level", 1 if boss_defeated else 0))
+	if p.has("boss_x"):
+		boss_pos = Vector2(float(p.boss_x), float(p.boss_y))
+	var wait := int(p.get("boss_wait", int(BOSS_RETURN_TIME * TICK_RATE) if boss_defeated else -1))
+	boss_return = tick + wait if wait >= 0 and boss_defeated else -1
+	aces_dead.clear()
+	for a in _arr(p, "aces_dead"):
+		if int(a) >= 0 and int(a) < ACES.size() and not (int(a) in aces_dead):
+			aces_dead.append(int(a))
+	contracts_done = int(p.get("contracts_done", 0))
+	contract_skips = int(p.get("contract_skips", 0))
+	license = clampi(int(p.get("license", 0)), 0, LICENSE_CELLS.size() - 1)
+	upgrades.clear()
+	for ug in _arr(p, "upgrades"):
+		if UPGRADES.has(str(ug)) and not (str(ug) in upgrades):
+			upgrades.append(str(ug))
+	perks.clear()
+	for pk in _arr(p, "perks"):
+		if SimPerks.ALL.has(str(pk)) and not (str(pk) in perks):
+			perks.append(str(pk))
+	perk_offer.clear()
+	for pk in _arr(p, "perk_offer"):
+		if SimPerks.ALL.has(str(pk)) and not (str(pk) in perks) and not (str(pk) in perk_offer):
+			perk_offer.append(str(pk))
+	perk_credits = maxi(int(p.get("perk_credits", 0)), 1 if not perk_offer.is_empty() else 0)
+	if perk_credits > 0 and perk_offer.is_empty():
+		SimPerks.offer(self)
+	forts_dead.clear()
+	for f in _arr(p, "forts_dead"):
+		forts_dead.append(str(f))
+	mined.clear()
+	var mp := _dict(p, "mined")
+	for k in mp:
+		mined[str(k)] = tick + maxi(int(mp[k]), 0)
+	var c := _dict(p, "contract")
+	var ace_ok: bool = str(c.get("kind", "")) != "ace" or (int(c.get("ace", -1)) >= 0 and int(c.get("ace", -1)) < ACES.size())
+	if c.has("kind") and c.has("need") and ace_ok:
+		contract = {"kind": str(c.kind), "need": int(c.need), "have": int(c.get("have", 0)), "reward": int(c.get("reward", 0)),
+			"x": float(c.get("x", 0.0)), "y": float(c.get("y", 0.0)), "ace": int(c.get("ace", -1))}
+		if contract.kind == "ace" and int(contract.ace) in aces_dead and int(contract.have) < int(contract.need):
+			contract.have = contract.need
+	else:
+		SimContracts.post(self)
+	difficulty = clampi(int(p.get("difficulty", 1)), 0, 2)
+	var designs := _arr(p, "designs")
+	seat_designs = []
+	for d in designs.slice(0, 4):
+		seat_designs.append(d.duplicate(true) if d is Array else [])
+	for i in mini(designs.size(), players.size()):
+		var d := ShipDesign.from_array(designs[i] if designs[i] is Array else [])
+		if not d.is_empty():
+			players[i].design = d
+	var wings := _arr(p, "wings")
+	for i in mini(wings.size(), players.size()):
+		players[i]["wing"] = 0 if arena else maxi(int(wings[i]), 0)
+	var t := _dict(p, "totals")
+	for k in totals:
+		totals[k] = int(t.get(k, 0))
+	if p.get("arena", false):
+		SimArena.setup(self)
+
+
+## Cleared rock fields and how many ticks each has left to grow back (for the save).
+func _mined_left() -> Dictionary:
+	var out := {}
+	for k in mined:
+		if int(mined[k]) > tick:
+			out[k] = int(mined[k]) - tick
+	return out
+
+
+## A save's list or table, or an empty one if the save holds something else there.
+static func _arr(p: Dictionary, key: String) -> Array:
+	var v = p.get(key, [])
+	return v if v is Array else []
+
+
+static func _dict(p: Dictionary, key: String) -> Dictionary:
+	var v = p.get(key, {})
+	return v if v is Dictionary else {}
+
+
+## A digest of everything that matters, to compare two runs (or two peers online).
+func state_hash() -> String:
+	var buf := PackedFloat64Array()
+	buf.append(float(tick))
+	buf.append(float(bank))
+	buf.append(float(next_id))
+	buf.append(float(difficulty))
+	buf.append(float(boss_level))
+	buf.append(float(boss_return))
+	buf.append(float(aces_dead.size()))
+	buf.append(float(contracts_done + contract_skips * 1000))
+	buf.append(float(forts_dead.size()))
+	buf.append(float(mined.size()))
+	buf.append(float(license))
+	buf.append(float(upgrades.size()))
+	var ph := perk_credits
+	for pk in perks:
+		ph = ph * 7 + SimPerks.ORDER.find(pk) + 1
+	for pk in perk_offer:
+		ph = ph * 7 + SimPerks.ORDER.find(pk) + 11
+	buf.append(float(ph))
+	buf.append(float(distress_next))
+	buf.append(float(raid_next))
+	buf.append(float(wave * 100 + lives))
+	buf.append(float(wave_next))
+	buf.append(float(banned.size()))
+	buf.append(float(contract.get("have", 0)))
+	for s in ships:
+		buf.append(float(s.id))
+		buf.append(s.pos.x)
+		buf.append(s.pos.y)
+		buf.append(s.vel.x)
+		buf.append(s.vel.y)
+		buf.append(s.f.x)
+		buf.append(s.f.y)
+		buf.append(s.energy)
+		buf.append(s.shield)
+		buf.append(float(s.cells.size() + 1000 * (s.tow + 1)))
+		for c in s.cells:
+			buf.append(float(s.cells[c].hp))
+	for sh in shots:
+		buf.append(sh.pos.x)
+		buf.append(sh.pos.y)
+	for p in pickups:
+		buf.append(p.pos.x)
+		buf.append(p.pos.y)
+	for rk in rocks:
+		buf.append(rk.pos.x)
+		buf.append(rk.hp)
+	buf.append(float(rng.state))
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_MD5)
+	ctx.update(buf.to_byte_array())
+	return ctx.finish().hex_encode()
+
+
+# ---------------------------------------------------------------- asteroids
+
+## The faction that holds a sector: neighbouring sectors tend to agree (regions of
+## 3x3 sectors share an owner), and deeper space belongs to tougher crews.
+func faction_at(sc: Vector2i) -> String:
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
+	var options := EnemyDesigner.factions_at(tier_at(center))
+	if options.is_empty():
+		return "scrappers"
+	var region := SimRng.hash3(seed_value ^ 0xFAC7, int(floor(sc.x / 3.0)), int(floor(sc.y / 3.0)))
+	return options[region % options.size()]
+
+
+const STORM_GEN := 0.6
+const STORM_SHIELD_DRAIN := 0.5
+
+## Nebulae: patches of dust and gas a few sectors wide, out past the calm band.
+## Inside one, sensors are half-blind for everyone: raiders spot you late, and your
+## radar is short. Fixed by the seed, like the factions.
+func nebula_at(sc: Vector2i) -> bool:
+	if arena:
+		return false
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
+	if tier_at(center) < 1.2:
+		return false
+	var region := SimRng.hash3(seed_value ^ 0x9EB, int(floor(sc.x / 2.0)), int(floor(sc.y / 2.0)))
+	return region % 100 < 16
+
+
+func nebula_at_pos(p: Vector2) -> bool:
+	return nebula_at(Vector2i(int(floor(p.x / SECTOR)), int(floor(p.y / SECTOR))))
+
+
+## Ion storms: rarer banks of charged gas from the Moderate band out. Inside one,
+## shield bubbles bleed away and won't hold, and reactors run at 60%: everyone's,
+## Bastion's shielded hulls included. Never on top of a nebula. Fixed by the seed.
+func storm_at(sc: Vector2i) -> bool:
+	if arena:
+		return false
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
+	if tier_at(center) < 2.0 or nebula_at(sc):
+		return false
+	var region := SimRng.hash3(seed_value ^ 0x51F7, int(floor(sc.x / 2.0)), int(floor(sc.y / 2.0)))
+	return region % 100 < 10
+
+
+func storm_at_pos(p: Vector2) -> bool:
+	return storm_at(Vector2i(int(floor(p.x / SECTOR)), int(floor(p.y / SECTOR))))
+
+
+## Scatters this sector's asteroid field (if it has one). The layout comes from the
+## sector alone, so a field looks the same every time it is rebuilt.
+func _spawn_rocks(sc: Vector2i, center: Vector2) -> void:
+	var srng := SimRng.new(SimRng.hash3(seed_value ^ 0x5eed, sc.x, sc.y))
+	if not srng.chance(0.45):
+		return
+	var tier := tier_at(center)
+	var field := center + Vector2(srng.range_f(-450.0, 450.0), srng.range_f(-450.0, 450.0))
+	var n := srng.range_i(5, 14)
+	var placed: Array[SimRock] = []
+	# One field in eight is veined with metal (decided apart from the layout).
+	var rich := SimRng.hash3(seed_value ^ 0x60D, sc.x, sc.y) % 8 == 0
+	for i in n:
+		var u := srng.rand_float()
+		var r := 22.0 + (ROCK_MAX_R - 22.0) * u * u
+		var at := field + Vector2(srng.range_f(-480.0, 480.0), srng.range_f(-480.0, 480.0))
+		var look := srng.range_i(0, 1 << 20)
+		if at.length() < SAFE_RADIUS + 150.0 + r:
+			continue
+		if not boss_defeated and (at - boss_pos).length() < 360.0:
+			continue
+		var clash := false
+		for o in placed:
+			# Gaps are either wide enough to fly through or closed: no wedges.
+			if (o.pos - at).length() < o.radius + r + 130.0:
+				clash = true
+				break
+		if clash:
+			continue
+		var rk := _add_rock(at, r, look, sc, tier)
+		rk.rich = rich
+		placed.append(rk)
+
+
+func _add_rock(at: Vector2, r: float, look: int, sc: Vector2i, tier: float) -> SimRock:
+	var rk := SimRock.new()
+	rk.id = next_id
+	next_id += 1
+	rk.pos = at
+	rk.radius = r
+	rk.max_hp = SimRock.hp_for(r)
+	rk.hp = rk.max_hp
+	rk.look = look
+	rk.sector = sc
+	rk.tier = tier
+	rocks.append(rk)
+	_rocks_dirty = true
+	return rk
+
+
+func _damage_rock(rk: SimRock, dmg: float, at: Vector2, source: int) -> void:
+	if not rk.alive:
+		return
+	rk.hp -= dmg
+	events.append({"t": "rock_hit", "pos": at, "rock": rk.id})
+	if rk.hp > 0.0:
+		return
+	rk.alive = false
+	_rocks_dirty = true
+	_broken_sectors[rk.sector] = true
+	events.append({"t": "rock_break", "pos": rk.pos, "radius": rk.radius, "rock": rk.id})
+	var value := int(rk.radius / 14.0 * (1.0 + rk.tier * 0.25) * (4.0 if rk.rich else 1.0))
+	var src := get_ship(source)
+	if src != null and src.kind == "player":
+		_drop_scrap(rk.pos, Vector2.ZERO, value)
+	if src != null and src.team == 0 and contract.get("kind", "") == "rocks":
+		SimContracts.progress(self, 1)
+	if rk.radius >= 45.0:
+		var parts := 2 if rk.radius < 70.0 else 3
+		var base := rng.range_f(0.0, 6.28)
+		for i in parts:
+			var cr := rk.radius * rng.range_f(0.45, 0.58)
+			var off := VMath.rotate(Vector2(0, -1), base + 6.283 * float(i) / float(parts)) * (rk.radius - cr * 0.6)
+			_rock_spawns.append([rk.pos + off, cr, (rk.look * 31 + i * 977) & 0xFFFFF, rk.sector, rk.tier, rk.rich])
+	_rocks_changed = true
+
+
+## Applies the step's rock splits and removals (deferred so loops over rocks stay valid).
+func _flush_rocks() -> void:
+	if not _rocks_changed:
+		return
+	_rocks_changed = false
+	_compact_rocks()
+	for r in _rock_spawns:
+		_add_rock(r[0], r[1], r[2], r[3], r[4]).rich = r[5]
+	_rock_spawns.clear()
+	# A field broken down to nothing stays gone for a while, even across a save.
+	for sc in _broken_sectors:
+		var left := false
+		for rk in rocks:
+			if rk.sector == sc:
+				left = true
+				break
+		if not left:
+			mined["%d,%d" % [sc.x, sc.y]] = tick + int(REGROW_MIN * 60.0 * TICK_RATE)
+			if sectors.has(sc):
+				sectors[sc]["rocks"] = false
+	_broken_sectors.clear()
+
+
+func _compact_rocks() -> void:
+	var keep: Array[SimRock] = []
+	for rk in rocks:
+		if rk.alive:
+			keep.append(rk)
+	rocks = keep
+	_rocks_dirty = true
+
+
+func _rebuild_rock_grid() -> void:
+	rock_grid.clear()
+	for i in rocks.size():
+		var rk := rocks[i]
+		var lo := Vector2i(int(floor((rk.pos.x - rk.radius) / ROCK_CELL)), int(floor((rk.pos.y - rk.radius) / ROCK_CELL)))
+		var hi := Vector2i(int(floor((rk.pos.x + rk.radius) / ROCK_CELL)), int(floor((rk.pos.y + rk.radius) / ROCK_CELL)))
+		for y in range(lo.y, hi.y + 1):
+			for x in range(lo.x, hi.x + 1):
+				var k := Vector2i(x, y)
+				if not rock_grid.has(k):
+					rock_grid[k] = []
+				rock_grid[k].append(i)
+	_rocks_dirty = false
+
+
+## The rock covering a point (grown by pad), or null.
+func rock_at(p: Vector2, pad: float = 0.0) -> SimRock:
+	if rocks.is_empty():
+		return null
+	if _rocks_dirty:
+		_rebuild_rock_grid()
+	var k := Vector2i(int(floor(p.x / ROCK_CELL)), int(floor(p.y / ROCK_CELL)))
+	var bucket = rock_grid.get(k)
+	if bucket == null:
+		return null
+	for i in bucket:
+		var rk := rocks[i]
+		var r := rk.radius + pad
+		if rk.alive and (rk.pos - p).length_squared() < r * r:
+			return rk
+	return null
+
+
+## Rocks whose circles come within reach of a circle at p.
+func rocks_near(p: Vector2, reach: float) -> Array[SimRock]:
+	var out: Array[SimRock] = []
+	if rocks.is_empty():
+		return out
+	if _rocks_dirty:
+		_rebuild_rock_grid()
+	var lo := Vector2i(int(floor((p.x - reach) / ROCK_CELL)), int(floor((p.y - reach) / ROCK_CELL)))
+	var hi := Vector2i(int(floor((p.x + reach) / ROCK_CELL)), int(floor((p.y + reach) / ROCK_CELL)))
+	var seen := {}
+	for y in range(lo.y, hi.y + 1):
+		for x in range(lo.x, hi.x + 1):
+			var bucket = rock_grid.get(Vector2i(x, y))
+			if bucket == null:
+				continue
+			for i in bucket:
+				if seen.has(i):
+					continue
+				seen[i] = true
+				var rk := rocks[i]
+				var r := rk.radius + reach
+				if rk.alive and (rk.pos - p).length_squared() < r * r:
+					out.append(rk)
+	return out
+
+
+## Bends a desired heading away from rocks just ahead, for AI and bot pilots.
+func steer_around_rocks(p: Vector2, radius: float, want: Vector2) -> Vector2:
+	var near := rocks_near(p, radius + 140.0)
+	if near.is_empty():
+		return want
+	var out := want
+	for rk in near:
+		var rel := rk.pos - p
+		var d := rel.length()
+		if d < 1.0 or rel.dot(want) <= 0.0:
+			continue
+		var clear := rk.radius + radius + 140.0
+		var w := clampf((clear - d) / 140.0, 0.0, 1.5)
+		# Slide past on whichever side the rock is not.
+		var side := VMath.right_of(want) if VMath.side(want, rel) < 0.0 else -VMath.right_of(want)
+		out += side * w - rel / d * w * 0.5
+	return out.normalized() if out.length_squared() > 0.0001 else want
+
+
+## Ships bounce off rocks; hitting one hard breaks the part that struck it.
+func _rock_collisions() -> void:
+	if rocks.is_empty():
+		return
+	for s in ships:
+		if not s.alive:
+			continue
+		var near := rocks_near(s.pos, s.radius)
+		for rk in near:
+			var best_pen := 0.0
+			var best_cell := Vector2i.ZERO
+			var best_n := Vector2.ZERO
+			for c in s.cells:
+				var cw := s.cell_world(c)
+				var rel := cw - rk.pos
+				var d := rel.length()
+				var pen := rk.radius + Parts.CELL * 0.5 - d
+				if pen > best_pen:
+					best_pen = pen
+					best_cell = c
+					best_n = rel / maxf(d, 0.001)
+			if best_pen <= 0.0:
+				continue
+			s.pos += best_n * best_pen
+			var vn := s.vel.dot(best_n)
+			if vn < 0.0:
+				s.vel -= best_n * vn * 1.4
+				if -vn > 150.0:
+					var dmg := (-vn - 110.0) * 0.12
+					var prow: bool = Parts.get_def(s.cells[best_cell].id).get("ram", false)
+					_damage_cell(s, best_cell, dmg * (0.25 if prow else 1.0), "ram", -1, s.cell_world(best_cell))
+					if prow:
+						dmg *= 3.0
+					_damage_rock(rk, dmg * 2.0, rk.pos + best_n * rk.radius, s.id)
+					events.append({"t": "bump", "pos": rk.pos + best_n * rk.radius, "ship": s.id})

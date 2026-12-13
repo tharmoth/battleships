@@ -1,0 +1,238 @@
+## Ship designs: a grid of parts. A design is a Dictionary of Vector2i -> part id.
+## Grid y grows towards the back of the ship; the bow points to -y.
+## Saved and sent over the network as an Array of [x, y, id].
+class_name ShipDesign
+extends RefCounted
+
+## Linear drag: top speed = thrust / mass / DRAG.
+const DRAG := 1.5
+## Turn rate = clamp(torque / mass * TURN_K, TURN_MIN, TURN_MAX) radians per second.
+const TURN_K := 6.0
+const TURN_MIN := 0.6
+const TURN_MAX := 4.0
+## Players build within this square around the bridge.
+const HALF := 6
+const MAX_CELLS := 64
+
+const NEIGHBOURS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+
+
+static func to_array(cells: Dictionary) -> Array:
+	var out: Array = []
+	for c in cells:
+		out.append([c.x, c.y, cells[c]])
+	return out
+
+
+## A short text code for sharing a design: "BS1:" then rows of one letter per part
+## ("." for empty), split by "/". Bow at the top, as in the shipyard.
+static func to_code(cells: Dictionary) -> String:
+	if cells.is_empty():
+		return ""
+	var letter := {}
+	for ch in EnemyDesigner.GLYPHS:
+		letter[EnemyDesigner.GLYPHS[ch]] = ch
+	var lo := Vector2i(999, 999)
+	var hi := Vector2i(-999, -999)
+	for c in cells:
+		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+	var rows := PackedStringArray()
+	for y in range(lo.y, hi.y + 1):
+		var row := ""
+		for x in range(lo.x, hi.x + 1):
+			var id: String = cells.get(Vector2i(x, y), "")
+			row += str(letter.get(id, ".")) if id != "" else "."
+		rows.append(row)
+	return "BS1:" + "/".join(rows)
+
+
+## Reads a code from to_code. Returns an empty design if it isn't one.
+static func from_code(code: String) -> Dictionary:
+	code = code.strip_edges()
+	if not code.begins_with("BS1:"):
+		return {}
+	var rows := code.substr(4).split("/")
+	if rows.size() > HALF * 2 + 3:
+		return {}
+	var d := EnemyDesigner.from_rows(Array(rows))
+	if count(d, "bridge") != 1 or d.size() > 200:
+		return {}
+	return d
+
+
+static func from_array(arr: Array) -> Dictionary:
+	var out := {}
+	for e in arr:
+		if e is Array and e.size() == 3 and Parts.DEFS.has(str(e[2])):
+			out[Vector2i(int(e[0]), int(e[1]))] = str(e[2])
+	return out
+
+
+static func copy(cells: Dictionary) -> Dictionary:
+	return cells.duplicate()
+
+
+## The design every new captain starts with.
+static func starter() -> Dictionary:
+	return from_array([
+		[0, -1, "hull"],
+		[0, 0, "bridge"],
+		[-1, 0, "cannon"], [1, 0, "cannon"],
+		[0, 1, "reactor"],
+		[-1, 1, "hull"], [1, 1, "hull"],
+		[-1, 2, "engine"], [1, 2, "engine"],
+	])
+
+
+static func cost(cells: Dictionary) -> int:
+	var total := 0
+	for c in cells:
+		total += int(Parts.get_def(cells[c]).get("cost", 0))
+	return total
+
+
+static func count(cells: Dictionary, id: String) -> int:
+	var n := 0
+	for c in cells:
+		if cells[c] == id:
+			n += 1
+	return n
+
+
+static func find_bridge(cells: Dictionary) -> Variant:
+	for c in cells:
+		if cells[c] == "bridge":
+			return c
+	return null
+
+
+## Corners count too once a ship is built: damaged hulls hang on by a weld.
+const NEIGHBOURS8 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+	Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
+
+
+## Cells reachable from `start` through 4-neighbours (or 8 with `corners`).
+static func connected(cells: Dictionary, start: Vector2i, corners := false) -> Dictionary:
+	var seen := {start: true}
+	var stack: Array[Vector2i] = [start]
+	var dirs: Array = NEIGHBOURS8 if corners else NEIGHBOURS
+	while not stack.is_empty():
+		var c: Vector2i = stack.pop_back()
+		for n in dirs:
+			var m: Vector2i = c + n
+			if cells.has(m) and not seen.has(m):
+				seen[m] = true
+				stack.append(m)
+	return seen
+
+
+## Problems that stop a design from launching. Empty means it can fly.
+## `unlocks` limits the parts allowed; pass null to allow every part.
+static func errors(cells: Dictionary, unlocks = null, limit_size := true, max_cells := MAX_CELLS) -> Array[String]:
+	var out: Array[String] = []
+	var bridges := count(cells, "bridge")
+	if bridges == 0:
+		out.append("Needs a bridge.")
+		return out
+	if bridges > 1:
+		out.append("Only one bridge allowed.")
+	if limit_size and cells.size() > max_cells:
+		out.append("Too many parts (max %d). A hull license allows more." % max_cells)
+	var b: Vector2i = find_bridge(cells)
+	if connected(cells, b).size() != cells.size():
+		out.append("Every part must connect to the bridge.")
+	if count(cells, "engine") == 0:
+		out.append("Needs at least one engine.")
+	for c in cells:
+		if cells[c] == "engine" and cells.has(c + Vector2i(0, 1)):
+			out.append("Engine exhaust blocked: leave the cell behind each engine empty.")
+			break
+	if unlocks != null:
+		for c in cells:
+			if not (cells[c] in unlocks):
+				out.append("%s is not unlocked." % Parts.display_name(cells[c]))
+				break
+	return out
+
+
+## Engine cells whose exhaust is blocked (for the shipyard to highlight).
+static func blocked_engines(cells: Dictionary) -> Array:
+	var out: Array = []
+	for c in cells:
+		if cells[c] == "engine" and cells.has(c + Vector2i(0, 1)):
+			out.append(c)
+	return out
+
+
+## Everything the shipyard shows and the simulation uses, worked out from the parts.
+static func stats(cells: Dictionary) -> Dictionary:
+	var s := {
+		"mass": 0.0, "thrust": 0.0, "torque": 0.0, "gen": 0.0, "cap": 0.0, "shield": 0.0,
+		"magnet": 0.0, "repair": 0.0, "engine_drain": 0.0, "upkeep": 0.0, "hp": 0.0,
+		"weapons": 0, "dps": 0.0, "cost": 0, "cells": cells.size(), "sensor": 0.0, "track": 0.0, "drones": 0,
+	}
+	for c in cells:
+		var d: Dictionary = Parts.get_def(cells[c])
+		s.mass += float(d.get("mass", 1.0))
+		s.thrust += float(d.get("thrust", 0.0))
+		s.torque += float(d.get("torque", 0.0))
+		s.gen += float(d.get("gen", 0.0))
+		s.cap += float(d.get("cap", 0.0))
+		s.shield += float(d.get("shield", 0.0))
+		s.magnet += float(d.get("magnet", 0.0))
+		s.repair += float(d.get("repair", 0.0))
+		s.sensor = minf(s.sensor + float(d.get("sensor", 0.0)), 3.0)
+		s.track = minf(s.track + float(d.get("track", 0.0)), 1.2)
+		s.drones = mini(s.drones + int(d.get("drones", 0)), 4)
+		s.hp += float(d.get("hp", 10.0))
+		s.cost += int(d.get("cost", 0))
+		if d.has("thrust"):
+			s.engine_drain += float(d.get("drain", 0.0))
+		elif d.has("drain"):
+			s.upkeep += float(d.get("drain", 0.0))
+		if d.has("weapon"):
+			var w: Dictionary = d.weapon
+			s.weapons += 1
+			var cd: float = w.get("cooldown", 1.0)
+			s.upkeep += float(w.get("energy", 0.0)) / cd
+			# A spread of pellets rarely all lands: count about half.
+			var pellets := float(w.get("pellets", 1))
+			# Flak pellets rarely all land; a railgun slug usually goes through two parts.
+			var mult := pellets * 0.5 if pellets > 1.0 else 1.0
+			if int(w.get("pierce", 0)) > 1:
+				mult = 2.0
+			s.dps += float(w.get("damage", 0.0)) * mult / cd
+	s.top_speed = top_speed(s.thrust, s.mass)
+	s.turn = turn_rate(s.torque, s.mass)
+	return s
+
+
+static func top_speed(thrust: float, mass: float) -> float:
+	if mass <= 0.0:
+		return 0.0
+	return thrust / mass / DRAG
+
+
+static func turn_rate(torque: float, mass: float) -> float:
+	if mass <= 0.0:
+		return TURN_MAX
+	return clampf(torque / mass * TURN_K, TURN_MIN, TURN_MAX)
+
+
+## The centre of mass in grid units.
+static func center_of_mass(cells: Dictionary) -> Vector2:
+	var total := 0.0
+	var acc := Vector2.ZERO
+	for c in cells:
+		var m: float = Parts.get_def(cells[c]).get("mass", 1.0)
+		acc += Vector2(c) * m
+		total += m
+	if total <= 0.0:
+		return Vector2.ZERO
+	return acc / total
+
+
+## Mirror x -> -x (the shipyard's symmetry tool and the enemy designer use it).
+static func mirrored(c: Vector2i) -> Vector2i:
+	return Vector2i(-c.x, c.y)

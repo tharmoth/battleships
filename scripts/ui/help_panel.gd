@@ -1,0 +1,236 @@
+## "How to play": the rules, controls and parts on one scrolling page.
+## The parts section is built from the part table, so it never goes stale.
+class_name HelpPanel
+extends Control
+
+signal closed
+signal export_requested
+signal import_requested(code: String)
+
+var text: RichTextLabel
+var title: Label
+## Records page footer: carry the campaign to another browser as a code.
+var save_row: HBoxContainer
+var save_edit: LineEdit
+var save_note: Label
+var import_button: Button
+
+
+var panel: PanelContainer
+
+
+## The panel shrinks to fit short screens (phones) so its bottom row stays reachable.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		_fit()
+
+
+func _fit() -> void:
+	var vs := get_viewport_rect().size
+	if panel != null and vs.y > 0.0:
+		panel.custom_minimum_size = Vector2(minf(900.0, vs.x - 24.0), minf(620.0, vs.y - 24.0))
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+	panel = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(900, 620)
+	center.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	panel.add_child(v)
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	title = UiTheme.label("HOW TO PLAY", 26, UiTheme.ACCENT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(UiTheme.button("Close  [Esc]", func(): closed.emit(), 15))
+	text = RichTextLabel.new()
+	text.bbcode_enabled = true
+	text.scroll_active = true
+	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	text.add_theme_font_size_override("normal_font_size", 15)
+	text.add_theme_font_size_override("bold_font_size", 15)
+	text.add_theme_color_override("default_color", UiTheme.TEXT)
+	v.add_child(text)
+	text.text = page()
+	save_row = HBoxContainer.new()
+	save_row.add_theme_constant_override("separation", 8)
+	v.add_child(save_row)
+	save_row.add_child(UiTheme.button("Copy save code", func(): export_requested.emit(), 13))
+	save_edit = LineEdit.new()
+	save_edit.placeholder_text = "Paste a save code (BSAVE1:...) to bring a campaign here"
+	save_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	save_edit.add_theme_font_size_override("font_size", 13)
+	save_row.add_child(save_edit)
+	import_button = UiTheme.button("Load it", func(): import_requested.emit(save_edit.text), 13)
+	save_row.add_child(import_button)
+	save_note = UiTheme.label("", 12, UiTheme.GOLD)
+	v.add_child(save_note)
+	save_row.hide()
+	save_note.hide()
+	_fit()
+
+
+func open() -> void:
+	_fit()
+	save_row.hide()
+	save_note.hide()
+	title.text = "HOW TO PLAY"
+	text.text = page()
+	show()
+	text.scroll_to_line(0)
+
+
+## The campaign's records, from a saved profile (see SimWorld.profile()).
+func open_records(p: Dictionary, can_import := true) -> void:
+	_fit()
+	save_row.show()
+	save_note.show()
+	save_note.text = "A save code carries this campaign to another browser or computer."
+	save_edit.text = ""
+	save_edit.visible = can_import
+	import_button.visible = can_import
+	title.text = "CAMPAIGN RECORDS"
+	text.text = records_page(p)
+	show()
+	text.scroll_to_line(0)
+
+
+func set_save_note(t: String) -> void:
+	save_note.text = t
+
+
+static func records_page(p: Dictionary) -> String:
+	var t := SimWorld._dict(p, "totals")
+	var mins := int(t.get("flight_ticks", 0)) / 3600
+	var aces := SimWorld._arr(p, "aces_dead")
+	var forts := SimWorld._arr(p, "forts_dead")
+	var unlocks := SimWorld._arr(p, "unlocks")
+	var bl := int(p.get("boss_level", 0))
+	var rows := [
+		["Time in flight", "%d h %02d min" % [mins / 60, mins % 60] if mins >= 60 else "%d min" % mins],
+		["Scrap picked up", "%d" % int(t.get("scrap", 0))],
+		["Best single haul", "%d scrap" % int(t.get("best_haul", 0))],
+		["Deepest trip", "%.1f km from home" % (float(t.get("deepest", 0)) / 1000.0)],
+		["Ships destroyed", "%d" % int(t.get("kills", 0))],
+		["Ships lost", "%d" % int(t.get("deaths", 0))],
+		["Hulks towed home", "%d" % int(t.get("tows", 0))],
+		["Ships rammed to death", "%d" % int(t.get("rams", 0))],
+		["Wingmen hired", "%d" % int(t.get("wings", 0))],
+		["Raids driven off", "%d" % int(t.get("raids", 0))],
+		["Blueprints found", "%d  (%d of %d parts known)" % [int(t.get("blueprints", 0)), maxi(unlocks.size(), Parts.starting_unlocks().size()), Parts.ORDER.size()]],
+		["Station jobs done", "%d" % int(p.get("contracts_done", 0))],
+		["Outposts razed", "%d" % forts.size()],
+		["Aces collected", "%d of %d" % [aces.size(), SimWorld.ACES.size()]],
+		["Dreadnoughts sunk", "%d" % bl],
+		["Hull license", "%d parts" % SimWorld.LICENSE_CELLS[clampi(int(p.get("license", 0)), 0, SimWorld.LICENSE_CELLS.size() - 1)]],
+		["Station upgrades", _upgrade_names(p.get("upgrades", []))],
+		["Dreadnought prizes", _perk_names(SimWorld._arr(p, "perks"))],
+	]
+	var s := "[table=2]"
+	for r in rows:
+		s += "[cell][color=#8fa3b8]%s[/color]      [/cell][cell][b]%s[/b][/cell]" % r
+	s += "[/table]\n"
+	if not aces.is_empty():
+		s += _h("Wanted posters, struck through")
+		var names := PackedStringArray()
+		for i in aces:
+			if int(i) >= 0 and int(i) < SimWorld.ACES.size():
+				names.append(str(SimWorld.ACES[int(i)].name))
+		s += ", ".join(names) + "\n"
+	var medals := Medals.all(p)
+	s += _h("Commendations  %d / %d" % [Medals.earned(p).size(), medals.size()])
+	s += "[table=2]"
+	for m in medals:
+		if m[2]:
+			s += "[cell][color=#ffd84d]★ %s[/color]      [/cell][cell][color=#8fa3b8]%s[/color][/cell]" % [m[0], m[1]]
+		else:
+			s += "[cell][color=#5a6470]☆ %s[/color]      [/cell][cell][color=#5a6470]%s[/color][/cell]" % [m[0], m[1]]
+	s += "[/table]\n"
+	if bl == 0:
+		s += "\n[color=#ffb060]The Dreadnought still waits in the dark.[/color]"
+	else:
+		s += "\n[color=#ffd84d]Next up: %s.[/color]" % SimWorld.boss_name(bl)
+	return s
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not visible:
+		return
+	if e.is_action_pressed("pause") or e.is_action_pressed("ui_cancel"):
+		closed.emit()
+		get_viewport().set_input_as_handled()
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.7))
+
+
+static func _perk_names(ids: Array) -> String:
+	var out: Array = []
+	for id in ids:
+		out.append(SimPerks.name_of(str(id)))
+	return "none yet" if out.is_empty() else ", ".join(out)
+
+
+static func _upgrade_names(ids: Array) -> String:
+	var names := PackedStringArray()
+	for id in ids:
+		if SimWorld.UPGRADES.has(str(id)):
+			names.append(str(SimWorld.UPGRADES[str(id)].name))
+	return ", ".join(names) if not names.is_empty() else "none yet"
+
+
+static func _h(s: String) -> String:
+	return "\n[font_size=19][color=#73ccc7]%s[/color][/font_size]\n" % s
+
+
+static func page() -> String:
+	var gold := "[color=#ffd95a]%s[/color]"
+	var out := ""
+	out += "Build a warship out of parts, fly it into the dark and shoot other ships apart one part at a time. Every part you knock off is %s. Haul it home, bank it, and build something bigger. A Dreadnought waits about 9 km out.\n" % (gold % "scrap")
+	out += _h("The loop")
+	out += "[b]1.[/b] Launch from the shipyard and fly out of station space (the faint outer circle, about 1 km out).\n"
+	out += "[b]2.[/b] Shoot enemies and asteroids. Parts you destroy, and parts cut off from the bridge, drop scrap. Fly over it (it drifts toward you).\n"
+	out += "[b]3.[/b] Scrap you carry is [b]cargo[/b]. Fly back inside the ring and dock to [b]bank[/b] it. Die and the cargo is left floating where you fell for five minutes (marked LOST CARGO). Your bank and blueprints are always safe, and you can go back for the wreckage. A full hold is noisy: carry a lot through dangerous space and raiders come for it. Lost every engine far out? Pause and pick [b]Abandon ship[/b].\n"
+	out += "[b]4.[/b] In the shipyard, paint parts onto the grid and launch. A refit costs only the difference from your last ship; removing parts refunds them.\n"
+	out += "[b]5.[/b] Cyan [color=#66ffff]?[/color] pickups are [b]blueprints[/b]. Each one unlocks a new part.\n"
+	out += _h("Controls")
+	out += "[b]Keyboard and mouse:[/b] WASD fly (the ship flies the way you push, or W thrust and A/D turn in Classic mode), mouse aims, left click or Space fires, Shift boosts, E docks, Tab opens the star map (click it to set a waypoint), Esc pauses, Q pings the spot under the mouse for your crew, T cuts a tow line, H engages the autopilot (to your waypoint, or home to dock; move to take over), the wheel zooms, F2 mutes, F9 hides the HUD for screenshots.\n"
+	out += "[b]Gamepad:[/b] left stick flies, right stick aims, right trigger fires, left trigger boosts, A docks, Start pauses, Back opens the map, Y cuts a tow line, X engages the autopilot. Menus follow the stick and A.\n"
+	out += "[b]Touch:[/b] left thumb anywhere on the left half flies, right thumb on the right half aims and fires. Buttons at the right edge boost, open the map, engage the autopilot (AUTO) and pause; a Dock button appears in the ring.\n"
+	out += _h("Ship rules")
+	out += "Exactly one [b]bridge[/b]: lose it and the ship is lost, so bury it deep. At least one [b]engine[/b], each with an empty cell behind it for exhaust. Every part must connect to the bridge. Up to 64 parts, more with a hull license (bought in the shipyard when your ship nears the limit). Heavier ships turn slower (gyros help) and guns need energy (reactors make it, batteries store it). The shipyard shows speed, energy balance, firepower and which danger band the design is fit for.\n"
+	out += _h("Parts")
+	for id in Parts.ORDER:
+		var d: Dictionary = Parts.DEFS[id]
+		var tag := "" if d.get("start", false) else "  [color=#7a8a99](blueprint)[/color]"
+		out += "[b]%s[/b]  %s scrap%s. %s\n" % [d.name, gold % str(d.cost), tag, d.desc]
+	out += _h("What's out there")
+	out += "The danger shown at the top of the screen rises with distance: Low, Guarded, Moderate, High, Severe, Extreme, Lethal. Richer enemies, richer scrap, better blueprints.\n"
+	out += "[b]Factions:[/b] [color=#ff6650]Scrappers[/color] brawl close to home with cannons and flak; farther out, some ram you prow-first. [color=#ff4d9e]Corsairs[/color] are fast and hit and run with lasers. [color=#9e73ff]Bastion[/color] hold the deep in slow, armoured ships with missiles, shields and railguns. Some Scrapper and Bastion ships farther out (and in later arena waves) lay mines astern: don't chase them straight down their wake.\n"
+	out += "[b]Haulers[/b] (yellow on radar) run rather than fight and are full of scrap. [b]Derelicts[/b] are free salvage: shoot them apart, or with a Tractor fly close to tow one home and dock to sell the whole hulk (the yard keeps its layout: Load hulk in the shipyard). [b]Ship graveyards[/b] (grey crosses on the map) hold several derelicts at once. [b]Commendations[/b] for milestones are listed under Records. [b]Asteroids[/b] block shots and ships; shoot them for scrap, and look for gold-veined fields worth four times as much.\n"
+	out += "[b]Nebulae:[/b] coloured fog out past the Low band. Your radar is short in there, but raiders have to get close to see you too.\n"
+	out += "[b]Ion storms:[/b] violet crackling gas, deeper out. Shields fail in there and reactors run at 60%, for raiders as much as for you. Bastion ships lean on their shields: catch them in a storm.\n"
+	out += "[b]Distress calls:[/b] a white MAYDAY marker means a freighter is under attack. Kill its raiders while it still flies and the crew pays in scrap, sometimes in blueprints.\n"
+	out += "[b]Minefields:[/b] small red spiked mines lunge at anything that comes close and explode on contact. Shoot them from a distance; point defence picks them off.\n"
+	out += "[b]Outposts:[/b] fixed gun platforms deeper out. They can't chase you, so pick your angle. Each holds a vault of scrap and plans for a new part, and stays destroyed.\n"
+	out += "[b]Station jobs:[/b] the station posts one job at a time (destroy raiders, break asteroids, reach a survey beacon, claim a bounty, escort a freighter to its jump point, or tow derelicts home once you own a tractor). An escorted freighter leaves with you and waits whenever you stray more than 750 m. It shows under your goal. Finish it, then dock to get paid. You can ask for a different job in the shipyard before you start one.\n"
+	out += "[b]Station upgrades:[/b] once your bank fills up, the shipyard offers one-off upgrades: a Scanner array (longer radar, far-off derelicts and outposts), a Salvage crane (hulks you tow are worth half again) a Refinery (every load docked is worth a fifth more), a Bounty office (jobs pay half again) and a Drydock (refits cost 15% less).\n"
+	out += "[b]Dreadnought prizes:[/b] sink a Dreadnought and the yard offers three permanent refits for the crew. Pick one when you dock.\n"
+	out += "[b]Raids:[/b] now and then a raiding party comes for Kestrel-9 while you fly nearby. They cross the ring, so the station's guns help. The station pays a bounty for each raider killed that you put a shot into; dock and they pull out unpaid.\n"
+	out += "[b]Wingmen:[/b] after a few kills the shipyard can hire you a merc for one sortie. They launch with you, hold off your right wing, fight whatever is near you (your missile lock first) and fly home when you dock.\n"
+	out += "[b]Wanted aces:[/b] six named captains wait in lairs marked on the star map, one per band of danger. Each carries plans for a part you lack and a fat bounty.\n"
+	out += "[b]The Dreadnought[/b] (??? on screen) needs a big, well-built ship: armour, energy, lots of guns. Use rocks for cover and pull back to repair (the crew patches parts to 60% out of the fight; a Repair Bay goes all the way). Wounded, it launches fighters from its hangar. Kill it and a bigger one comes, farther out: a Carrier, then a Lancer, each tougher than the last.\n"
+	out += "[b]Sharing designs:[/b] the shipyard's Share button gives a short code for your ship. Paste a friend's code there to load theirs.\n"
+	out += _h("Arena")
+	out += "A quick game beside the campaign: every part is unlocked and you start with %d scrap. Fly about 1.2 km out, past station space, and raiders come in waves, harder each time, with a Warlord every fifth wave. Clearing a wave banks a bonus, so dock and refit between waves (the clamps stay locked while raiders are still flying). You have %d ships per run (two more per extra captain online). Your best wave is kept.\n" % [SimArena.START_BANK, SimArena.LIVES]
+	out += "The [b]Daily challenge[/b] is an arena run everyone flies the same way that day (UTC): the same seed, so the same waves, at Normal difficulty, with one rule from a rota of %d, such as no shields or half the bank. Your best wave for the day is kept.\n" % SimArena.DAILY_RULES.size()
+	out += _h("Co-op")
+	out += "Up to four captains share one bank, one set of blueprints and one Dreadnought. Choose Online co-op, host a room and share the four-letter code (in the browser, L copies an invite link).\n"
+	return out

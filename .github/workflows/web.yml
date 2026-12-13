@@ -1,0 +1,84 @@
+# Runs the headless tests and exports the web build on every push.
+# On master it also publishes the build to GitHub Pages (enable it once under
+# Settings -> Pages -> Source: GitHub Actions). On other branches the build is
+# kept as a downloadable workflow artifact.
+name: Test and build web
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.7.1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot and export templates
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-web
+
+      - name: Install Godot
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          mkdir -p ~/godot
+          curl -fsSL -o /tmp/godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          curl -fsSL -o /tmp/templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q /tmp/templates.tpz -d /tmp/tpl
+          dest=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$dest"
+          # Only the web templates are needed.
+          cp /tmp/tpl/templates/web_* /tmp/tpl/templates/version.txt "$dest/"
+          rm -rf /tmp/tpl /tmp/templates.tpz /tmp/godot.zip
+
+      - name: Import project
+        run: ~/godot/godot --headless --import || true
+
+      - name: Run tests
+        run: GODOT=~/godot/godot ./run_tests.sh
+
+      - name: Export web build
+        run: |
+          GODOT=~/godot/godot tools/build_web.sh
+          python3 tools/package_web_compressed.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: battleships-web
+          path: build/web
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/master'
+        with:
+          path: build/web_gz
+
+  deploy:
+    if: github.ref == 'refs/heads/master'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

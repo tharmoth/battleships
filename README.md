@@ -1,0 +1,434 @@
+# Battleships
+
+Build a warship out of parts, fly it into the dark, and shoot other ships apart one
+part at a time. Every part you knock off is scrap. Haul the scrap home, dock, and
+rebuild a bigger ship. The farther you fly from the station, the tougher (and richer)
+it gets. A Dreadnought waits about 9 km out. Kill it to win the campaign, and then
+the next, bigger one.
+
+Made with Godot 4.7 in GDScript. It runs on the desktop and in the browser, on phones
+and tablets too. Up to four captains can play together online.
+
+**Play it:** once GitHub Pages is switched on for this repository (Settings → Pages →
+Source: GitHub Actions), every push to `master` publishes the browser build to
+https://tharmoth.github.io/battleships/. Until then, each CI run keeps the build as a
+downloadable artifact (see [Web build](#web-build)), or run it from source with Godot 4.7.
+
+| | |
+|---|---|
+| ![Title screen](docs/screenshots/title.jpg) | ![Flying past a ringed gas giant](docs/screenshots/flight.jpg) |
+| ![Leaving Kestrel-9 with an escorted freighter](docs/screenshots/escort.jpg) | ![The shipyard](docs/screenshots/shipyard.jpg) |
+| ![Inside an ion storm: shields fail for everyone](docs/screenshots/storm.jpg) | ![A hired wingman joins a fight with a Bastion gunship](docs/screenshots/wingman.jpg) |
+
+## Playing
+
+| Action | Keyboard and mouse | Gamepad |
+|---|---|---|
+| Fly | WASD or arrow keys (twin-stick: the ship flies the way you push) | Left stick |
+| Aim | Mouse | Right stick |
+| Fire | Left mouse button or Space | Right trigger |
+| Boost (uses energy) | Shift | Left trigger |
+| Dock (inside the dashed docking ring) | E | A |
+| Pause / menu | Esc or P | Start |
+| Star map (click it to set a waypoint) | Tab | Back |
+| Ping a spot for your crew (co-op) | Q (at the mouse) | Right stick click (ahead) |
+| Cut a tow line loose | T | Y |
+| Autopilot: to your waypoint, or home to dock (move to take over) | H | X |
+| Zoom | Mouse wheel | |
+| Mute | F2 | |
+| Hide the HUD (photo mode) | F9 | |
+
+With a gamepad, the menus and shipyard buttons take focus as soon as you press
+anything on the pad. Move with the stick or d-pad and press A. In the shipyard the
+right stick walks a cursor over the grid: RT places the part, LT removes it, and LB / RB
+step through the parts you can build. The pad rumbles when you're hit, with screen shake (the
+Effects setting turns both off).
+
+**On a touchscreen**, the controls appear on your first touch. Put your left thumb
+anywhere on the left half of the screen to fly, and your right thumb on the right
+half to aim and fire. Buttons for boost, autopilot (AUTO), map and pause sit at the right edge, and a
+**Dock** button appears inside the docking ring once docking would do something. In the
+shipyard, tap to place a part and tap a placed part of the same kind to remove it. Play
+with the phone sideways: on small screens the text and buttons scale up to stay readable,
+and holding the phone upright pauses a solo sortie and asks you to turn it.
+
+The title and pause menus also offer:
+
+- **Classic** controls instead of twin-stick: W thrusts, A and D turn.
+- A **Sound** setting: music and effects, effects only, or off.
+- A **Difficulty** setting: Relaxed, Normal or Hard. It changes how hard enemies hit
+  and how well they aim, and you can switch it at any time.
+- An **Effects** setting: screen shake and a film grade (grain, vignette, a slight
+  colour fringe), the grade alone, or neither. The grade turns itself off if the
+  frame rate drops.
+
+**The loop**
+
+1. Start at the station with the starter ship. Fly out and pick fights.
+2. Shooting a part destroys it. A part cut off from the bridge breaks away. Both
+   drop scrap, which floats toward you.
+3. Scrap is cargo until you bank it. Fly home and press **E** inside the ring.
+   If you die, your cargo floats where you fell for five minutes, marked on screen. Your banked scrap and
+   blueprints are kept. A full hold is noisy: haul a lot of scrap through dangerous
+   space and raiders may come after it. Lose every engine far from home and the pause
+   menu offers **Abandon ship**: the pod flies you home and the hold stays in the wreck.
+4. In the shipyard, paint parts onto the grid and press **Launch**. A refit costs
+   the difference between the new design and the old one. Removing parts refunds them.
+5. Cyan **?** pickups are blueprints. Each one unlocks a new part type.
+6. The danger level shown at the top of the screen rises with distance from home.
+   It goes Low, Guarded, Moderate, High, Severe, Extreme, Lethal. The **???** marker
+   points to the Dreadnought.
+
+On your first campaign, a **Goal** panel walks you through these steps.
+
+**What's out there**
+
+- **Three factions** hold regions of space, and each builds and fights its own way:
+  - **Scrappers** (rust red) work close to home with cannons and flak. Farther out,
+    some weld a ram prow to the bow and come straight at you.
+  - **Corsairs** (magenta) are fast, and use lasers to hit and run.
+  - **Bastion** (violet) hold the deep in slow, armoured ships with missiles and shields.
+  - Farther out, some Scrapper and Bastion ships are **minelayers**: in a fight they
+    drop mines astern (five at most, armed after a moment, gone in forty seconds),
+    so chasing one straight down its wake is a mistake.
+
+  The top of the screen names whose space you are in.
+- **Haulers** (yellow on radar) flee rather than fight, and are full of scrap.
+- **Asteroid fields** block shots and ships, so you can use them as cover. Shoot rocks
+  apart for a little scrap. Big rocks split into smaller ones. One field in eight
+  is veined with gold metal and pays four times as much. A field you pick clean drifts
+  back together after about twelve minutes.
+- **Wanted aces**: six named captains, one per band of danger, wait in lairs marked
+  on the star map. Each flies a ship about twice the local size and carries plans for
+  a part you don't have yet, plus a big bounty.
+- **Outposts**: fixed gun platforms in some sectors beyond 3 km. Bigger and better armed
+  the deeper they sit, they can't move, and they hold a vault of scrap plus plans for a
+  new part. Once destroyed, an outpost stays gone. Explored outposts show on the star map.
+- **Distress calls**: now and then a freighter out past the Low band calls MAYDAY with raiders on its tail
+  (a white MAYDAY marker points the way). Kill the raiders while it still flies and the crew drops scrap,
+  sometimes a blueprint. Ignore it and the signal goes dead.
+- **Nebulae**: banks of dust and gas a couple of sectors wide, out past the Low band.
+  Inside one your radar reaches half as far, and raiders only spot you at half their
+  usual range. Slip past fights, or get jumped. The top of the screen says when
+  you're in one.
+- **Ion storms**: rarer banks of violet, crackling gas from the Moderate band out.
+  Inside one, shield bubbles bleed away and won't recharge, and every reactor runs at
+  60%. That goes for Bastion's shielded hulls too, so a storm is a good place to take
+  them on, and a bad one to sit in with a ship that leans on its shield. The star map
+  marks storms you've crossed with a zigzag.
+- **Minefields**: some sectors past the Guarded band are sown with proximity mines
+  (small red spiked balls). They lunge at anything that comes close and blow up on
+  contact. Shoot them from a distance, or let point defence pick them off.
+- **Commendations**: twenty-one milestones (first kill, deep trips, tows, aces,
+  dreadnoughts...) called out as you earn them and listed under Records.
+- **Station jobs**: the station always posts one job (destroy raiders, break
+  asteroids, reach a survey beacon, claim an ace's bounty, escort a freighter to its
+  jump point through two ambushes, or tow derelicts home). Finish it and dock to
+  collect the pay. Don't like the job? Ask for another in the shipyard before you start it
+  (the office keeps a tenth of the pay of the job you turn down).
+- **Station upgrades**: one-off purchases in the shipyard once the bank fills up: a
+  Scanner array (radar +40%, derelicts and outposts flagged from twice as far), a
+  Salvage crane (+50% for towed hulks), a Refinery (+20% on every load docked), a
+  Bounty office (jobs pay 50% more) and a Drydock (refits 15% cheaper).
+- **Raids on Kestrel-9**: once you have a few kills, every ten minutes or so a raiding
+  party sized to your ship comes for the station while you're flying nearby. Raiders
+  normally stay outside the ring, but these come right in, under the station's guns.
+  The station pays a bounty into the bank for every raider killed that you or your
+  wingman put a shot into (the guns can finish them off). Dock or die and the raiders
+  loot the ring and pull out, and nobody gets paid. Stragglers give up after a few minutes.
+- **Wingmen**: after your first few kills the shipyard's merc board will hire you a
+  wingman for one sortie (the fee scales with your ship). The merc launches beside
+  you in an olive corsair-built ship sized to about 60% of yours, holds off your
+  right wing, joins any fight near you (whatever your missiles are locked on first)
+  and flies home when you dock. If they die it costs you nothing more; their kills
+  count toward kill jobs.
+- **Ship graveyards**: about one sector in eleven past the Low band holds the hulks
+  of an old battle: three to five derelicts, picked over by a scavenger at most. They
+  show on the star map once explored (a grey cross) and on the status line when
+  you're inside one. Bring a tractor.
+- **Derelicts** are drifting wrecks with no crew. They're free salvage, and some carry
+  blueprints. Shoot them apart for scrap, or, with a **Tractor** aboard, fly close and a
+  tow line latches on. The hulk's mass drags on you. Dock with it in tow and the yard
+  strips it for 70% of its parts' value (less damage), plus any plans aboard. That's
+  far more than shooting it apart. Press **T** (or the CUT button) to cut it loose in a
+  fight. The yard also keeps the hulk's layout: **Load hulk** in the shipyard puts
+  it on the grid (parts you can't build yet become hull).
+- The **Dreadnought** waits 9 km out with two escorts. Its red giant planet rises on
+  the horizon as you get close. It's meant to take a big, well-built ship. Bring
+  armour, energy and plenty of guns, use rocks for cover, and fall back when you
+  need to. When its plating drops to 60%, and again at 30%, it launches fighters
+  from its hangar (one at a time at first, pairs from Mk II on).
+- **Dreadnought prizes**: each Dreadnought you sink earns the crew a refit for good.
+  Dock and the yard offers three of six (harder-hitting guns, spaced armour, overdriven
+  drives, reactor tuning, salvage crews, long tractors); pick one, or decide later.
+  Each can be taken once, and they apply to every captain's ship in co-op.
+- **After the Dreadnought**, a bigger one jumps in two and a half minutes later,
+  farther out: the Carrier Mk II (drone bays that keep four drones in the air), then
+  the Lancer Mk III (a forest of lasers), then the classic pattern again, and so
+  on. Each has thicker plating, harder-hitting guns, more escorts and a bigger payout. The Goal panel counts down to its arrival
+  and then points the way.
+
+**Ship rules.** You need exactly one bridge and at least one engine. Every part must
+connect to the bridge. Each engine needs an empty cell behind it for its exhaust. The
+grid holds 64 parts at first. Hull licenses, bought in the shipyard once your ship is
+near the limit, raise it to 80, 100 and then 124 parts (300, 650 and 1300 scrap).
+Ships turn more slowly as they get heavier, so gyros help.
+
+**Parts**
+
+| Part | What it does |
+|---|---|
+| Bridge | Your ship. Lose it and you die. It has weak thrusters, so a wreck can still limp home. |
+| Hull, Armor | Structure. Armor cuts kinetic damage in half and blasts and lasers by a quarter. |
+| Engine, Gyro | Thrust and turning. |
+| Reactor, Battery | Energy generation and storage. A reactor explodes when destroyed. |
+| Cannon, Flak, Laser | Guns that track your aim. Flak fires a spread; lasers hit instantly. |
+| Rocket Pod | Unguided rockets: slow, hard-hitting, with a small blast. |
+| Ion Cannon | Bolts that do four times the damage to shields and drain the target's energy. Weak against bare hull. |
+| Missile | Homing missiles with splash damage. |
+| Railgun | A slow-turning, energy-hungry gun with the longest reach. Its slug punches through up to three parts in a line. Found deep. |
+| PDC | Shoots down incoming missiles on its own. |
+| Shield | A bubble that soaks damage while energy lasts. It stops railgun slugs dead. |
+| Tractor | Pulls scrap in from farther away. |
+| Repair | Slowly repairs damaged parts during a sortie, all the way. Without one, the crew only patches parts back to 60% once you're out of the fight for a few seconds. |
+| Antenna | Each one (up to three) lets you zoom out farther and stretches the radar. |
+| Tracker | Every turret turns 40% faster (up to three trackers). |
+| Heavy Plate | Deep-space armour: twice Armor's hit points, blunts most kinetic damage, very heavy. |
+| Ram Prow | A steel wedge for ramming. Hit something with it and it deals four times the damage, takes a quarter, and bites at lower closing speeds. Shrugs off rocks. |
+| Fusion Core | Nearly three reactors' worth of energy in one cell, with a much bigger explosion. |
+| Drone Bay | Launches a small escort drone that guards you and attacks nearby raiders. A lost drone is rebuilt after 8 seconds. Up to four bays. Some deep raiders fly carriers too. |
+
+The campaign saves itself whenever you dock. The shipyard keeps three design slots, and
+**Share** gives a short code (it starts `BS1:`) you can send a friend; paste theirs to load it.
+
+**Paint** (in the shipyard) picks your ship's colour; in co-op everyone sees it.
+
+**Records** (on the title screen and pause menu) keeps your campaign stats: time in flight, best single haul, deepest trip, aces collected and Dreadnoughts sunk. Its
+**Copy save code** button puts the whole campaign on the clipboard as a block of text
+(it starts `BSAVE1:`). Paste it into Records on another browser or computer and press
+**Load it** to carry on there. Browser saves live in the site's storage, so this is
+also the way to keep a campaign safe before clearing it. The campaign it replaces is kept as a backup.
+
+## Arena
+
+**Arena** on the title screen is a quick game beside the campaign. Every part is
+unlocked and you start with 450 scrap. Fly about 1.2 km out, past station space, and raiders
+come in waves, harder each time: a tough Warlord every fifth wave, and swarms of
+small raiders in between. Clearing a wave banks a bonus (40 + 25 per wave), so dock
+and refit between waves (the docking clamps stay locked while a wave is still flying). Each run has three ships (two more for each extra captain
+online); your best wave is kept. When the last one goes, Launch turns into **New run**. Arena runs don't touch your campaign save. Online,
+the host can switch the lobby's **Mode** button to Arena to play a run together.
+
+**Daily** beside it is the day's challenge: an arena run on a seed everyone shares that
+day (UTC), so the waves are the same for everyone, at Normal difficulty, with one rule
+from a rota of seven: no missiles or rockets, no armor or shields, half the bank,
+no long guns, twice the bank but no repair bays, and so on. Banned parts are struck
+off the yard's list and raiders never carry their plans. Your best wave for the day
+shows on the button, and the pause menu's **Copy today's result** puts a line on the
+clipboard to paste to friends.
+
+## Online co-op
+
+All captains share one bank, one set of blueprints and one Dreadnought. Each captain
+flies a separate ship.
+
+1. Someone runs a relay server (see below) that everyone can reach.
+2. In the title menu, choose **Online co-op**. Enter the relay address, for example
+   `ws://my-server:8765`.
+3. One player picks **Host a room** and reads out the four-letter code. The others
+   type the code and press **Join**.
+4. The host presses **Start game**. The host's saved campaign is the one that gets played.
+
+In the browser, the host can press **L** in the lobby to copy an invite link. Opening
+it joins the room straight away. The link is the page address plus `?room=CODE`, and
+`&relay=wss://...` when the relay isn't the default. When the page is served from a
+real host name, the default relay is port 8765 on that same host.
+
+The game runs in deterministic lockstep: every client simulates the same world from
+the same inputs. Clients check a hash of the world every second and warn if it ever
+differs. If a captain leaves, the others keep playing. Co-op is most reliable when
+everyone runs the same build (for example, everyone in the browser). Different
+platforms can, rarely, round floating point differently.
+
+**Running the relay**
+
+```bash
+godot --headless --path . --script res://tools/relay/relay.gd -- --port=8765
+```
+
+It is a small headless Godot script. It relays messages between members of a room and
+knows nothing about the game. A browser page served over `https://` can only open
+`wss://`. In that case, either give the relay a certificate with
+`--cert=fullchain.pem --key=privkey.pem`, or put it behind a TLS proxy. The game
+automatically switches a `ws://` address to `wss://` on https pages.
+
+## Running from source
+
+You need [Godot 4.7](https://godotengine.org/download) (the standard build, not .NET).
+
+```bash
+godot --path .
+```
+
+Or open `project.godot` in the editor and press F5.
+
+**Debug flags.** These go after `--` on the command line:
+
+- `--autostart`: skip the title screen.
+- `--launch`: start in flight instead of in the shipyard.
+- `--bot`: let the bot pilot fly.
+- `--bank=N`: start with N scrap banked.
+- `--unlock-all`: unlock every part.
+- `--pos=x,y`: start at a given position.
+- `--seed=N`: use a fixed world seed.
+- `--map`: open the star map after launch.
+- `--near-boss`: start 1 km from the Dreadnought.
+- `--near-ace`: start next to the first wanted ace's lair.
+- `--job=kind`: re-roll the station job until it is `kills`, `rocks`, `beacon` or `ace`.
+- `--deep-parts`: with `--launch`, fly a starter ship fitted with a fusion core, ion cannons and heavy plate.
+- `--share`: open the shipyard's Share dialog.
+- `--ping`: send two test pings at frame 90.
+- `--waypoint=x,y`: start with a waypoint set.
+- `--perf`: print the average world draw time and frame rate every 120 frames.
+- `--near-mines`: start at the edge of the nearest minefield.
+- `--distress`: a freighter calls for help two seconds after launch.
+- `--near-fort`: start next to the nearest outpost.
+- `--near-storm`: start in the nearest ion storm.
+- `--escort`: post an escort job (launch to meet the freighter).
+- `--rammer`: a prow-nosed scrapper comes for you a second after launch.
+- `--minelayer`: a Bastion minelayer comes for you a second after launch.
+- `--near-job`: start near the survey beacon (with `--job=beacon`).
+- `--drones`: with `--launch`, add two drone bays to the starter ship.
+- `--pad`: act as if a gamepad were connected (menus get focus).
+- `--help-page`: open the How to play page.
+- `--arena`: start an Arena run straight away.
+- `--load-hulk`: with `--hulk`, put the hulk's layout on the yard's grid (shows stat changes).
+- `--raid`: a raid on the station starts a second after launch.
+- `--prize`: put a Dreadnought prize on offer in the shipyard.
+- `--engines-off`: shoot off your engines a second after launch (to see Abandon ship).
+- `--pause`: open the pause menu about twenty seconds in (for screenshots).
+- `--autopilot`: engage the autopilot just after launch.
+- `--wingman`: with `--autostart`, a wingman is already hired (add `--launch` to fly with them).
+- `--daily`: start today's Daily challenge; `--day=N` picks another day (days since 1970).
+- `--records`: open the Campaign records page.
+- `--paint=N`: start with paint colour N (0-8).
+- `--dock-at=N`: fly home and dock at frame N with 137 scrap aboard (shows the sortie report).
+- `--hurt`: start with every part at a quarter of its health.
+- `--shot=file.png --shot-frame=N`: save a screenshot at frame N, then quit.
+
+## Web build
+
+Install the Godot 4.7 web export templates first (Editor → Manage Export Templates).
+The project uses the threads-off build, so it needs no special server headers and runs
+on any static host, itch.io included.
+
+```bash
+tools/build_web.sh --serve
+```
+
+This exports to `build/web/` and serves it at http://localhost:8060.
+
+The engine's `.wasm` file is about 40 MB. The script below makes a copy in
+`build/web_gz/` with the wasm gzipped to about 10 MB. It includes a small loader shim
+for hosts that can't serve pre-compressed files.
+
+```bash
+python3 tools/package_web_compressed.py
+```
+
+**Continuous integration.** `.github/workflows/web.yml` runs on every push. It
+installs Godot, runs the tests and exports the web build, and keeps the build as a
+downloadable workflow artifact. On `master` it also publishes the compressed build to
+GitHub Pages. To turn that on, go to Settings → Pages → Source and choose "GitHub
+Actions". After that, every merge to `master` updates the playable page.
+
+## Tests and tools
+
+```bash
+./run_tests.sh
+```
+
+This runs the headless test suite: simulation rules, determinism, enemy design
+validity, and lockstep networking with simulated lag and dropped peers.
+Add a name filter to run a subset, for example `./run_tests.sh net`.
+
+```bash
+tools/check_scripts.sh
+```
+
+This parses every script.
+
+```bash
+godot --headless --path . --script res://tools/sim_bot.gd -- 30 1
+```
+
+This makes a bot play 30 minutes of the campaign with seed 1, far faster than real time.
+It prints deaths, banked scrap, blueprints and ship size as it goes. Use it as a
+balance check. The bot usually kills the Dreadnought somewhere between minutes 20
+and 40.
+
+```bash
+godot --headless --path . --script res://tools/boss_duel.gd -- battleship 8
+```
+
+This pits hand-designed ships (`gunboat`, `battleship`, `maxed`, `dreadnought_hunter`,
+and `late`, a 77-part ship with deep parts) against the Dreadnought over several seeds.
+It reports wins, losses, average win time and how long each simulation step took. Add
+`--level=1` to fight the Mk II, `--layout=0|1|2` to force the classic, carrier or lancer
+pattern, or
+`--plating=` and `--damage=` to try other tuning. The current tuning (plating ×1.3,
+damage ×0.8) lets the 1000-scrap `maxed` design win about five fights in six.
+
+```bash
+godot --headless --path . --script res://tools/net_smoke.gd
+```
+
+This runs two real WebSocket clients against a running relay and checks that they
+stay in sync.
+
+## How it is built
+
+The design follows a simple rule: **the game is a pure simulation, and everything
+else just watches it.**
+
+- `scripts/sim/` is the whole game: ships, parts, damage, AI, sectors, the boss and
+  the economy. It is plain `RefCounted` GDScript with no nodes, no engine physics and
+  no real time. `SimWorld.step(inputs, actions)` advances one 1/60 s tick and returns
+  a list of events (hit, destroyed, pickup, docked, ...). `SimWorld` holds all the
+  state; `SimContracts` (station jobs), `SimOutposts`, `SimDrones`, `SimDistress`,
+  `SimEscort`, `SimRaid`, `SimWingman` and `SimArena` are stateless helpers that act
+  on it, so everything still saves and hashes in one place. `BotPilot` flies a ship
+  through the same input dictionary a player's keyboard produces.
+- It is deterministic:
+  - Randomness comes from a seeded xorshift RNG (`SimRng`).
+  - Rotation uses polynomial approximations instead of `sin`/`cos` (`VMath`).
+  - Network inputs are quantised to integers.
+  - `SimWorld.state_hash()` lets tests and online peers prove they agree.
+- Because the simulation is separate from the engine, it runs headless. The tests,
+  the bot playtester, and lockstep multiplayer all depend on this.
+- `scripts/view/` draws the world procedurally and turns events into effects. The
+  look is worn and industrial: ships are bevelled gunmetal plates with running
+  lights and blue-white drive plumes. Explosions leave drifting smoke. The planets
+  come from a shader (`assets/shaders/planet.gdshader`) and are baked into
+  textures once at startup. A screen grade sits between the world and the HUD
+  (`assets/shaders/post.gdshader`). The UI font is JetBrains Mono
+  (`assets/fonts/`, Apache-2.0). `scripts/ui/` holds the
+  HUD, shipyard, star map, menus, the how-to-play page, the goal list, on-screen
+  touch controls and the online lobby. `scripts/audio/` synthesises
+  every sound effect at startup, and the music a little each frame (an ambient loop
+  plus a combat layer that fades in when enemies hunt you). There are no audio files.
+- `scripts/net/` holds the lockstep session (`NetSession`), its transports (WebSocket,
+  plus an in-memory loopback for tests) and the room logic shared with the relay.
+- `scripts/main.gd` wires it all together. It reads input, steps the world (locally
+  or through the network session), and saves the campaign.
+
+| Path | Contents |
+|---|---|
+| `scripts/sim/` | Deterministic game simulation |
+| `scripts/view/` | Rendering and effects |
+| `scripts/ui/` | HUD, shipyard, star map, menus, help, touch controls, lobby |
+| `scripts/net/` | Lockstep co-op |
+| `scripts/audio/` | Synthesised sound |
+| `tests/` | Headless test suite |
+| `tools/` | Relay, bot playtester, boss duels, web build scripts |
+| `docs/` | Design notes |
