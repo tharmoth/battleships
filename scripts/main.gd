@@ -300,6 +300,7 @@ func _process(_d: float) -> void:
 	if flying:
 		var ts := world.player_ship(me)
 		touch.show_dock = ts != null and ts.pos.length() < SimWorld.DOCK_RADIUS
+		touch.show_cut = ts != null and ts.tow >= 0
 	hud.touch = touch.active
 	if _debug_pos != Vector2.INF and world != null and world.player_ship(me) != null:
 		world.player_ship(me).pos = _debug_pos
@@ -366,7 +367,7 @@ func _setup_input() -> void:
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"boost": [KEY_SHIFT], "dock": [KEY_E], "pause": [KEY_ESCAPE, KEY_P],
-		"fire_key": [KEY_SPACE], "mute": [KEY_F2], "map": [KEY_TAB], "ping": [KEY_Q],
+		"fire_key": [KEY_SPACE], "mute": [KEY_F2], "map": [KEY_TAB], "ping": [KEY_Q], "cut_tow": [KEY_T],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -400,6 +401,9 @@ func _setup_input() -> void:
 	var rs := InputEventJoypadButton.new()
 	rs.button_index = JOY_BUTTON_RIGHT_STICK
 	InputMap.action_add_event("ping", rs)
+	var yb := InputEventJoypadButton.new()
+	yb.button_index = JOY_BUTTON_Y
+	InputMap.action_add_event("cut_tow", yb)
 	for pair in [["move_left", JOY_AXIS_LEFT_X, -1.0], ["move_right", JOY_AXIS_LEFT_X, 1.0],
 			["move_up", JOY_AXIS_LEFT_Y, -1.0], ["move_down", JOY_AXIS_LEFT_Y, 1.0]]:
 		var j := InputEventJoypadMotion.new()
@@ -451,6 +455,9 @@ func _on_touch_button(id: String) -> void:
 		"dock":
 			if world.players[me].state == "flying":
 				pending_actions.append({"type": "dock", "player": me})
+		"cut_tow":
+			if world.players[me].state == "flying":
+				pending_actions.append({"type": "cut_tow", "player": me})
 
 
 ## The help page was opened from the pause menu (rather than the title).
@@ -534,6 +541,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	if e.is_action_pressed("dock") and world.players[me].state == "flying":
 		pending_actions.append({"type": "dock", "player": me})
+	if e.is_action_pressed("cut_tow") and world.players[me].state == "flying":
+		pending_actions.append({"type": "cut_tow", "player": me})
 	if e.is_action_pressed("ping") and world.players[me].state == "flying":
 		var at := view.get_global_mouse_position()
 		var ps := world.player_ship(me)
@@ -1003,7 +1012,7 @@ func _handle_events(events: Array) -> void:
 				hud.message("%s: \"Bless you, Captain!\" They drop %d scrap%s." % [e.name, int(e.scrap), extra], ShipArt.CIVILIAN_TINT, 6.0)
 			"tow":
 				if e.player == me:
-					hud.message("Tow line fast. Haul it home and dock to sell the hulk.", UiTheme.ACCENT, 5.0)
+					hud.message("Tow line fast. Haul it home and dock to sell the hulk (T cuts it loose).", UiTheme.ACCENT, 5.0)
 					_comm(Chatter.STATION, "We see your tow. Bring her in slow.", UiTheme.ACCENT)
 			"salvage":
 				if e.player == me:

@@ -21,6 +21,7 @@ and tablets too. Up to four captains can play together online.
 | Pause / menu | Esc or P | Start |
 | Star map (click it to set a waypoint) | Tab | Back |
 | Ping a spot for your crew (co-op) | Q (at the mouse) | Right stick click (ahead) |
+| Cut a tow line loose | T | Y |
 | Zoom | Mouse wheel | |
 | Mute | F2 | |
 
@@ -98,7 +99,8 @@ On your first campaign, a **Goal** panel walks you through these steps.
   blueprints. Shoot them apart for scrap, or, with a **Tractor** aboard, fly close and a
   tow line latches on. The hulk's mass drags on you. Dock with it in tow and the yard
   strips it for 70% of its parts' value (less damage), plus any plans aboard. That's
-  far more than shooting it apart.
+  far more than shooting it apart. Press **T** (or the CUT button) to cut it loose in a
+  fight.
 - The **Dreadnought** waits 9 km out with two escorts. Its red giant planet rises on
   the horizon as you get close. It's meant to take a big, well-built ship. Bring
   armour, energy and plenty of guns, use rocks for cover, and fall back when you

@@ -15,6 +15,8 @@ var aim := Vector2.ZERO
 var firing := false
 var boosting := false
 var show_dock := false
+## Towing a hulk: offer a button to cut it loose.
+var show_cut := false
 
 var _move_touch := -1
 var _move_center := Vector2.ZERO
@@ -45,6 +47,8 @@ func buttons() -> Dictionary:
 		# Above the radar, under the right thumb's reach.
 		"boost": [Vector2(vs.x - 100.0, vs.y - 250.0 - r), r, "BOOST"],
 	}
+	if show_cut:
+		out["cut_tow"] = [Vector2(vs.x - 100.0, vs.y - 330.0 - r * 2.0), r * 0.8, "CUT"]
 	if show_dock:
 		out["dock"] = [Vector2(vs.x * 0.5, vs.y * 0.62), r * 1.2, "DOCK"]
 	return out

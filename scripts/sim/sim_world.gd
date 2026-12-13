@@ -289,6 +289,12 @@ func _apply_action(a: Dictionary) -> void:
 				license += 1
 				bank -= int(LICENSE_COST[license])
 				events.append({"t": "license", "player": p, "cells": max_cells()})
+		"cut_tow":
+			var ct := player_ship(p)
+			if ct != null and ct.tow >= 0:
+				ct.tow_ignore = ct.tow
+				ct.tow = -1
+				events.append({"t": "tow_cut", "player": p})
 		"paint":
 			# Cosmetic: which colour this captain's ships are painted.
 			pl.paint = clampi(int(a.get("paint", -1)), -1, 8)
@@ -640,8 +646,12 @@ func _step_tows() -> void:
 			continue
 		if float(s.stats.get("magnet", 0.0)) <= 0.0:
 			continue
+		if s.tow_ignore >= 0:
+			var ig := get_ship(s.tow_ignore)
+			if ig == null or (ig.pos - s.pos).length() > s.radius + ig.radius + TOW_REACH + 200.0:
+				s.tow_ignore = -1
 		for w in ships:
-			if w.alive and w.kind == "wreck" and towed_by(w.id) < 0 and (w.pos - s.pos).length() < s.radius + w.radius + TOW_REACH:
+			if w.alive and w.kind == "wreck" and w.id != s.tow_ignore and towed_by(w.id) < 0 and (w.pos - s.pos).length() < s.radius + w.radius + TOW_REACH:
 				s.tow = w.id
 				events.append({"t": "tow", "player": i, "ship": w.id, "pos": w.pos})
 				break

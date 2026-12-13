@@ -119,8 +119,8 @@ static func page() -> String:
 	out += "[b]4.[/b] In the shipyard, paint parts onto the grid and launch. A refit costs only the difference from your last ship; removing parts refunds them.\n"
 	out += "[b]5.[/b] Cyan [color=#66ffff]?[/color] pickups are [b]blueprints[/b]. Each one unlocks a new part.\n"
 	out += _h("Controls")
-	out += "[b]Keyboard and mouse:[/b] WASD fly (the ship flies the way you push, or W thrust and A/D turn in Classic mode), mouse aims, left click or Space fires, Shift boosts, E docks, Tab opens the star map (click it to set a waypoint), Esc pauses, Q pings the spot under the mouse for your crew, the wheel zooms, F2 mutes.\n"
-	out += "[b]Gamepad:[/b] left stick flies, right stick aims, right trigger fires, left trigger boosts, A docks, Start pauses, Back opens the map. Menus follow the stick and A.\n"
+	out += "[b]Keyboard and mouse:[/b] WASD fly (the ship flies the way you push, or W thrust and A/D turn in Classic mode), mouse aims, left click or Space fires, Shift boosts, E docks, Tab opens the star map (click it to set a waypoint), Esc pauses, Q pings the spot under the mouse for your crew, T cuts a tow line, the wheel zooms, F2 mutes.\n"
+	out += "[b]Gamepad:[/b] left stick flies, right stick aims, right trigger fires, left trigger boosts, A docks, Start pauses, Back opens the map, Y cuts a tow line. Menus follow the stick and A.\n"
 	out += "[b]Touch:[/b] left thumb anywhere on the left half flies, right thumb on the right half aims and fires. Buttons at the right edge boost, open the map and pause; a Dock button appears in the ring.\n"
 	out += _h("Ship rules")
 	out += "Exactly one [b]bridge[/b]: lose it and the ship is lost, so bury it deep. At least one [b]engine[/b], each with an empty cell behind it for exhaust. Every part must connect to the bridge. Up to 64 parts, more with a hull license (bought in the shipyard when your ship nears the limit). Heavier ships turn slower (gyros help) and guns need energy (reactors make it, batteries store it). The shipyard shows speed, energy balance, firepower and which danger band the design is fit for.\n"

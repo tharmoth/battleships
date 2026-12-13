@@ -1164,6 +1164,13 @@ func test_a_tractor_tows_a_derelict_home_for_salvage() -> void:
 			if e.t == "tow":
 				latched = true
 	check(latched and me.tow == wr.id, "the line latches")
+	w.step([], [{"type": "cut_tow", "player": 0}])
+	for i in 3:
+		w.step([], [])
+	check_eq(me.tow, -1, "cut loose, and it doesn't latch again right away")
+	me.tow_ignore = -1
+	w.step([], [])
+	check_eq(me.tow, wr.id, "latched again")
 	# Haul it home: the hulk follows.
 	for i in 400:
 		w.step([{"move": Vector2(0, 1)}], [])
