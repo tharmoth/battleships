@@ -62,7 +62,7 @@ static func records_page(p: Dictionary) -> String:
 	var bl := int(p.get("boss_level", 0))
 	var rows := [
 		["Time in flight", "%d h %02d min" % [mins / 60, mins % 60] if mins >= 60 else "%d min" % mins],
-		["Scrap hauled home", "%d" % int(t.get("scrap", 0))],
+		["Scrap picked up", "%d" % int(t.get("scrap", 0))],
 		["Best single haul", "%d scrap" % int(t.get("best_haul", 0))],
 		["Deepest trip", "%.1f km from home" % (float(t.get("deepest", 0)) / 1000.0)],
 		["Ships destroyed", "%d" % int(t.get("kills", 0))],

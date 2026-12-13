@@ -96,7 +96,7 @@ On your first campaign, a **Goal** panel walks you through these steps.
   from its hangar (one at a time at first, pairs from Mk II on).
 - **After the Dreadnought**, a bigger one jumps in two and a half minutes later,
   farther out: the Carrier Mk II (drone bays that keep four drones in the air), then
-  the Lancer Mk III (railguns and ion cannons), then the classic pattern again, and so
+  the Lancer Mk III (a forest of lasers), then the classic pattern again, and so
   on. Each has thicker plating, harder-hitting guns, more escorts and a bigger payout. The Goal panel counts down to its arrival
   and then points the way.
 

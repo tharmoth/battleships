@@ -125,6 +125,12 @@ static func _spawn_wave(world: SimWorld, who: SimShip) -> void:
 		if boss_wave and i == 0:
 			budget = int(budget * 2.2)
 		var design := EnemyDesigner.build(rng, budget, t, "raider", faction)
+		# Small budgets can run out before the guns: every arena raider must be armed.
+		var tries := 0
+		while int(ShipDesign.stats(design).weapons) == 0 and tries < 6:
+			tries += 1
+			budget = int(budget * 1.25) + 10
+			design = EnemyDesigner.build(rng, budget, t, "raider", faction)
 		var dir := VMath.rotate(Vector2(0, -1), a0 + TAU * float(i) / float(k))
 		var at := who.pos + dir * rng.range_f(1100.0, 1450.0)
 		if at.length() < SimWorld.SAFE_RADIUS + 300.0:
@@ -144,6 +150,8 @@ static func _spawn_wave(world: SimWorld, who: SimShip) -> void:
 
 ## A captain's ship was lost: one fewer left for the run.
 static func on_death(world: SimWorld) -> void:
+	if world.lives <= 0:
+		return
 	world.lives -= 1
 	if world.lives <= 0:
 		world.events.append({"t": "arena_over", "wave": world.wave})

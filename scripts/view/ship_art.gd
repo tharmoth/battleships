@@ -30,6 +30,20 @@ static func captain_tint(owner: int) -> Color:
 	return CAPTAIN_TINTS[clampi(owner, 0, CAPTAIN_TINTS.size() - 1)]
 
 
+## Plating and seams for every part.
+const METAL := Color(0.19, 0.195, 0.2)
+const SEAM := Color(0.07, 0.07, 0.075)
+
+
+## A bevelled metal plate: light catches the top and left edges, shadow the others.
+static func _plate(ci: CanvasItem, rect: Rect2, base: Color, s: float) -> void:
+	ci.draw_rect(rect, base)
+	var a := rect.position
+	var b := rect.end
+	ci.draw_polyline(PackedVector2Array([Vector2(a.x, b.y), a, Vector2(b.x, a.y)]), base.lightened(0.22), 1.0 * s)
+	ci.draw_polyline(PackedVector2Array([Vector2(b.x, a.y), b, Vector2(a.x, b.y)]), base.darkened(0.45), 1.0 * s)
+
+
 ## Freighters calling for help.
 const CIVILIAN_TINT := Color(0.96, 0.94, 0.82)
 
@@ -53,40 +67,50 @@ static func team_tint(team: int, kind: String = "", owner: int = 0, faction := "
 static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: float,
 		aim := Vector2(0, -1), heat := 0.0, hp := 1.0, size := CELL) -> void:
 	var d := Parts.get_def(id)
-	var col: Color = d.get("color", Color.WHITE)
+	# Systems read in muted working colours, not neon.
+	var col: Color = Color(d.get("color", Color.WHITE)).lerp(Color(0.62, 0.6, 0.55), 0.3)
 	var h := size * 0.5 - 1.0
 	var rect := Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0)
 	var dmg := 1.0 - clampf(hp, 0.0, 1.0)
-	var base := Color(0.06, 0.08, 0.12).lerp(Color(0.25, 0.04, 0.03), dmg * 0.8)
-	var edge := tint.lerp(col, 0.45)
+	# Gunmetal plating that scorches as it takes damage; the crew's colour only
+	# shows in the seams.
+	var base := METAL.lerp(Color(0.13, 0.08, 0.06), dmg * 0.85)
+	var edge := SEAM.lerp(tint, 0.5)
 	if dmg > 0.5 and fmod(t * 9.0 + c.x * 0.1, 1.0) < dmg * 0.4:
-		edge = edge.lerp(Color(1, 0.3, 0.1), 0.6)
+		edge = edge.lerp(Color(1, 0.4, 0.1), 0.7)
 	var s := size / CELL
 	match id:
 		"bridge":
-			ci.draw_rect(rect, base)
+			_plate(ci, rect, base, s)
 			var pts := PackedVector2Array([c + Vector2(0, -h), c + Vector2(h, 0), c + Vector2(0, h), c + Vector2(-h, 0)])
-			ci.draw_colored_polygon(pts, Color(tint, 0.25 + 0.1 * sin(t * 3.0)))
+			ci.draw_colored_polygon(pts, Color(0.08, 0.09, 0.1))
 			pts.append(pts[0])
-			ci.draw_polyline(pts, tint.lightened(0.3), 1.5 * s)
-			ci.draw_circle(c, 3.5 * s, Color(1, 1, 1, 0.9))
+			ci.draw_polyline(pts, edge, 1.0 * s)
+			# Lit command-deck windows and a blinking beacon.
+			ci.draw_rect(Rect2(c.x - h * 0.45, c.y - h * 0.2, h * 0.9, h * 0.22), Color(tint.lerp(Color(1, 0.95, 0.8), 0.4), 0.85))
+			var blink := 1.0 if fmod(t * 1.3 + c.x * 0.013, 1.0) < 0.12 else 0.25
+			ci.draw_circle(c + Vector2(0, h * 0.45), 1.6 * s, Color(tint, blink))
 			ci.draw_rect(rect, edge, false, 1.5 * s)
 		"hull":
-			ci.draw_rect(rect, base.lerp(edge, 0.12))
-			ci.draw_rect(rect, edge.darkened(0.15), false, 1.2 * s)
-			ci.draw_line(c + Vector2(-h * 0.5, -h * 0.5), c + Vector2(h * 0.5, h * 0.5), Color(edge, 0.25), 1.0)
+			_plate(ci, rect, base, s)
+			ci.draw_rect(rect, edge.darkened(0.2), false, 1.0 * s)
+			# Panel seams and a stencilled stripe in the crew's colour.
+			ci.draw_line(c + Vector2(-h, 0), c + Vector2(h, 0), Color(0, 0, 0, 0.35), 1.0)
+			ci.draw_rect(Rect2(c.x - h * 0.75, c.y - h * 0.62, h * 0.5, h * 0.3), Color(tint, 0.28))
 		"armor":
-			ci.draw_rect(rect, base.lerp(col, 0.25))
-			ci.draw_rect(rect, col, false, 2.5 * s)
-			ci.draw_rect(rect.grow(-h * 0.45), Color(col, 0.5), false, 1.0)
+			_plate(ci, rect, base.lerp(col, 0.18).darkened(0.1), s)
+			ci.draw_rect(rect, edge.darkened(0.1), false, 1.5 * s)
+			ci.draw_rect(rect.grow(-h * 0.35), Color(0, 0, 0, 0.3), false, 1.0)
+			for k in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				ci.draw_rect(Rect2(c + k * h * 0.66 - Vector2(1, 1) * s, Vector2(2, 2) * s), Color(0.55, 0.53, 0.48))
 		"plate":
-			ci.draw_rect(rect, base.lerp(col, 0.35))
-			ci.draw_rect(rect, col, false, 3.0 * s)
-			ci.draw_rect(rect.grow(-h * 0.3), Color(col, 0.7), false, 1.5 * s)
+			_plate(ci, rect, base.lerp(col, 0.25).darkened(0.15), s)
+			ci.draw_rect(rect, edge.darkened(0.1), false, 2.0 * s)
+			ci.draw_rect(rect.grow(-h * 0.3), Color(0, 0, 0, 0.35), false, 1.5 * s)
 			for k in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 				ci.draw_circle(c + k * h * 0.62, 1.4 * s, col.lightened(0.3))
 		"fusion":
-			ci.draw_rect(rect, base)
+			_plate(ci, rect, base, s)
 			var fp := 0.7 + 0.3 * sin(t * 6.0 + c.x * 0.3)
 			ci.draw_circle(c, h * 0.85, Color(col, 0.18 * fp))
 			ci.draw_circle(c, h * 0.4, Color(1.0, 1.0, 1.0, 0.85 * fp))
@@ -104,43 +128,44 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 			var blink := 1.0 if fmod(t * 2.0 + c.x * 0.01, 1.0) < 0.2 else 0.25
 			ci.draw_circle(c, h * 0.25, Color(1.0, 0.25, 0.2, blink))
 		"cargo":
-			ci.draw_rect(rect, base.lerp(col, 0.3))
-			ci.draw_rect(rect, col, false, 1.5 * s)
+			_plate(ci, rect, base.lerp(col, 0.3), s)
+			ci.draw_rect(rect, edge, false, 1.0 * s)
 			ci.draw_line(rect.position, rect.end, Color(col, 0.7), 1.0)
 			ci.draw_line(Vector2(rect.end.x, rect.position.y), Vector2(rect.position.x, rect.end.y), Color(col, 0.7), 1.0)
 		"engine":
-			ci.draw_rect(rect, base)
+			_plate(ci, rect, base, s)
 			var nozzle := PackedVector2Array([c + Vector2(-h * 0.6, -h * 0.4), c + Vector2(h * 0.6, -h * 0.4),
 				c + Vector2(h * 0.85, h), c + Vector2(-h * 0.85, h)])
-			ci.draw_colored_polygon(nozzle, Color(col, 0.35 + 0.5 * heat))
+			ci.draw_colored_polygon(nozzle, Color(0.1, 0.1, 0.11))
+			ci.draw_rect(Rect2(c.x - h * 0.6, c.y + h * 0.65, h * 1.2, h * 0.3), Color(0.55, 0.75, 1.0, 0.15 + 0.6 * minf(heat, 1.0)))
 			ci.draw_rect(rect, edge, false, 1.2 * s)
 			if heat > 0.05:
 				var flick := 0.75 + 0.25 * sin(t * 40.0 + c.x)
 				var len := h * (1.6 + 2.6 * heat) * flick
 				var flame := PackedVector2Array([c + Vector2(-h * 0.7, h), c + Vector2(h * 0.7, h), c + Vector2(0, h + len)])
-				ci.draw_colored_polygon(flame, Color(1.0, 0.6, 0.2, 0.75))
+				ci.draw_colored_polygon(flame, Color(0.45, 0.65, 1.0, 0.55))
 				var inner := PackedVector2Array([c + Vector2(-h * 0.35, h), c + Vector2(h * 0.35, h), c + Vector2(0, h + len * 0.6)])
-				ci.draw_colored_polygon(inner, Color(1.0, 0.95, 0.7, 0.9))
+				ci.draw_colored_polygon(inner, Color(0.92, 0.96, 1.0, 0.95))
 		"gyro":
-			ci.draw_rect(rect, base)
+			_plate(ci, rect, base, s)
 			ci.draw_arc(c, h * 0.7, t * 4.0, t * 4.0 + 4.5, 12, col, 2.0 * s)
 			ci.draw_circle(c, 2.5 * s, col)
 			ci.draw_rect(rect, edge, false, 1.2 * s)
 		"reactor":
-			ci.draw_rect(rect, base)
+			_plate(ci, rect, base, s)
 			var pulse := 0.6 + 0.4 * sin(t * 4.0 + c.y * 0.2)
 			ci.draw_circle(c, h * 0.75, Color(col, 0.25 * pulse))
 			ci.draw_circle(c, h * 0.45, Color(col, 0.8 * pulse))
 			ci.draw_arc(c, h * 0.75, 0, TAU, 16, col, 1.5 * s)
 			ci.draw_rect(rect, edge, false, 1.2 * s)
 		"battery":
-			ci.draw_rect(rect, base)
+			_plate(ci, rect, base, s)
 			for i in 3:
 				var y := c.y - h * 0.55 + i * h * 0.55
 				ci.draw_rect(Rect2(c.x - h * 0.55, y - 2.0 * s, h * 1.1, 4.0 * s), Color(col, 0.85))
 			ci.draw_rect(rect, edge, false, 1.2 * s)
 		"shield":
-			ci.draw_rect(rect, base)
+			_plate(ci, rect, base, s)
 			var hex := PackedVector2Array()
 			for i in 7:
 				var a := TAU * float(i) / 6.0
@@ -149,14 +174,14 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 			ci.draw_circle(c, h * 0.3, Color(col, 0.5 + 0.3 * sin(t * 2.0)))
 			ci.draw_rect(rect, edge, false, 1.2 * s)
 		"drone_bay":
-			ci.draw_rect(rect, base.lerp(col, 0.12))
+			_plate(ci, rect, base.lerp(col, 0.1), s)
 			# Hangar doors and a little ship-shaped chevron.
 			ci.draw_rect(Rect2(c.x - h * 0.75, c.y - h * 0.75, h * 1.5, h * 1.5), Color(col, 0.6), false, 1.5 * s)
 			var chev := PackedVector2Array([c + Vector2(0, -h * 0.45), c + Vector2(h * 0.4, h * 0.35), c + Vector2(0, h * 0.1), c + Vector2(-h * 0.4, h * 0.35)])
 			ci.draw_colored_polygon(chev, Color(col, 0.55 + 0.35 * sin(t * 2.5 + c.y)))
 			ci.draw_rect(rect, edge, false, 1.2 * s)
 		"antenna":
-			ci.draw_rect(rect, base)
+			_plate(ci, rect, base, s)
 			# A mast with a slowly sweeping dish.
 			ci.draw_line(c + Vector2(0, h * 0.7), c + Vector2(0, -h * 0.3), col, 1.5 * s)
 			var sweep := t * 1.5 + c.x * 0.1
@@ -164,7 +189,7 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 			ci.draw_circle(c + Vector2(0, -h * 0.3), 2.0 * s, col.lightened(0.3))
 			ci.draw_rect(rect, edge, false, 1.2 * s)
 		"tracker":
-			ci.draw_rect(rect, base)
+			_plate(ci, rect, base, s)
 			ci.draw_arc(c, h * 0.6, 0, TAU, 16, col, 1.5 * s)
 			for k in 4:
 				var a := Vector2(0, -1).rotated(TAU * k / 4.0 + t * 0.6)
@@ -172,19 +197,19 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 			ci.draw_circle(c, 2.0 * s, Color(1.0, 0.4, 0.3, 0.6 + 0.4 * sin(t * 6.0)))
 			ci.draw_rect(rect, edge, false, 1.2 * s)
 		"tractor":
-			ci.draw_rect(rect, base)
+			_plate(ci, rect, base, s)
 			for i in 3:
 				var r := h * (0.3 + 0.3 * fmod(t * 0.8 + i / 3.0, 1.0))
 				ci.draw_arc(c, r, 0, TAU, 14, Color(col, 0.9 - r / h), 1.5)
 			ci.draw_rect(rect, edge, false, 1.2 * s)
 		"repair":
-			ci.draw_rect(rect, base)
+			_plate(ci, rect, base, s)
 			ci.draw_rect(Rect2(c.x - h * 0.2, c.y - h * 0.65, h * 0.4, h * 1.3), col)
 			ci.draw_rect(Rect2(c.x - h * 0.65, c.y - h * 0.2, h * 1.3, h * 0.4), col)
 			ci.draw_rect(rect, edge, false, 1.2 * s)
 		_:
 			# Turrets: a ring base and a barrel along `aim`.
-			ci.draw_rect(rect, base)
+			_plate(ci, rect, base, s)
 			ci.draw_rect(rect, edge.darkened(0.2), false, 1.2 * s)
 			ci.draw_circle(c, h * 0.62, base.lerp(col, 0.25))
 			ci.draw_arc(c, h * 0.62, 0, TAU, 14, col, 1.5 * s)

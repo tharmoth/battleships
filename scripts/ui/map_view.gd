@@ -49,6 +49,11 @@ func _draw() -> void:
 	var you := s.pos if s != null else Vector2.ZERO
 	# Fit home, the boss and everything explored.
 	var reach := maxf(world.boss_pos.length() + 1500.0, you.length() + 1500.0)
+	if world.arena:
+		reach = you.length() + 2500.0
+		for e in world.ships:
+			if e.team == 1 and e.alive:
+				reach = maxf(reach, e.pos.length() + 600.0)
 	var c := size * 0.5 + Vector2(0, 10)
 	var k := (minf(size.x, size.y) * 0.5 - 50.0) / reach
 	_c = c
@@ -83,7 +88,7 @@ func _draw() -> void:
 		if p.kind == "blueprint":
 			draw_rect(Rect2(c + p.pos * k - Vector2(3, 3), Vector2(6, 6)), Color(0.4, 1.0, 1.0))
 	# Wanted aces' lairs.
-	for i in world.ace_pos.size():
+	for i in (0 if world.arena else world.ace_pos.size()):
 		var ap: Vector2 = c + world.ace_pos[i] * k
 		var nm: String = SimWorld.ACES[i].name
 		if i in world.aces_dead:
@@ -120,7 +125,9 @@ func _draw() -> void:
 		draw_string(font, jp + Vector2(9, 4), "Survey beacon (job)", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.55, 0.85, 1.0))
 	# The Dreadnought.
 	var bp := c + world.boss_pos * k
-	if world.boss_defeated:
+	if world.arena:
+		pass
+	elif world.boss_defeated:
 		draw_arc(bp, 7.0, 0.0, TAU, 16, Color(0.6, 0.6, 0.6), 1.5)
 		draw_string(font, bp + Vector2(10, 4), SimWorld.boss_name(world.boss_level - 1) + " (destroyed)", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.6, 0.6, 0.6))
 	else:
@@ -150,6 +157,8 @@ func _draw() -> void:
 		draw_string(font, wp + Vector2(12, -8), "Waypoint", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.6, 1.0, 0.6))
 	var at_large := SimWorld.ACES.size() - world.aces_dead.size()
 	var wanted := "Wanted aces at large: %d of %d. Each carries plans and a bounty." % [at_large, SimWorld.ACES.size()] if at_large > 0 else "Every wanted ace is dead."
+	if world.arena:
+		wanted = "ARENA  ·  wave %d  ·  %d ships left" % [world.wave, world.lives]
 	draw_string(font, Vector2(x, 76), wanted, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.82, 0.3, 0.9))
 	if not jc.is_empty():
 		var jt := "Station job: " + SimWorld.contract_text(jc) + ("  (done: dock to collect %d scrap)" % int(jc.reward) if int(jc.have) >= int(jc.need) else "  (pays %d scrap)" % int(jc.reward))

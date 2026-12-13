@@ -85,10 +85,14 @@ func _ready() -> void:
 	title_label = UiTheme.label("SHIPYARD", 26, UiTheme.ACCENT)
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mid.add_child(title_label)
-	var sub := UiTheme.label("Click to place  ·  Right click or click again to remove  ·  1-9 pick part  ·  M mirror  ·  Ctrl+Z undo", 13, UiTheme.MUTED)
+	var sub := UiTheme.label("Click: place · Right click: remove · 1-9: pick part · M: mirror · Ctrl+Z: undo", 12, UiTheme.MUTED)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.custom_minimum_size = Vector2(200, 0)
 	mid.add_child(sub)
 	goal_label = UiTheme.label("", 14, UiTheme.GOLD)
+	goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	goal_label.custom_minimum_size = Vector2(200, 0)
 	goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mid.add_child(goal_label)
 	grid = GridEditor.new()
@@ -173,7 +177,7 @@ func _show_paint(p: int) -> void:
 	if paint_button == null:
 		return
 	var idx := p if p >= 0 else me % ShipArt.CAPTAIN_TINTS.size()
-	paint_button.text = "Paint: %s  (click to change)" % ShipArt.PAINT_NAMES[idx]
+	paint_button.text = "Paint: %s  (click)" % ShipArt.PAINT_NAMES[clampi(idx, 0, ShipArt.PAINT_NAMES.size() - 1)]
 	paint_button.add_theme_color_override("font_color", ShipArt.PAINTS[idx])
 	paint_button.add_theme_color_override("font_hover_color", ShipArt.PAINTS[idx])
 	queue_redraw()
@@ -249,9 +253,10 @@ func _build_palette() -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.toggle_mode = true
 		b.add_theme_constant_override("h_separation", 0)
+		b.add_theme_font_size_override("font_size", 14)
 		var d := Parts.get_def(id)
 		if b.locked:
-			b.text = "        Locked  ·  find blueprint"
+			b.text = "        Locked: find plans"
 			b.disabled = true
 			b.tooltip_text = "Destroy enemies carrying its blueprint to unlock."
 		else:

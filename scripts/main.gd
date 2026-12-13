@@ -40,6 +40,8 @@ var design_slots: Array = [[], [], []]
 
 
 func _ready() -> void:
+	# Everything drawn by hand (HUD, map, labels in space) uses the terminal face too.
+	ThemeDB.fallback_font = UiTheme.font()
 	_setup_input()
 	_load_settings()
 	var bg := CanvasLayer.new()
@@ -650,7 +652,7 @@ func _quit_to_title() -> void:
 	world = SimWorld.new(1)
 	world.add_player("Captain")
 	view.set_world(world, 0)
-	_show_title(true)
+	_show_title(FileAccess.file_exists(SAVE_PATH))
 
 
 func _toggle_controls() -> void:
@@ -846,7 +848,8 @@ func _sync_screens(force := false) -> void:
 		shipyard.open(world, me, design_slots)
 		shipyard.set_report(sortie_report)
 		sortie_report = ""
-		shipyard.set_notice(_lost_cargo_note())
+		if not (world.arena and world.lives <= 0):
+			shipyard.set_notice(_lost_cargo_note())
 		shipyard.set_goal(goals.text(world) if goals != null else "")
 		shipyard.show()
 		Input.set_default_cursor_shape(Input.CURSOR_ARROW)

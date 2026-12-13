@@ -31,12 +31,12 @@ const DREADNOUGHT := [
 	"....E.E.E....",
 ]
 ## Later Dreadnoughts come in other patterns: a carrier that fills the sky with
-## drones, and a lancer built around railguns and ion cannons.
+## drones, and a lancer bristling with lasers.
 const DREADNOUGHT_CARRIER := [
 	".....AFA.....",
 	"....AAHAA....",
 	"...AHDPDHA...",
-	"..AHMHHHMHA..",
+	"..AHHHHHHHA..",
 	".AHDHSRSHDHA.",
 	"AHAHRTGTRHAHA",
 	"AHHQRGRGRQHHA",
@@ -48,14 +48,14 @@ const DREADNOUGHT_CARRIER := [
 	"....E.E.E....",
 ]
 const DREADNOUGHT_LANCER := [
-	"......W......",
-	".....AWA.....",
+	"......L......",
+	".....AHA.....",
 	"....AHPHA....",
 	"...AHHSHHA...",
-	"..AHIHRHIHA..",
+	"..AHLHRHLHA..",
 	".AHAHTGTHAHA.",
-	"AHHQRGRGRQHHA",
-	"AHAHHSTSHHAHA",
+	"AHHHRGRGRHHHA",
+	"AHAHHHTHHHAHA",
 	"PHHRHHAHHRHHP",
 	".AHCHABAHCHA.",
 	"..HEHHHHHEH..",

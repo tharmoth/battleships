@@ -290,7 +290,7 @@ func _apply_action(a: Dictionary) -> void:
 				events.append({"t": "license", "player": p, "cells": max_cells()})
 		"paint":
 			# Cosmetic: which colour this captain's ships are painted.
-			pl.paint = clampi(int(a.get("paint", -1)), -1, 15)
+			pl.paint = clampi(int(a.get("paint", -1)), -1, 8)
 		"skip_contract":
 			if pl.state == "docked" and not arena:
 				SimContracts.skip(self, p)
@@ -855,6 +855,8 @@ func _structure() -> void:
 
 
 func _kill(s: SimShip) -> void:
+	if not ship_by_id.has(s.id):
+		return
 	var killer := get_ship(s.last_hit_by)
 	for c in s.cells.keys():
 		var wp := s.cell_world(c)
