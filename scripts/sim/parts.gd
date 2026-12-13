@@ -12,7 +12,8 @@
 ##   drain     energy per second while thrusting (engines) or working (repair, shield regen)
 ##   weapon    a weapon block (see WEAPON fields below)
 ##   shield    shield capacity added to the ship's bubble
-##   magnet    extra scrap pull radius
+##   magnet    extra scrap pull radius (toward the ship's intakes)
+##   hold      scrap the part can carry (cargo holds)
 ##   repair    hit points repaired per second to nearby parts
 ##   armor     kinetic damage is multiplied by (1 - armor), lasers and blasts by (1 - armor/2)
 ##   explode   [radius, damage] when destroyed
@@ -122,7 +123,7 @@ const DEFS := {
 	"tractor": {
 		"name": "Tractor", "cost": 18, "mass": 1.3, "hp": 12, "magnet": 170.0,
 		"color": Color(0.3, 0.95, 0.8), "start": false,
-		"desc": "Pulls scrap in from farther away, and tows derelicts: fly close to latch on, dock to sell the hulk.",
+		"desc": "Your intakes draw scrap in from farther away. Also tows derelicts: fly close to latch on, dock to sell the hulk.",
 	},
 	"repair": {
 		"name": "Repair Bay", "cost": 40, "mass": 2.4, "hp": 16, "repair": 4.0, "drain": 2.0,
@@ -172,14 +173,19 @@ const DEFS := {
 		"desc": "A proximity mine. Shoot it from a distance; point defence picks them off.",
 	},
 	"cargo": {
-		"name": "Cargo Pod", "cost": 8, "mass": 2.0, "hp": 26,
-		"color": Color(0.6, 0.5, 0.35), "start": false, "hidden": true,
-		"desc": "Haulers carry these. Full of scrap.",
+		"name": "Cargo Hold", "cost": 8, "mass": 2.0, "hp": 26, "hold": 30,
+		"color": Color(0.6, 0.5, 0.35), "start": true,
+		"desc": "Holds 30 scrap. Your hold is only as big as your holds: lose one in a fight and what doesn't fit spills out.",
+	},
+	"intake": {
+		"name": "Intake", "cost": 10, "mass": 1.0, "hp": 14,
+		"color": Color(0.95, 0.8, 0.3), "start": true,
+		"desc": "The only way scrap gets aboard: fly the intake into it and it is drawn in. Anywhere else, scrap bounces off the hull. Put it on an outside edge, usually the bow.",
 	},
 }
 
 ## The order parts appear in the shipyard palette.
-const ORDER := ["bridge", "hull", "armor", "engine", "gyro", "reactor", "battery",
+const ORDER := ["bridge", "hull", "armor", "engine", "gyro", "reactor", "battery", "intake", "cargo",
 	"cannon", "flak", "laser", "rocket", "ion", "missile", "railgun", "pdc", "shield", "tractor", "repair",
 	"drone_bay", "antenna", "tracker", "plate", "prow", "fusion"]
 

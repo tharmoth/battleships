@@ -153,6 +153,17 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 			ci.draw_rect(rect, edge, false, 1.0 * s)
 			ci.draw_line(rect.position, rect.end, Color(col, 0.7), 1.0)
 			ci.draw_line(Vector2(rect.end.x, rect.position.y), Vector2(rect.position.x, rect.end.y), Color(col, 0.7), 1.0)
+		"intake":
+			# A dark maw ringed with hazard stripes; rings slide inward as it draws scrap.
+			_plate(ci, rect, base, s)
+			ci.draw_circle(c, h * 0.82, Color(0.05, 0.05, 0.06))
+			for k in 8:
+				var a0 := TAU * k / 8.0
+				ci.draw_arc(c, h * 0.82, a0, a0 + TAU / 16.0, 3, Color(0.95, 0.75, 0.2, 0.9) if k % 2 == 0 else Color(0.1, 0.1, 0.1), 2.5 * s)
+			for i in 2:
+				var r := h * (0.7 - 0.5 * fmod(t * 0.9 + i * 0.5, 1.0))
+				ci.draw_arc(c, r, 0, TAU, 12, Color(col, 0.25 + 0.5 * (1.0 - r / h)), 1.0 * s)
+			ci.draw_rect(rect, edge, false, 1.2 * s)
 		"engine":
 			_plate(ci, rect, base, s)
 			var nozzle := PackedVector2Array([c + Vector2(-h * 0.6, -h * 0.4), c + Vector2(h * 0.6, -h * 0.4),

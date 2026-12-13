@@ -23,6 +23,8 @@ var palette: VBoxContainer
 var stats_label: RichTextLabel
 var info_label: RichTextLabel
 var launch_button: Button
+## Loads the ship you lost into the editor (launching then pays for it).
+var buyback_button: Button
 var mirror_button: Button
 var title_label: Label
 var part_buttons: Dictionary = {}
@@ -175,6 +177,9 @@ func _ready() -> void:
 	rv.add_child(job_label)
 	job_button = UiTheme.button("Ask for another job", func(): skip_job_requested.emit(), 13)
 	rv.add_child(job_button)
+	buyback_button = UiTheme.button("", _buyback, 15)
+	buyback_button.visible = false
+	rv.add_child(buyback_button)
 	launch_button = UiTheme.button("LAUNCH  [Space]", _launch, 22)
 	launch_button.custom_minimum_size = Vector2(0, 56)
 	rv.add_child(launch_button)
@@ -541,6 +546,16 @@ func _clear() -> void:
 	_refresh()
 
 
+func _buyback() -> void:
+	var lost: Dictionary = world.players[me].get("lost", {})
+	if lost.is_empty():
+		return
+	grid.push_undo()
+	grid.design = lost.duplicate()
+	grid._update_bad()
+	_refresh()
+
+
 func _starter() -> void:
 	grid.push_undo()
 	grid.design = ShipDesign.starter()
@@ -603,6 +618,19 @@ func _show_part(id: String) -> void:
 	info_label.text = "\n".join(lines)
 
 
+## Whether every intake is walled in on all four sides (scrap could never reach it).
+func _intake_buried(d: Dictionary) -> bool:
+	var any := false
+	for c in d:
+		if d[c] != "intake":
+			continue
+		any = true
+		for n in ShipDesign.NEIGHBOURS:
+			if not d.has(c + n):
+				return false
+	return any
+
+
 ## "  +12" in green (or red when worse) for a stat that changed, else "".
 ## lower_better flips the colours (mass).
 func _delta(st: Dictionary, was: Dictionary, key: String, scale := 1.0, lower_better := false) -> String:
@@ -622,7 +650,7 @@ func _refresh() -> void:
 	var d := grid.design
 	var st := ShipDesign.stats(d)
 	var owned: Dictionary = world.players[me].design
-	var diff := world.refit_cost(owned, d)
+	var diff := world.refit_price(me, d)
 	var errs := ShipDesign.errors(d, world.unlocks, true, world.max_cells())
 	var lines: Array[String] = []
 	lines.append("[b][color=#73ccc7]SHIP[/color][/b]   %d / %d parts" % [d.size(), world.max_cells()])
@@ -639,6 +667,8 @@ func _refresh() -> void:
 	if st.shield > 0.0:
 		lines.append("Shield      %.0f" % st.shield)
 	lines.append("Firepower   %.0f dps%s" % [st.dps, _delta(st, was, "dps")])
+	var hcol := "88ff99" if st.hold > 0 and st.intakes > 0 else "ff7766"
+	lines.append("Cargo hold  [color=#%s]%d scrap[/color]%s" % [hcol, st.hold, _delta(st, was, "hold")])
 	if st.track > 0.0:
 		lines.append("Turrets     +%d%% turn speed" % int(st.track * 100.0))
 	if st.drones > 0:
@@ -665,6 +695,14 @@ func _refresh() -> void:
 		lines.append("[color=#ff7766]• %s[/color]" % e)
 	if diff > world.bank:
 		lines.append("[color=#ff7766]• Not enough scrap: remove parts or go salvage.[/color]")
+	if errs.is_empty() and st.intakes == 0:
+		lines.append("[color=#ffd95a]• No Intake: this ship can't pick up scrap.[/color]")
+	elif errs.is_empty() and st.hold == 0:
+		lines.append("[color=#ffd95a]• No Cargo Hold: this ship can't carry scrap.[/color]")
+	elif errs.is_empty() and _intake_buried(d):
+		lines.append("[color=#ffd95a]• Your intake is boxed in: give it an open side so scrap can reach it.[/color]")
+	if int(world.players[me].get("credit", 0)) > 0 and diff < 0:
+		lines.append("[color=#8a9a9a]The starter's parts are on loan: they refund nothing.[/color]")
 	if st.gen < use * 0.6 and errs.is_empty():
 		lines.append("[color=#ffd95a]• Weapons and engines use more energy than you make. Add a reactor or battery.[/color]")
 	if report != "":
@@ -686,6 +724,12 @@ func _refresh() -> void:
 	_refresh_license()
 	_refresh_upgrade()
 	_refresh_wing()
+	var bb := world.buyback_price(me)
+	var lost: Dictionary = world.players[me].get("lost", {})
+	buyback_button.visible = bb >= 0 and not world.arena and not ShipDesign.same(lost, d)
+	if buyback_button.visible:
+		buyback_button.text = "Buy back your lost ship  (%d scrap)" % bb
+		buyback_button.modulate = Color(1, 1, 1) if bb <= world.bank else Color(1, 0.6, 0.55)
 	launch_button.disabled = not errs.is_empty() or diff > world.bank
 	var label := "LAUNCH  [Space]"
 	if diff > 0 and diff <= world.bank:

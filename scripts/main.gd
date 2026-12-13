@@ -1525,9 +1525,25 @@ func _handle_events(events: Array) -> void:
 				if e.player == me:
 					hud.message("Ship destroyed. Escape pod launched.", UiTheme.BAD, 5.0)
 					sortie_report = _sortie_text("Ship lost", -1)
+					if not world.arena and world.buyback_price(me) >= 0:
+						sortie_report += "\nThe yard has put you in a starter ship. Buy your old one back for %d scrap, or rebuild." % world.buyback_price(me)
+					_save()
 			"respawn":
 				if e.player == me:
-					hud.message("Back at the station. Repairs are free.", UiTheme.ACCENT)
+					hud.message("Back at the station." if world.arena else "Back at the station, in a starter ship.", UiTheme.ACCENT)
+			"hold_full":
+				if e.player == me:
+					hud.message("Hold full (%d scrap). Dock to bank it, or build more cargo holds." % int(e.hold), Color(1.0, 0.65, 0.3), 4.0)
+					sfx.play("denied", -10.0)
+			"no_hold":
+				if e.player == me:
+					hud.message("No cargo hold: this ship can't carry scrap. Add a Cargo Hold in the shipyard.", Color(1.0, 0.65, 0.3), 5.0)
+			"no_intake":
+				if e.player == me:
+					hud.message("Scrap only comes aboard through an Intake. Add one in the shipyard.", Color(1.0, 0.65, 0.3), 5.0)
+			"cargo_spill":
+				if e.player == me:
+					hud.message("A hold was shot away: %d scrap spilled out. Scoop it back up!" % int(e.scrap), Color(1.0, 0.55, 0.3), 5.0)
 			"boss":
 				hud.message("WARNING: %s detected." % SimWorld.boss_name(int(e.get("level", 0))), Color(1.0, 0.55, 0.2), 6.0)
 				_comm(Chatter.STATION, Chatter.pick(Chatter.BOSS), UiTheme.ACCENT)

@@ -64,18 +64,29 @@ The title and pause menus also offer:
 
 **The loop**
 
-1. Start at the station with the starter ship. Fly out and pick fights.
+1. Start at the station with the starter ship. Fly out and break up asteroids.
 2. Shooting a part destroys it. A part cut off from the bridge breaks away. Both
-   drop scrap, which floats toward you.
-3. Scrap is cargo until you bank it. Fly home and press **E** inside the ring.
-   If you die, your cargo floats where you fell for five minutes, marked on screen. Your banked scrap and
-   blueprints are kept. A full hold is noisy: haul a lot of scrap through dangerous
-   space and raiders may come after it. Lose every engine far from home and the pause
-   menu offers **Abandon ship**: the pod flies you home and the hold stays in the wreck.
-4. In the shipyard, paint parts onto the grid and press **Launch**. A refit costs
+   drop scrap. Scrap only comes aboard through an **Intake** (the striped ring
+   at your bow): fly the intake into it and it is drawn in. Anywhere else it bounces
+   off the hull.
+3. You can carry only what your **Cargo Holds** fit (30 scrap each; the starter has
+   two). A full hold takes nothing more, and a hold shot away spills what no longer
+   fits. Rocks pay a little (a whole field is about 20 scrap), enough to fit out a
+   first ship. **Bandits** pay far more: a raider near home is worth a whole field,
+   80 to 120 farther out. So mine to start, then go hunting.
+4. Scrap is cargo until you bank it. Fly home and press **E** inside the ring.
+   A full hold is noisy: haul a lot of scrap through dangerous space and raiders may
+   come after it.
+5. **Lose your ship and it is gone.** The yard puts you in a starter ship (on loan:
+   its parts refund nothing), or you can **buy your old ship back** with banked scrap
+   (the shipyard shows the price). Your cargo floats where you fell for five minutes,
+   marked on screen. Banked scrap and blueprints are kept. Lose every engine far from
+   home and the pause menu offers **Abandon ship**: the pod flies you home and the hold
+   stays in the wreck.
+6. In the shipyard, paint parts onto the grid and press **Launch**. A refit costs
    the difference between the new design and the old one. Removing parts refunds them.
-5. Cyan **?** pickups are blueprints. Each one unlocks a new part type.
-6. The danger level shown at the top of the screen rises with distance from home.
+7. Cyan **?** pickups are blueprints. Each one unlocks a new part type.
+8. The danger level shown at the top of the screen rises with distance from home.
    It goes Low, Guarded, Moderate, High, Severe, Extreme, Lethal. The **???** marker
    points to the Dreadnought.
 
@@ -96,7 +107,7 @@ On your first campaign, a **Goal** panel walks you through these steps.
 - **Haulers** (yellow on radar) flee rather than fight, and are full of scrap.
 - **Asteroid fields** block shots and ships, so you can use them as cover. Shoot rocks
   apart for a little scrap. Big rocks split into smaller ones. One field in eight
-  is veined with gold metal and pays four times as much. A field you pick clean drifts
+  is veined with gold metal and pays two and a half times as much. A field you pick clean drifts
   back together after about twelve minutes.
 - **Wanted aces**: six named captains, one per band of danger, wait in lairs marked
   on the star map. Each flies a ship about twice the local size and carries plans for
@@ -189,7 +200,9 @@ Ships turn more slowly as they get heavier, so gyros help.
 | Railgun | A slow-turning, energy-hungry gun with the longest reach. Its slug punches through up to three parts in a line. Found deep. |
 | PDC | Shoots down incoming missiles on its own. |
 | Shield | A bubble that soaks damage while energy lasts. It stops railgun slugs dead. |
-| Tractor | Pulls scrap in from farther away. |
+| Intake | The only way scrap gets aboard: fly it into scrap. Needs an open side. |
+| Cargo Hold | Carries 30 scrap. Your hold is the sum of your holds. |
+| Tractor | Your intakes draw scrap in from farther away. Also tows derelicts. |
 | Repair | Slowly repairs damaged parts during a sortie, all the way. Without one, the crew only patches parts back to 60% once you're out of the fight for a few seconds. |
 | Antenna | Each one (up to three) lets you zoom out farther and stretches the radar. |
 | Tracker | Every turret turns 40% faster (up to three trackers). |

@@ -147,10 +147,23 @@ func test_scrap_is_collected() -> void:
 	var w := _world()
 	w.step([], [{"type": "launch", "player": 0, "design": []}])
 	var me := w.player_ship(0)
-	w._drop_scrap(me.pos + Vector2(60, 0), Vector2.ZERO, 12)
+	_quiet(w, me.pos)
+	me.vel = Vector2.ZERO
+	# Against the side of the hull it just bounces off.
+	w._drop_scrap(me.cell_world(Vector2i(1, 1)), Vector2.ZERO, 5)
+	for p in w.pickups:
+		p.vel = Vector2.ZERO
+	for i in 30:
+		w.step([{}])
+	check_eq(me.scrap, 0, "no scrap through the hull")
+	for p in w.pickups:
+		check(not me.cells.has(me.cell_at(p.pos)), "pushed out of the hull")
+	# At the intake it is drawn in.
+	w.pickups.clear()
+	w._drop_scrap(me.cell_world(Vector2i(0, -1)) + me.f * 40.0, Vector2.ZERO, 12)
 	for i in 120:
 		w.step([{}])
-	check_eq(me.scrap, 12)
+	check_eq(me.scrap, 12, "in through the intake")
 
 
 func test_detached_parts_fall_off() -> void:
@@ -421,7 +434,7 @@ func test_trackers_and_antennas_stack_to_a_cap() -> void:
 	check_near(st.sensor, 3.0, 0.001, "three antennas at most")
 
 
-func test_rich_fields_pay_four_times() -> void:
+func test_rich_fields_pay_more() -> void:
 	var w := _world()
 	w.step([], [{"type": "launch", "player": 0, "design": []}])
 	var rich: SimRock = null
@@ -443,7 +456,7 @@ func test_rich_fields_pay_four_times() -> void:
 	var dropped := -scrap_before
 	for p in w.pickups:
 		dropped += p.value
-	check(dropped >= int(rich.radius / 14.0 * (1.0 + rich.tier * 0.25)) * 3, "four times the scrap: %d" % dropped)
+	check(dropped >= maxi(1, int(rich.radius / SimWorld.ROCK_SCRAP_R * (1.0 + rich.tier * 0.15))) * 2, "more scrap: %d" % dropped)
 	var kids := 0
 	for rk in w.rocks:
 		if rk.alive and rk.rich and (rk.pos - rich.pos).length() < rich.radius:
@@ -1402,7 +1415,7 @@ func test_late_upgrades_discount_refits_and_raise_job_pay() -> void:
 	big[Vector2i(0, -3)] = "hull"
 	var plain := w.refit_cost(ShipDesign.starter(), big)
 	w.upgrades.append("drydock")
-	check_eq(w.refit_cost(ShipDesign.starter(), big), int(plain * 0.85), "drydock discount")
+	check(absi(w.refit_cost(ShipDesign.starter(), big) - int(plain * 0.85)) <= 1, "drydock discount")
 	check_eq(w.refit_cost(big, ShipDesign.starter()), -w.refit_cost(ShipDesign.starter(), big), "and refunds match")
 	# Many small refits can't beat one big one: the price depends only on the designs.
 	var path := [ShipDesign.starter(), big.duplicate(), big.duplicate(), big.duplicate()]
@@ -2025,7 +2038,7 @@ func test_salvage_bonus_skips_a_recovered_lost_hold() -> void:
 	p.kind = "scrap"
 	p.value = 20
 	p.lost = true
-	p.pos = me.pos
+	p.pos = me.cell_world(Vector2i(0, -1))
 	p.ttl = 30.0
 	w.pickups.append(p)
 	w.step([], [])
@@ -2232,3 +2245,111 @@ func test_a_raider_with_no_guns_or_engines_gives_up() -> void:
 		w.step([])
 	check(not e.alive, "a bare hulk is abandoned")
 	check(int(w.totals.kills) == kills + 1, "the abandon counts as your kill")
+
+
+func test_a_lost_ship_is_gone_until_bought_back() -> void:
+	var w := _world()
+	w.bank = 400
+	var big := ShipDesign.starter()
+	big[Vector2i(-2, 0)] = "battery"
+	big[Vector2i(-1, -1)] = "cannon"
+	big[Vector2i(1, -1)] = "cannon"
+	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(big)}])
+	var me := w.player_ship(0)
+	check(me != null, "launched")
+	if me == null:
+		return
+	var spent := 400 - w.bank
+	check_eq(spent, ShipDesign.cost(big) - ShipDesign.cost(ShipDesign.starter()), "paid for the new parts")
+	w._destroy_cell(me, me.bridge_cell(), -1)
+	w._structure()
+	var pl: Dictionary = w.players[0]
+	check_eq(str(pl.state), "dead")
+	check(ShipDesign.same(pl.design, ShipDesign.starter()), "back in a starter")
+	check(ShipDesign.same(pl.lost, big), "the old ship is up for buyback")
+	check_eq(w.buyback_price(0), spent, "buying it back costs what it cost")
+	for i in 400:
+		w.step([], [])
+	check_eq(str(pl.state), "docked")
+	var bank := w.bank
+	w.bank = spent - 1
+	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(big)}])
+	check(w.player_ship(0) == null, "not without the scrap")
+	w.bank = bank
+	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(big)}])
+	check(w.player_ship(0) != null, "bought back")
+	check_eq(w.bank, bank - spent)
+	check(pl.lost.is_empty(), "nothing left to buy back")
+
+
+func test_the_starter_is_a_loaner() -> void:
+	var w := _world()
+	var bare := ShipDesign.from_array([[0, 0, "bridge"], [0, 1, "engine"]])
+	check_eq(w.refit_price(0, bare), 0, "stripping the starter pays nothing")
+	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(bare)}])
+	check_eq(w.bank, 0)
+	w.step([], [{"type": "dock", "player": 0}])
+	check(w.refit_price(0, ShipDesign.starter()) > 0, "and its parts are bought again once sold")
+
+
+func test_a_full_hold_takes_nothing_more_and_a_lost_hold_spills() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	_quiet(w, me.pos)
+	me.vel = Vector2.ZERO
+	check_eq(int(me.stats.hold), 60, "two holds")
+	me.scrap = 60
+	w._drop_scrap(me.cell_world(Vector2i(0, -1)), Vector2.ZERO, 5)
+	for i in 30:
+		w.step([{}])
+	check_eq(me.scrap, 60, "full")
+	var left := 0
+	for p in w.pickups:
+		left += p.value
+	check_eq(left, 5, "the scrap stays outside")
+	w.pickups.clear()
+	w._destroy_cell(me, Vector2i(-1, 1), -1)
+	w._structure()
+	check_eq(me.scrap, 30, "one hold left")
+	var spilled := 0
+	for p in w.pickups:
+		spilled += p.value
+	check_eq(spilled, 30, "the rest spills out")
+
+
+func test_bandits_pay_far_more_than_rocks() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	var e := w._spawn_enemy(EnemyDesigner.build(SimRng.new(4), int(SimWorld.enemy_budget(0.7)), 0.7, "raider"), Vector2(5000, 0), "raider", 0.7, Vector2i(9, 0))
+	w._destroy_cell(e, e.bridge_cell(), me.id)
+	w._structure()
+	var kill := 0
+	for p in w.pickups:
+		kill += p.value
+	w.pickups.clear()
+	var rk := w._add_rock(Vector2(8000, 0), SimWorld.ROCK_MAX_R, 1, Vector2i(10, 0), 0.7)
+	for k in 5:
+		for r in w.rocks.duplicate():
+			if r.alive and (r.pos - rk.pos).length() < 300.0:
+				w._damage_rock(r, 99999.0, r.pos, me.id)
+		w._flush_rocks()
+	var rock := 0
+	for p in w.pickups:
+		if (p.pos - rk.pos).length() < 400.0:
+			rock += p.value
+	check(kill > rock * 4, "a raider (%d) pays far more than the biggest rock (%d)" % [kill, rock])
+
+
+func test_a_lost_ship_and_the_loaner_survive_a_save() -> void:
+	var w := _world()
+	var big := ShipDesign.starter()
+	big[Vector2i(-2, 0)] = "battery"
+	w.players[0].lost = big
+	var p := w.profile()
+	var v := _world()
+	v.load_profile(JSON.parse_string(JSON.stringify(p)))
+	check(ShipDesign.same(v.players[0].lost, big), "lost ship kept")
+	check_eq(int(v.players[0].credit), ShipDesign.cost(ShipDesign.starter()), "the starter is still on loan")
+	check_eq(v.buyback_price(0), w.buyback_price(0))

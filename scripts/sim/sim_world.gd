@@ -30,6 +30,9 @@ const RESPAWN_TIME := 3.0
 const LOST_CARGO_TIME := 300.0
 const SECTOR_RESPAWN := 75.0
 const PICKUP_RADIUS := 140.0
+## How far an intake draws scrap in, and how close it must come to be swallowed.
+const INTAKE_PULL := 50.0
+const INTAKE_MOUTH := 20.0
 ## Share of a part's cost dropped as scrap when it is shot away, or falls off whole.
 const DROP_DESTROYED := 0.12
 const DROP_DETACHED := 0.3
@@ -38,6 +41,10 @@ const CALM_TIME := 6.0
 const SELF_REPAIR := 3.0
 ## Kills before the near-home grace for a new crew ends.
 const GREEN_KILLS := 3
+## A destroyed bandit spills this share of its ship's worth as scrap, besides its parts.
+const BOUNTY_SHARE := 1.0
+## Rock radius per scrap a broken rock gives.
+const ROCK_SCRAP_R := 40.0
 ## Crewed ships that give up once every gun and engine is shot away.
 const ABANDONS := ["raider", "hauler", "escort"]
 ## How far off an enemy the aim point can be and still get aim assist.
@@ -136,6 +143,28 @@ const UPGRADES := {
 const UPGRADE_ORDER := ["scanner", "crane", "refinery", "bounty", "drydock"]
 
 
+## What captain p pays to fly `to` instead of the ship they own (negative: a refund).
+## The starter a captain is handed (new, or after losing a ship) is a loaner: its parts
+## can be built on but never sold for scrap.
+func refit_price(p: int, to: Dictionary) -> int:
+	var pl: Dictionary = players[p]
+	var credit := int(pl.get("credit", 0))
+	var paid_old := maxi(ShipDesign.cost(pl.design) - credit, 0)
+	var paid_new := ShipDesign.cost(to) - mini(credit, ShipDesign.cost(to))
+	var diff := paid_new - paid_old
+	if "drydock" in upgrades:
+		return int(float(paid_new) * 0.85) - int(float(paid_old) * 0.85)
+	return diff
+
+
+## What rebuilding captain p's lost ship costs now (-1: nothing to buy back).
+func buyback_price(p: int) -> int:
+	var lost: Dictionary = players[p].get("lost", {})
+	if lost.is_empty():
+		return -1
+	return maxi(refit_price(p, lost), 0)
+
+
 ## What turning one design into another costs (negative: a refund).
 func refit_cost(from: Dictionary, to: Dictionary) -> int:
 	# Price each design on its own, so the cost doesn't depend on the path taken.
@@ -183,13 +212,22 @@ func add_player(player_name: String = "Captain") -> int:
 	players.append({
 		"name": player_name, "state": "docked", "ship_id": -1,
 		"design": design, "respawn": 0.0, "kills": 0, "deaths": 0, "paint": -1,
+		# A brand-new seat's starter is a loaner (see refit_price).
+		"credit": ShipDesign.cost(design) if ShipDesign.same(design, ShipDesign.starter()) else 0, "lost": {},
 	})
+	if i < seat_lost.size() and seat_lost[i] is Array:
+		players[i]["lost"] = ShipDesign.from_array(seat_lost[i])
+	if i < seat_credits.size() and i < seat_designs.size():
+		players[i]["credit"] = mini(int(seat_credits[i]), ShipDesign.cost(design))
 	return players.size() - 1
 
 
 ## Every seat's last design from the save, including seats not taken this session,
 ## so a guest's ship isn't lost (or handed out again free) when the host flies solo.
 var seat_designs: Array = []
+## Every seat's ship lost and not yet bought back, and its loaner credit (as above).
+var seat_lost: Array = []
+var seat_credits: Array = []
 
 
 func player_ship(p: int) -> SimShip:
@@ -332,11 +370,14 @@ func _apply_action(a: Dictionary) -> void:
 			if not errs.is_empty():
 				events.append({"t": "launch_failed", "player": p, "reason": errs[0]})
 				return
-			var diff := refit_cost(pl.design, d)
+			var diff := refit_price(p, d)
 			if diff > bank:
 				events.append({"t": "launch_failed", "player": p, "reason": "Not enough scrap (%d more needed)." % (diff - bank)})
 				return
 			bank -= diff
+			pl["credit"] = mini(int(pl.get("credit", 0)), ShipDesign.cost(d))
+			if not pl.get("lost", {}).is_empty() and ShipDesign.cost(d) >= ShipDesign.cost(pl.lost) and ShipDesign.same(d, pl.lost):
+				pl["lost"] = {}
 			pl.design = d
 			var s := _spawn_ship(d, Vector2(float(p) * 70.0 - float(players.size() - 1) * 35.0, -40.0), Vector2(0, -1), 0, "player")
 			s.owner = p
@@ -1097,6 +1138,8 @@ func _structure() -> void:
 					if s.team == 1:
 						_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * DROP_DETACHED))
 		s.recompute()
+		if s.kind == "player":
+			_spill_cargo(s)
 		# No guns and no engines left: the crew abandons ship, and whoever crippled it
 		# gets the kill (rather than chasing a bare bridge round the sector).
 		if s.team == 1 and s.last_hit_by >= 0 and s.kind in ABANDONS and int(s.stats.get("weapons", 0)) == 0 \
@@ -1133,6 +1176,9 @@ func _kill(s: SimShip) -> void:
 				pickups[k].ttl = LOST_CARGO_TIME
 	# Breaking up a derelict isn't a kill: no tally, medal or job credit for it.
 	var crewed := s.kind != "wreck"
+	# A bandit crew's stash: what makes hunting pay far better than mining.
+	if s.team == 1 and s.kind in ABANDONS and not arena:
+		_drop_scrap(s.pos, s.vel, int(float(s.ai.get("worth", 0)) * BOUNTY_SHARE))
 	if s.team == 1:
 		if crewed:
 			totals.kills += 1
@@ -1185,6 +1231,13 @@ func _kill(s: SimShip) -> void:
 		totals.deaths += 1
 		if s.owner >= 0:
 			var pl: Dictionary = players[s.owner]
+			# The ship is gone: back to a loaner starter, with the old one up for buyback.
+			# (In the arena a run has lives instead.)
+			if not arena:
+				if not ShipDesign.same(pl.design, ShipDesign.starter()):
+					pl["lost"] = pl.design
+				pl.design = ShipDesign.starter()
+				pl["credit"] = ShipDesign.cost(pl.design)
 			pl.state = "dead"
 			pl.ship_id = -1
 			pl.respawn = RESPAWN_TIME
@@ -1281,9 +1334,20 @@ func _drop_scrap(at: Vector2, base_vel: Vector2, value: int) -> void:
 
 func _step_pickups() -> void:
 	var collectors: Array[SimShip] = []
+	# Where each captain's intakes are this tick.
+	var mouths: Array = []
 	for s in ships:
 		if s.alive and s.kind == "player":
 			collectors.append(s)
+			var m: Array = []
+			for c in s.cells:
+				if s.cells[c].id == "intake":
+					# Only an intake with an open side can take anything in.
+					for nb in ShipDesign.NEIGHBOURS:
+						if not s.cells.has(c + nb):
+							m.append(s.cell_world(c))
+							break
+			mouths.append(m)
 	var magnet_perk := "magnet" in perks
 	var salvage_perk := "salvage" in perks
 	for p in pickups:
@@ -1294,33 +1358,61 @@ func _step_pickups() -> void:
 			p.alive = false
 			continue
 		p.vel -= p.vel * 1.6 * DT
-		for s in collectors:
+		for k in collectors.size():
+			var s := collectors[k]
 			var d := s.pos - p.pos
-			var pull: float = PICKUP_RADIUS + float(s.stats.magnet) + s.radius
-			if magnet_perk and s.kind == "player":
-				pull = PICKUP_RADIUS * SimPerks.MAGNET + float(s.stats.magnet) + s.radius
-			var d2 := d.length_squared()
-			if d2 > pull * pull:
-				continue
-			var dist := sqrt(d2)
-			if dist < s.radius * 0.6 + 12.0:
-				p.alive = false
-				if p.kind == "scrap":
-					var got: int = p.value
-					# A captain's own lost hold was counted when first picked up.
-					if salvage_perk and s.kind == "player" and not p.lost:
-						got = int(round(float(p.value) * SimPerks.SALVAGE))
-					s.scrap += got
-					if not p.lost:
-						totals.scrap += got
-					events.append({"t": "pickup", "player": s.owner, "value": got, "pos": p.pos})
-				else:
+			if p.kind != "scrap":
+				# Plans are light: any part of the ship catches them.
+				var pull: float = PICKUP_RADIUS + float(s.stats.magnet) + s.radius
+				var d2 := d.length_squared()
+				if d2 > pull * pull:
+					continue
+				var dist := sqrt(d2)
+				if dist < s.radius * 0.6 + 12.0:
+					p.alive = false
 					if not (p.part in unlocks):
 						unlocks.append(p.part)
 						totals.blueprints += 1
 					events.append({"t": "blueprint", "player": s.owner, "part": p.part, "pos": p.pos})
+				else:
+					p.vel += d / maxf(dist, 1.0) * 1500.0 * DT
 				break
-			p.vel += d / maxf(dist, 1.0) * 1500.0 * DT
+			var reach := INTAKE_PULL * (SimPerks.MAGNET if magnet_perk else 1.0) + float(s.stats.magnet)
+			if d.length_squared() > (s.radius + reach) * (s.radius + reach):
+				continue
+			var room := int(s.stats.get("hold", 0)) - s.scrap
+			var mouth := Vector2.ZERO
+			var md := INF
+			if room > 0:
+				for m in mouths[k]:
+					var dm: float = (m - p.pos).length_squared()
+					if dm < md:
+						md = dm
+						mouth = m
+			if md <= reach * reach:
+				var dist := sqrt(md)
+				if dist < INTAKE_MOUTH:
+					var got: int = mini(p.value, room)
+					p.value -= got
+					if p.value <= 0:
+						p.alive = false
+					# A captain's own lost hold was counted when first picked up.
+					var gain := got
+					if salvage_perk and not p.lost:
+						gain = int(round(float(got) * SimPerks.SALVAGE))
+					s.scrap = mini(s.scrap + gain, int(s.stats.get("hold", 0)))
+					if not p.lost:
+						totals.scrap += gain
+					events.append({"t": "pickup", "player": s.owner, "value": gain, "pos": p.pos})
+				else:
+					p.vel += (mouth - p.pos) / maxf(dist, 1.0) * 1500.0 * DT
+				break
+			if _bounce_off_hull(s, p) and (room <= 0 or int(s.stats.intakes) == 0) and s.owner >= 0 and s.owner < players.size():
+				var pl: Dictionary = players[s.owner]
+				if tick >= int(pl.get("full_note", 0)):
+					pl["full_note"] = tick + 6 * TICK_RATE
+					var why := "no_intake" if int(s.stats.intakes) == 0 else ("no_hold" if int(s.stats.hold) == 0 else "hold_full")
+					events.append({"t": why, "player": s.owner, "pos": p.pos, "hold": int(s.stats.hold)})
 			break
 		p.pos += p.vel * DT
 		# Scrap bounces off rocks instead of hiding inside them.
@@ -1336,6 +1428,40 @@ func _step_pickups() -> void:
 		if p.alive:
 			keep.append(p)
 	pickups = keep
+
+
+## Scrap that meets the hull anywhere but an open intake glances off. True if it touched.
+func _bounce_off_hull(s: SimShip, p: SimPickup) -> bool:
+	var c := s.cell_at(p.pos)
+	if not s.cells.has(c):
+		return false
+	var cw := s.cell_world(c)
+	var n := p.pos - cw
+	# Out through the nearest open side; deep inside, straight away from the centre.
+	if n.length_squared() < 1.0 or s.cells.has(s.cell_at(cw + n.normalized() * Parts.CELL)):
+		n = p.pos - s.pos
+	n = n.normalized() if n.length_squared() > 0.01 else s.f
+	p.pos = cw + n * Parts.CELL * 0.8
+	var rel := p.vel - s.vel
+	var vn := rel.dot(n)
+	if vn < 0.0:
+		p.vel -= n * vn * 1.4
+	p.vel += n * 20.0
+	return true
+
+
+## Whatever no longer fits after a hold is shot away spills out into space.
+func _spill_cargo(s: SimShip) -> void:
+	var over := s.scrap - int(s.stats.get("hold", 0))
+	if over <= 0:
+		return
+	s.scrap -= over
+	var first := pickups.size()
+	_drop_scrap(s.pos, s.vel, over)
+	for k in range(first, pickups.size()):
+		pickups[k].lost = true
+		pickups[k].ttl = LOST_CARGO_TIME
+	events.append({"t": "cargo_spill", "player": s.owner, "scrap": over, "pos": s.pos})
 
 
 # ---------------------------------------------------------------- enemies
@@ -1509,7 +1635,8 @@ func _spawn_enemy(design: Dictionary, at: Vector2, kind: String, tier: float, se
 	if hi == 0.0:
 		lo = 300.0
 		hi = 300.0
-	s.ai = {"target": -1, "pref": lo * 0.7, "range": hi, "orbit": 1.0 if rng.chance(0.5) else -1.0, "n0": s.cells.size()}
+	s.ai = {"target": -1, "pref": lo * 0.7, "range": hi, "orbit": 1.0 if rng.chance(0.5) else -1.0, "n0": s.cells.size(),
+		"worth": ShipDesign.cost(design)}
 	for c in s.cells:
 		if s.cells[c].id == "prow":
 			s.ai["prow"] = c
@@ -2018,14 +2145,22 @@ func _next_boss() -> void:
 ## The parts of the world that outlive a sortie (saved to disk between sessions).
 func profile() -> Dictionary:
 	var designs: Array = seat_designs.duplicate(true)
+	var lost: Array = seat_lost.duplicate(true)
+	var credits: Array = seat_credits.duplicate()
 	var wings: Array = []
 	for i in players.size():
 		var pl: Dictionary = players[i]
 		var arr: Array = ShipDesign.to_array(pl.design)
-		if i < designs.size():
-			designs[i] = arr
-		else:
-			designs.append(arr)
+		var la: Array = ShipDesign.to_array(pl.get("lost", {}))
+		while designs.size() <= i:
+			designs.append([])
+		while lost.size() <= i:
+			lost.append([])
+		while credits.size() <= i:
+			credits.append(0)
+		designs[i] = arr
+		lost[i] = la
+		credits[i] = int(pl.get("credit", 0))
 		wings.append(int(pl.get("wing", 0)))
 	return {"seed": seed_value, "bank": bank, "unlocks": unlocks.duplicate(),
 		"boss_defeated": boss_defeated, "designs": designs, "totals": totals.duplicate(), "difficulty": difficulty,
@@ -2033,7 +2168,8 @@ func profile() -> Dictionary:
 		"boss_wait": maxi(boss_return - tick, 0) if boss_return >= 0 else -1,
 		"aces_dead": aces_dead.duplicate(), "contract": contract.duplicate(), "contracts_done": contracts_done,
 		"contract_skips": contract_skips, "forts_dead": forts_dead.duplicate(), "mined": _mined_left(), "license": license,
-		"upgrades": upgrades.duplicate(), "wings": wings, "perks": perks.duplicate(), "perk_offer": perk_offer.duplicate(), "perk_credits": perk_credits}
+		"upgrades": upgrades.duplicate(), "wings": wings, "perks": perks.duplicate(), "perk_offer": perk_offer.duplicate(), "perk_credits": perk_credits,
+		"lost": lost, "credits": credits}
 
 
 func load_profile(p: Dictionary) -> void:
@@ -2096,6 +2232,18 @@ func load_profile(p: Dictionary) -> void:
 		var d := ShipDesign.from_array(designs[i] if designs[i] is Array else [])
 		if not d.is_empty():
 			players[i].design = d
+			players[i]["credit"] = 0
+	seat_lost = []
+	for d in _arr(p, "lost").slice(0, 4):
+		seat_lost.append(d.duplicate(true) if d is Array else [])
+	seat_credits = []
+	for cr in _arr(p, "credits").slice(0, 4):
+		seat_credits.append(maxi(int(cr), 0))
+	for i in players.size():
+		if i < seat_lost.size():
+			players[i]["lost"] = ShipDesign.from_array(seat_lost[i])
+		if i < seat_credits.size():
+			players[i]["credit"] = mini(seat_credits[i], ShipDesign.cost(players[i].design))
 	var wings := _arr(p, "wings")
 	for i in mini(wings.size(), players.size()):
 		players[i]["wing"] = 0 if arena else maxi(int(wings[i]), 0)
@@ -2293,7 +2441,8 @@ func _damage_rock(rk: SimRock, dmg: float, at: Vector2, source: int) -> void:
 	_rocks_dirty = true
 	_broken_sectors[rk.sector] = true
 	events.append({"t": "rock_break", "pos": rk.pos, "radius": rk.radius, "rock": rk.id})
-	var value := int(rk.radius / 14.0 * (1.0 + rk.tier * 0.25) * (4.0 if rk.rich else 1.0))
+	# Rocks pay a little, and only once in a while: enough to fit out a first ship, no more.
+	var value := maxi(1, int(rk.radius / ROCK_SCRAP_R * (1.0 + rk.tier * 0.15) * (2.5 if rk.rich else 1.0)))
 	var src := get_ship(source)
 	if src != null and src.kind == "player":
 		_drop_scrap(rk.pos, Vector2.ZERO, value)
