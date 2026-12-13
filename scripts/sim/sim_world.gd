@@ -53,6 +53,11 @@ var rock_grid: Dictionary = {}
 var _rocks_dirty := true
 var _rocks_changed := false
 var _rock_spawns: Array = []
+## Sectors whose rock field was picked clean: "x,y" -> the tick it grows back.
+var mined: Dictionary = {}
+## How long a cleared field takes to drift back together (game minutes).
+const REGROW_MIN := 12.0
+var _broken_sectors: Dictionary = {}
 const ROCK_CELL := 256.0
 const ROCK_MAX_R := 95.0
 ## Things that happened this tick, for the view, sounds and tests.
@@ -1573,7 +1578,17 @@ func _ensure_sector(sc: Vector2i) -> void:
 	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
 	if not sectors.has(sc):
 		sectors[sc] = {"state": "idle", "visits": 0, "ids": [], "until": 0}
-	if not sectors[sc].get("rocks", false):
+	var mkey := "%d,%d" % [sc.x, sc.y]
+	if mined.has(mkey) and tick >= int(mined[mkey]):
+		# Grown back, but never right under a captain's nose.
+		var watched := false
+		for i in players.size():
+			var ps := player_ship(i)
+			if ps != null and (ps.pos - center).length() < SECTOR:
+				watched = true
+		if not watched:
+			mined.erase(mkey)
+	if not sectors[sc].get("rocks", false) and not mined.has(mkey):
 		sectors[sc]["rocks"] = true
 		_spawn_rocks(sc, center)
 	if arena:
@@ -1945,7 +1960,7 @@ func profile() -> Dictionary:
 		"boss_level": boss_level, "boss_x": boss_pos.x, "boss_y": boss_pos.y,
 		"boss_wait": maxi(boss_return - tick, 0) if boss_return >= 0 else -1,
 		"aces_dead": aces_dead.duplicate(), "contract": contract.duplicate(), "contracts_done": contracts_done,
-		"contract_skips": contract_skips, "forts_dead": forts_dead.duplicate(), "license": license,
+		"contract_skips": contract_skips, "forts_dead": forts_dead.duplicate(), "mined": _mined_left(), "license": license,
 		"upgrades": upgrades.duplicate(), "wings": wings, "perks": perks.duplicate(), "perk_offer": perk_offer.duplicate(), "perk_credits": perk_credits}
 
 
@@ -1987,6 +2002,10 @@ func load_profile(p: Dictionary) -> void:
 	forts_dead.clear()
 	for f in _arr(p, "forts_dead"):
 		forts_dead.append(str(f))
+	mined.clear()
+	var mp := _dict(p, "mined")
+	for k in mp:
+		mined[str(k)] = tick + maxi(int(mp[k]), 0)
 	var c := _dict(p, "contract")
 	var ace_ok: bool = str(c.get("kind", "")) != "ace" or (int(c.get("ace", -1)) >= 0 and int(c.get("ace", -1)) < ACES.size())
 	if c.has("kind") and c.has("need") and ace_ok:
@@ -2015,6 +2034,15 @@ func load_profile(p: Dictionary) -> void:
 		SimArena.setup(self)
 
 
+## Cleared rock fields and how many ticks each has left to grow back (for the save).
+func _mined_left() -> Dictionary:
+	var out := {}
+	for k in mined:
+		if int(mined[k]) > tick:
+			out[k] = int(mined[k]) - tick
+	return out
+
+
 ## A save's list or table, or an empty one if the save holds something else there.
 static func _arr(p: Dictionary, key: String) -> Array:
 	var v = p.get(key, [])
@@ -2038,6 +2066,7 @@ func state_hash() -> String:
 	buf.append(float(aces_dead.size()))
 	buf.append(float(contracts_done + contract_skips * 1000))
 	buf.append(float(forts_dead.size()))
+	buf.append(float(mined.size()))
 	buf.append(float(license))
 	buf.append(float(upgrades.size()))
 	var ph := perk_credits
@@ -2190,6 +2219,7 @@ func _damage_rock(rk: SimRock, dmg: float, at: Vector2, source: int) -> void:
 		return
 	rk.alive = false
 	_rocks_dirty = true
+	_broken_sectors[rk.sector] = true
 	events.append({"t": "rock_break", "pos": rk.pos, "radius": rk.radius, "rock": rk.id})
 	var value := int(rk.radius / 14.0 * (1.0 + rk.tier * 0.25) * (4.0 if rk.rich else 1.0))
 	var src := get_ship(source)
@@ -2216,6 +2246,18 @@ func _flush_rocks() -> void:
 	for r in _rock_spawns:
 		_add_rock(r[0], r[1], r[2], r[3], r[4]).rich = r[5]
 	_rock_spawns.clear()
+	# A field broken down to nothing stays gone for a while, even across a save.
+	for sc in _broken_sectors:
+		var left := false
+		for rk in rocks:
+			if rk.sector == sc:
+				left = true
+				break
+		if not left:
+			mined["%d,%d" % [sc.x, sc.y]] = tick + int(REGROW_MIN * 60.0 * TICK_RATE)
+			if sectors.has(sc):
+				sectors[sc]["rocks"] = false
+	_broken_sectors.clear()
 
 
 func _compact_rocks() -> void:

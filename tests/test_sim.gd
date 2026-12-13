@@ -2140,3 +2140,37 @@ func test_the_crew_patches_to_sixty_percent_and_a_bay_goes_all_the_way() -> void
 			check(r > 0.95, "a repair bay mends fully (%.2f)" % r)
 		else:
 			check(r > 0.55 and r <= 0.601, "the crew patches to 60%% (%.2f)" % r)
+
+
+func test_a_cleared_rock_field_stays_gone_across_a_save() -> void:
+	var w := SimWorld.new(21)
+	w.add_player("A")
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	# Find a sector with rocks and break them all (and their splinters).
+	var sc = null
+	for i in 60:
+		w.step([], [])
+	for rk in w.rocks:
+		sc = rk.sector
+		break
+	check(sc != null, "some rocks near home")
+	for round in 8:
+		for rk in w.rocks.duplicate():
+			if rk.sector == sc:
+				w._damage_rock(rk, 99999.0, rk.pos, me.id)
+		w.step([], [])
+	var key := "%d,%d" % [sc.x, sc.y]
+	check(w.mined.has(key), "the field is marked as mined")
+	var again := SimWorld.new(21)
+	again.add_player("A")
+	again.load_profile(w.profile())
+	check(again.mined.has(key), "the save remembers it")
+	again.step([], [{"type": "launch", "player": 0, "design": []}])
+	for i in 120:
+		again.step([], [])
+	var back := 0
+	for rk in again.rocks:
+		if rk.sector == sc:
+			back += 1
+	check_eq(back, 0, "no fresh rocks after a reload")

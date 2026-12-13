@@ -96,7 +96,8 @@ On your first campaign, a **Goal** panel walks you through these steps.
 - **Haulers** (yellow on radar) flee rather than fight, and are full of scrap.
 - **Asteroid fields** block shots and ships, so you can use them as cover. Shoot rocks
   apart for a little scrap. Big rocks split into smaller ones. One field in eight
-  is veined with gold metal and pays four times as much.
+  is veined with gold metal and pays four times as much. A field you pick clean drifts
+  back together after about twelve minutes.
 - **Wanted aces**: six named captains, one per band of danger, wait in lairs marked
   on the star map. Each flies a ship about twice the local size and carries plans for
   a part you don't have yet, plus a big bounty.
