@@ -19,6 +19,8 @@ var music_on := true
 var shake_on := true
 ## Tick before which faction pilots keep quiet on the comms (so the feed isn't spam).
 var chatter_quiet := 0
+## Warned about minelayers this sortie.
+var mine_warned := false
 ## Set when a towed hulk is sold, shown in the sortie report.
 var salvage_note := ""
 ## Effects level: 0 = shake and film grade, 1 = film grade only, 2 = neither.
@@ -358,6 +360,13 @@ func _process(_d: float) -> void:
 		rr.faction = "scrappers"
 		rr.ai["target"] = rs.id
 		rr.ai["hunt"] = true
+	if frames == 60 and "--minelayer" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		var ms := world.player_ship(me)
+		var ml := world._spawn_enemy(EnemyDesigner.build(world.rng, 220, 2.4, "raider", "bastion"), ms.pos + Vector2(400, -200), "raider", 2.4, Vector2i(999, 999))
+		ml.faction = "bastion"
+		ml.ai["layer"] = true
+		ml.ai["target"] = ms.id
+		ml.ai["hunt"] = true
 	if frames == 60 and "--tow" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
 		var ts := world.player_ship(me)
 		ts.stats.magnet = 170.0
@@ -1075,6 +1084,7 @@ func _handle_events(events: Array) -> void:
 					shipyard.set_notice(e.reason)
 			"launch":
 				if e.player == me:
+					mine_warned = false
 					hud.message("Launched. Good hunting.", UiTheme.ACCENT)
 					if world.arena:
 						_comm("ARENA CONTROL", "Back in the ring. Crowd's waiting.", UiTheme.ACCENT)
@@ -1151,6 +1161,11 @@ func _handle_events(events: Array) -> void:
 			"escort_start":
 				hud.message("Escort job: the freighter %s is moving out. Stay close; it waits when you stray." % e.name, ShipArt.CIVILIAN_TINT, 7.0)
 				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.ESCORT_START), ShipArt.CIVILIAN_TINT)
+			"mine_laid":
+				if my != null and int(e.target) == my.id and not mine_warned:
+					mine_warned = true
+					hud.message("Minelayer! It's sowing mines astern. Don't chase it straight.", Color(1.0, 0.55, 0.3), 6.0)
+					sfx.play("alarm", -14.0, 1.4, 1.0)
 			"wing_hired":
 				if int(e.player) == me:
 					hud.message("Wingman hired for %d scrap. They launch with you." % int(e.fee), UiTheme.ACCENT, 5.0)

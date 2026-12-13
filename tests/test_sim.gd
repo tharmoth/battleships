@@ -1646,3 +1646,46 @@ func test_a_hired_wingman_flies_fights_and_goes_home() -> void:
 			w._kill(s)
 	check_eq(int(w.totals.deaths), 0, "no death counted")
 	check_eq(str(w.players[0].state), "flying")
+
+
+func test_minelayers_sow_a_few_mines_that_run_down() -> void:
+	var w := SimWorld.new(31)
+	w.add_player("A")
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(0, -3000)
+	_quiet(w, me.pos)
+	var ml := w._spawn_enemy(EnemyDesigner.build(w.rng, 220, 2.4, "raider", "bastion"), me.pos + Vector2(500, 0), "raider", 2.4, Vector2i(999, 999))
+	ml.faction = "bastion"
+	ml.ai["layer"] = true
+	ml.ai["target"] = me.id
+	ml.ai["hunt"] = true
+	var most := 0
+	for i in 1200:
+		me.pos = Vector2(0, -3000)
+		me.vel = Vector2.ZERO
+		w.step([], [])
+		var n := 0
+		for s in w.ships:
+			if s.kind == "mine" and s.sector == SimWorld.LAID_SECTOR:
+				n += 1
+		most = maxi(most, n)
+		if not ml.alive:
+			break
+	check(most > 0, "mines laid")
+	check(most <= 5, "five at most (%d)" % most)
+	# Left alone, they run down and go off.
+	w._remove_ship(ml)
+	me.pos = Vector2(0, 3000)
+	for i in int(41.0 * SimWorld.TICK_RATE):
+		me.pos = Vector2(0, 3000)
+		w.step([], [])
+	for s in w.ships:
+		check(not (s.kind == "mine" and s.sector == SimWorld.LAID_SECTOR), "laid mines expire")
+	# Ordinary raiders near home never lay.
+	var r := w._spawn_enemy(EnemyDesigner.build(w.rng, 120, 1.0, "raider"), Vector2(0, 2600), "raider", 1.0, Vector2i(999, 999))
+	r.faction = "scrappers"
+	r.ai["target"] = me.id
+	for i in 300:
+		w.step([], [])
+	check(not r.ai.get("layer", false), "low-tier raiders aren't minelayers")

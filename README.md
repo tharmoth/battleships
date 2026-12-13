@@ -76,6 +76,9 @@ On your first campaign, a **Goal** panel walks you through these steps.
     some weld a ram prow to the bow and come straight at you.
   - **Corsairs** (magenta) are fast, and use lasers to hit and run.
   - **Bastion** (violet) hold the deep in slow, armoured ships with missiles and shields.
+  - Farther out, some Scrapper and Bastion ships are **minelayers**: in a fight they
+    drop mines astern (five at most, armed after a moment, gone in forty seconds),
+    so chasing one straight down its wake is a mistake.
 
   The top of the screen names whose space you are in.
 - **Haulers** (yellow on radar) flee rather than fight, and are full of scrap.
@@ -258,6 +261,7 @@ Or open `project.godot` in the editor and press F5.
 - `--near-fort`: start next to the nearest outpost.
 - `--escort`: post an escort job (launch to meet the freighter).
 - `--rammer`: a prow-nosed scrapper comes for you a second after launch.
+- `--minelayer`: a Bastion minelayer comes for you a second after launch.
 - `--near-job`: start near the survey beacon (with `--job=beacon`).
 - `--drones`: with `--launch`, add two drone bays to the starter ship.
 - `--pad`: act as if a gamepad were connected (menus get focus).

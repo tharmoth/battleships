@@ -1318,6 +1318,7 @@ func _ai(s: SimShip) -> void:
 		s.boost = s.energy > 10.0
 		s.fire = dist < float(ai.get("range", 500.0)) + tgt.radius
 		return
+	_lay_mines(s, tgt, dist)
 	# Rammers charge prow-first, peel off after the hit, then come round again.
 	var prow: Variant = ai.get("prow", null)
 	ai["charging"] = prow != null and s.cells.has(prow) and int(ai.get("ram_cd", 0)) <= tick and dist < 1000.0
@@ -1345,6 +1346,43 @@ func _ai(s: SimShip) -> void:
 	if (tick + s.id * 7) % 300 == 0:
 		ai["orbit"] = -orbit
 	s.fire = dist < float(ai.get("range", 500.0)) + tgt.radius + 60.0
+
+
+## Mines a minelayer sows: their own sector tag, so they never touch sector records.
+const LAID_SECTOR := Vector2i(999994, 999994)
+
+
+## Some Scrapper and Bastion raiders farther out are minelayers: in a fight they drop
+## a mine astern every couple of seconds (five out at most). Laid mines don't lunge
+## like a minefield's: they sit in the path of whoever chases straight, arm after a
+## second and a half, and go off by themselves after forty seconds. Decided once per ship from a hash, so no dice are thrown for it.
+func _lay_mines(s: SimShip, tgt: SimShip, dist: float) -> void:
+	var ai := s.ai
+	if not ai.has("layer"):
+		ai["layer"] = s.kind == "raider" and s.ace < 0 and s.tier >= 2.2 and s.faction in ["scrappers", "bastion"] \
+			and SimRng.hash3(seed_value ^ 0x51AE, s.id, 7) % 10 < 3
+	if not ai.layer or dist > 900.0 or int(ai.get("lay_cd", 0)) > tick:
+		return
+	var laid: Array = ai.get("laid", [])
+	var live: Array = []
+	for id in laid:
+		if get_ship(int(id)) != null:
+			live.append(id)
+	ai["laid"] = live
+	if live.size() >= 5:
+		return
+	ai["lay_cd"] = tick + int(2.2 * TICK_RATE)
+	var at := s.pos - s.f * (s.radius + 26.0)
+	if rock_at(at, 30.0) != null:
+		return
+	var m := _spawn_ship({Vector2i(0, 0): "mine"}, at, Vector2(0, -1), 1, "mine")
+	m.sector = LAID_SECTOR
+	m.home = at
+	m.tier = s.tier
+	m.vel = s.vel * 0.3
+	m.ai = {"target": -1, "pref": 0.0, "range": 0.0, "orbit": 1.0, "ttl": tick + int(40.0 * TICK_RATE)}
+	live.append(m.id)
+	events.append({"t": "mine_laid", "ship": s.id, "mine": m.id, "pos": at, "target": tgt.id})
 
 
 func _spawn_enemy(design: Dictionary, at: Vector2, kind: String, tier: float, sector: Vector2i) -> SimShip:
@@ -1578,6 +1616,10 @@ func _spawn_mines(sc: Vector2i, center: Vector2) -> void:
 ## and goes off on contact.
 func _mine_ai(s: SimShip) -> void:
 	s.clear_controls()
+	# A laid mine's charge runs down: it goes off where it sits.
+	if int(s.ai.get("ttl", 1 << 40)) < tick:
+		_pop_laid_mine(s)
+		return
 	var best: SimShip = null
 	var bd := 190.0 * 190.0
 	for o in ships:
@@ -1590,9 +1632,25 @@ func _mine_ai(s: SimShip) -> void:
 		s.vel = s.vel * 0.96 + (s.home - s.pos) * 0.002
 		return
 	var to := best.pos - s.pos
-	s.vel = s.vel.move_toward(to.normalized() * 300.0, 600.0 * DT)
+	if s.ai.has("ttl"):
+		# Laid mines don't lunge: they drift where they were dropped and arm after a moment.
+		s.vel *= 0.98
+		if int(s.ai.ttl) - tick > int(38.5 * TICK_RATE):
+			return
+	else:
+		s.vel = s.vel.move_toward(to.normalized() * 300.0, 600.0 * DT)
 	if to.length() < best.radius * 0.8 + 20.0 and s.cells.has(Vector2i.ZERO):
-		_destroy_cell(s, Vector2i.ZERO, s.id)
+		if s.ai.has("ttl"):
+			_pop_laid_mine(s)
+		else:
+			_destroy_cell(s, Vector2i.ZERO, s.id)
+
+
+## A laid mine carries a lighter charge than a minefield's, and spares raiders.
+func _pop_laid_mine(s: SimShip) -> void:
+	pending_blasts.append([s.pos, 60.0, 26.0, 1, s.id])
+	events.append({"t": "explode", "pos": s.pos, "size": 1.5, "team": 1})
+	_remove_ship(s)
 
 
 ## Describes a station job for the HUD and the shipyard (see SimContracts).
