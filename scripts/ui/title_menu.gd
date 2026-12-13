@@ -204,11 +204,14 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45 if paused_mode else 0.25))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45 if paused_mode else 0.4))
 	if paused_mode:
 		return
 	# Float the showcase ship in the gap between the subtitle and the menu card.
 	var c := Vector2(size.x * 0.5, card.get_global_rect().position.y - 62.0)
+	# A soft dark pool so the gunmetal hull reads over the station behind.
+	for i in 6:
+		draw_circle(c, 120.0 - 16.0 * i, Color(0, 0, 0, 0.12))
 	draw_set_transform(c, PI * 0.5 + sin(t * 0.4) * 0.12, Vector2.ONE * showcase_scale)
 	ShipArt.draw_design(self, showcase, Vector2.ZERO, 1.0, t, 1)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

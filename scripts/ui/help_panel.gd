@@ -105,7 +105,7 @@ func _draw() -> void:
 
 
 static func _h(s: String) -> String:
-	return "\n[font_size=19][color=#4de6ff]%s[/color][/font_size]\n" % s
+	return "\n[font_size=19][color=#73ccc7]%s[/color][/font_size]\n" % s
 
 
 static func page() -> String:

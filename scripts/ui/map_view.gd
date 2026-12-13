@@ -73,9 +73,9 @@ func _draw() -> void:
 		draw_arc(c, rr, 0.0, TAU, 96, Color(dc, 0.25), 1.0, true)
 		draw_string(font, c + Vector2(4, -rr - 4), DANGER[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(dc, 0.6))
 	# Home.
-	draw_circle(c, SimWorld.SAFE_RADIUS * k, Color(0.4, 1.0, 1.0, 0.08))
-	draw_circle(c, 5.0, Color(0.4, 1.0, 1.0))
-	draw_string(font, c + Vector2(8, 14), "HOME", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.4, 1.0, 1.0))
+	draw_circle(c, SimWorld.SAFE_RADIUS * k, Color(0.45, 0.92, 0.86, 0.08))
+	draw_circle(c, 5.0, Color(0.45, 0.92, 0.86))
+	draw_string(font, c + Vector2(8, 14), "HOME", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.45, 0.92, 0.86))
 	# Rocks, wrecks and enemies near the captains (the only ones anyone can see).
 	for rk in world.rocks:
 		draw_circle(c + rk.pos * k, maxf(1.0, rk.radius * k), Color(1.0, 0.8, 0.3, 0.7) if rk.rich else Color(0.6, 0.55, 0.5, 0.5))
@@ -86,7 +86,7 @@ func _draw() -> void:
 		if p.lost:
 			draw_circle(c + p.pos * k, 3.5, Color(1.0, 0.85, 0.35))
 		if p.kind == "blueprint":
-			draw_rect(Rect2(c + p.pos * k - Vector2(3, 3), Vector2(6, 6)), Color(0.4, 1.0, 1.0))
+			draw_rect(Rect2(c + p.pos * k - Vector2(3, 3), Vector2(6, 6)), Color(0.45, 0.92, 0.86))
 	# Wanted aces' lairs.
 	for i in (0 if world.arena else world.ace_pos.size()):
 		var ap: Vector2 = c + world.ace_pos[i] * k
@@ -121,8 +121,8 @@ func _draw() -> void:
 	if jc.get("kind", "") == "beacon" and int(jc.have) < int(jc.need):
 		var jp := c + Vector2(float(jc.x), float(jc.y)) * k
 		var dia := PackedVector2Array([jp + Vector2(0, -7), jp + Vector2(5, 0), jp + Vector2(0, 7), jp + Vector2(-5, 0), jp + Vector2(0, -7)])
-		draw_polyline(dia, Color(0.55, 0.85, 1.0), 2.0)
-		draw_string(font, jp + Vector2(9, 4), "Survey beacon (job)", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.55, 0.85, 1.0))
+		draw_polyline(dia, Color(0.62, 0.78, 0.8), 2.0)
+		draw_string(font, jp + Vector2(9, 4), "Survey beacon (job)", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.62, 0.78, 0.8))
 	# The Dreadnought.
 	var bp := c + world.boss_pos * k
 	if world.arena:
@@ -162,7 +162,7 @@ func _draw() -> void:
 	draw_string(font, Vector2(x, 76), wanted, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.82, 0.3, 0.9))
 	if not jc.is_empty():
 		var jt := "Station job: " + SimWorld.contract_text(jc) + ("  (done: dock to collect %d scrap)" % int(jc.reward) if int(jc.have) >= int(jc.need) else "  (pays %d scrap)" % int(jc.reward))
-		draw_string(font, Vector2(x, 96), jt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.55, 0.85, 1.0, 0.9))
+		draw_string(font, Vector2(x, 96), jt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.62, 0.78, 0.8, 0.9))
 	for f in ["scrappers", "corsairs", "bastion"]:
 		var fd: Dictionary = EnemyDesigner.FACTIONS[f]
 		draw_rect(Rect2(x, y - 10, 12, 12), Color(fd.tint, 0.6))

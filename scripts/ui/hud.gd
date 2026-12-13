@@ -32,7 +32,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func message(text: String, col := Color(0.8, 0.95, 1.0), life := 4.0) -> void:
+func message(text: String, col := Color(0.88, 0.86, 0.8), life := 4.0) -> void:
 	messages.append([text, col, life])
 	if messages.size() > 6:
 		messages.pop_front()
@@ -59,7 +59,7 @@ func _bar(pos: Vector2, w: float, frac: float, col: Color, label: String) -> voi
 	draw_rect(Rect2(pos, Vector2(w, 12)), Color(0, 0, 0, 0.5))
 	draw_rect(Rect2(pos, Vector2(w * clampf(frac, 0.0, 1.0), 12)), col)
 	draw_rect(Rect2(pos, Vector2(w, 12)), Color(col, 0.6), false, 1.0)
-	draw_string(font, pos + Vector2(w + 8, 11), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.85, 0.9, 1.0))
+	draw_string(font, pos + Vector2(w + 8, 11), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.88, 0.86, 0.8))
 
 
 func _to_screen(p: Vector2) -> Vector2:
@@ -80,7 +80,7 @@ func _draw() -> void:
 	var x := 16.0
 	var y := 16.0
 	draw_rect(Rect2(x - 8, y - 8, 300, 118), Color(0.02, 0.04, 0.08, 0.7))
-	draw_rect(Rect2(x - 8, y - 8, 300, 118), Color(0.3, 0.9, 1.0, 0.35), false, 1.0)
+	draw_rect(Rect2(x - 8, y - 8, 300, 118), Color(0.45, 0.8, 0.78, 0.35), false, 1.0)
 	if s != null:
 		_bar(Vector2(x, y), 160, s.hp_fraction(), Color(0.3, 1.0, 0.6), "HULL %d%%" % int(s.hp_fraction() * 100))
 		var cap: float = maxf(1.0, s.stats.cap)
@@ -105,7 +105,7 @@ func _draw() -> void:
 			head = "ARENA  ·  WAVE %d  ·  %d SHIP%s LEFT" % [world.wave, world.lives, "" if world.lives == 1 else "S"]
 		draw_string(font, Vector2(x, gy + 17), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.85, 0.35, 0.8))
 		for i in lines.size():
-			draw_string(font, Vector2(x, gy + 35 + i * 17), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.9, 0.95, 1.0))
+			draw_string(font, Vector2(x, gy + 35 + i * 17), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.9, 0.88, 0.82))
 		panels_bottom = gy + h
 	else:
 		panels_bottom = y + 112.0
@@ -139,9 +139,9 @@ func _draw() -> void:
 		_draw_radar(s, size)
 		_draw_boss_bar(s, size)
 		if s.pos.length() < SimWorld.DOCK_RADIUS and not touch:
-			_center_text(size.y * 0.68, "Press E to dock", 22, Color(0.4, 1.0, 1.0, 0.7 + 0.3 * sin(t * 5.0)))
+			_center_text(size.y * 0.68, "Press E to dock", 22, Color(0.45, 0.92, 0.86, 0.7 + 0.3 * sin(t * 5.0)))
 		elif s.pos.length() < SimWorld.DOCK_RADIUS * 2.2 and s.scrap > 0:
-			_center_text(size.y * 0.68, "Fly into the ring to dock and bank your scrap", 16, Color(0.4, 1.0, 1.0, 0.6))
+			_center_text(size.y * 0.68, "Fly into the ring to dock and bank your scrap", 16, Color(0.45, 0.92, 0.86, 0.6))
 	if s != null:
 		var danger_k := danger_level(s)
 		if danger_k > 0.0:
@@ -162,7 +162,7 @@ func _draw() -> void:
 			"WASD fly   ·   Mouse aim   ·   Left click fire   ·   Shift boost",
 			"Go farther for richer prizes. Blueprints (cyan ?) unlock new parts."]
 		for i in lines.size():
-			_center_text(size.y - 120 + i * 22, lines[i], 15, Color(0.8, 0.95, 1.0, a))
+			_center_text(size.y - 120 + i * 22, lines[i], 15, Color(0.88, 0.86, 0.8, a))
 	if hint != "":
 		_center_text(size.y - 40, hint, 14, Color(0.7, 0.8, 0.9, 0.8))
 	if victory_time >= 0.0:
@@ -201,11 +201,11 @@ func _draw_job(x: float, jy: float) -> void:
 		body = "Done! Dock at the station to collect."
 	var h := 44.0
 	var gold := Color(1.0, 0.85, 0.35)
-	var edge := Color(0.55, 0.85, 1.0)
+	var edge := Color(0.62, 0.78, 0.8)
 	draw_rect(Rect2(x - 8, jy, 300, h), Color(0.02, 0.04, 0.08, 0.7) if not done else Color(0.12, 0.1, 0.02, 0.8))
 	draw_rect(Rect2(x - 8, jy, 300, h), (gold if done else edge) * Color(1, 1, 1, 0.4), false, 1.0)
 	draw_string(font, Vector2(x, jy + 16), "STATION JOB  ·  PAYS %d SCRAP" % int(c.reward), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, (gold if done else edge) * Color(1, 1, 1, 0.85))
-	draw_string(font, Vector2(x, jy + 34), body, HORIZONTAL_ALIGNMENT_LEFT, 285, 13, gold if done else Color(0.9, 0.95, 1.0))
+	draw_string(font, Vector2(x, jy + 34), body, HORIZONTAL_ALIGNMENT_LEFT, 285, 13, gold if done else Color(0.9, 0.88, 0.82))
 	panels_bottom = jy + h
 
 
@@ -236,13 +236,13 @@ func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> 
 
 
 func _draw_markers(s: SimShip, size: Vector2) -> void:
-	_edge_marker(Vector2.ZERO, size, Color(0.4, 1.0, 1.0, 0.85), "HOME %.1fkm" % (s.pos.length() / 1000.0))
+	_edge_marker(Vector2.ZERO, size, Color(0.45, 0.92, 0.86, 0.85), "HOME %.1fkm" % (s.pos.length() / 1000.0))
 	if not world.boss_defeated:
 		var d := (world.boss_pos - s.pos).length()
 		_edge_marker(world.boss_pos, size, Color(1.0, 0.55, 0.2, 0.7), "??? %.1fkm" % (d / 1000.0))
 	for p in world.pickups:
 		if p.kind == "blueprint" and (p.pos - s.pos).length() < 2500.0:
-			_edge_marker(p.pos, size, Color(0.4, 1.0, 1.0), "BLUEPRINT")
+			_edge_marker(p.pos, size, Color(0.45, 0.92, 0.86), "BLUEPRINT")
 	for pg in pings:
 		var pp: Vector2 = pg[0]
 		var pc: Color = pg[2]
@@ -266,7 +266,7 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 	var c: Dictionary = world.contract
 	if c.get("kind", "") == "beacon" and int(c.have) < int(c.need):
 		var bp := Vector2(float(c.x), float(c.y))
-		_edge_marker(bp, size, Color(0.55, 0.85, 1.0, 0.9), "BEACON %.1fkm" % ((bp - s.pos).length() / 1000.0))
+		_edge_marker(bp, size, Color(0.62, 0.78, 0.8, 0.9), "BEACON %.1fkm" % ((bp - s.pos).length() / 1000.0))
 	# Cargo you lost: one marker for the pile.
 	for p in world.pickups:
 		if p.lost:
@@ -299,18 +299,18 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 	var r := 90.0
 	var c := Vector2(size.x - r - 20, size.y - r - 20)
 	draw_circle(c, r + 4.0, Color(0.01, 0.02, 0.04, 0.95))
-	draw_arc(c, r, 0, TAU, 48, Color(0.3, 0.9, 1.0, 0.5), 1.5)
-	draw_arc(c, r * 0.5, 0, TAU, 32, Color(0.3, 0.9, 1.0, 0.15), 1.0)
+	draw_arc(c, r, 0, TAU, 48, Color(0.45, 0.8, 0.78, 0.5), 1.5)
+	draw_arc(c, r * 0.5, 0, TAU, 32, Color(0.45, 0.8, 0.78, 0.15), 1.0)
 	var sweep := fmod(t * 1.5, TAU)
-	draw_line(c, c + Vector2(cos(sweep), sin(sweep)) * r, Color(0.3, 0.9, 1.0, 0.2), 1.0)
+	draw_line(c, c + Vector2(cos(sweep), sin(sweep)) * r, Color(0.45, 0.8, 0.78, 0.2), 1.0)
 	var radar_r := RADAR_RANGE * (1.0 + 0.35 * float(s.stats.get("sensor", 0.0)))
 	var k := r / radar_r
 	var home := (Vector2.ZERO - s.pos) * k
 	if home.length() < r:
-		draw_circle(c + home, 4.0, Color(0.4, 1.0, 1.0))
-		draw_arc(c + home, SimWorld.SAFE_RADIUS * k, 0, TAU, 24, Color(0.4, 1.0, 1.0, 0.3), 1.0)
+		draw_circle(c + home, 4.0, Color(0.45, 0.92, 0.86))
+		draw_arc(c + home, SimWorld.SAFE_RADIUS * k, 0, TAU, 24, Color(0.45, 0.92, 0.86, 0.3), 1.0)
 	else:
-		draw_circle(c + home.normalized() * r, 3.0, Color(0.4, 1.0, 1.0))
+		draw_circle(c + home.normalized() * r, 3.0, Color(0.45, 0.92, 0.86))
 	for rk in world.rocks:
 		var d := (rk.pos - s.pos) * k
 		if d.length() < r:
@@ -319,7 +319,7 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 		var d := (p.pos - s.pos) * k
 		if d.length() < r:
 			if p.kind == "blueprint":
-				draw_rect(Rect2(c + d - Vector2(3, 3), Vector2(6, 6)), Color(0.4, 1.0, 1.0))
+				draw_rect(Rect2(c + d - Vector2(3, 3), Vector2(6, 6)), Color(0.45, 0.92, 0.86))
 			else:
 				draw_rect(Rect2(c + d, Vector2(1.5, 1.5)), Color(1.0, 0.8, 0.3, 0.8))
 	for o in world.ships:
@@ -341,7 +341,7 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 	var jc: Dictionary = world.contract
 	if jc.get("kind", "") == "beacon" and int(jc.have) < int(jc.need):
 		var bd := ((Vector2(float(jc.x), float(jc.y)) - s.pos) * k).limit_length(r)
-		draw_rect(Rect2(c + bd - Vector2(3.5, 3.5), Vector2(7, 7)), Color(0.55, 0.85, 1.0, 0.6 + 0.4 * sin(t * 5.0)), false, 1.5)
+		draw_rect(Rect2(c + bd - Vector2(3.5, 3.5), Vector2(7, 7)), Color(0.62, 0.78, 0.8, 0.6 + 0.4 * sin(t * 5.0)), false, 1.5)
 	var b := (world.boss_pos - s.pos) * k
 	if not world.boss_defeated and world.boss_id == -1:
 		draw_arc(c + b.limit_length(r), 5.0, 0, TAU, 10, Color(1.0, 0.55, 0.2, 0.5 + 0.3 * sin(t * 4.0)), 1.5)

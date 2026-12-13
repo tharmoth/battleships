@@ -175,7 +175,7 @@ func _process(delta: float) -> void:
 			if OS.has_feature("web"):
 				# Lets automated browser tests read the code; harmless otherwise.
 				JavaScriptBridge.eval("window.battleshipsRoom = '%s'" % session.code)
-			lines.append("Room code  [font_size=34][color=#4de6ff][b]%s[/b][/color][/font_size]" % session.code)
+			lines.append("Room code  [font_size=34][color=#73ccc7][b]%s[/b][/color][/font_size]" % session.code)
 			var names: Array[String] = []
 			for s in session.seats:
 				names.append(("You" if s == session.seat else "Captain %d" % (s + 1)))

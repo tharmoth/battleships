@@ -159,17 +159,17 @@ func _draw() -> void:
 	var px := cell_px()
 	var o := origin()
 	var n := HALF * 2 + 1
-	draw_rect(Rect2(o, Vector2(n, n) * px), Color(0.02, 0.04, 0.07, 0.9))
+	draw_rect(Rect2(o, Vector2(n, n) * px), Color(0.045, 0.045, 0.05, 0.92))
 	for i in n + 1:
-		draw_line(o + Vector2(i * px, 0), o + Vector2(i * px, n * px), Color(0.3, 0.9, 1.0, 0.12), 1.0)
-		draw_line(o + Vector2(0, i * px), o + Vector2(n * px, i * px), Color(0.3, 0.9, 1.0, 0.12), 1.0)
+		draw_line(o + Vector2(i * px, 0), o + Vector2(i * px, n * px), Color(0.45, 0.8, 0.78, 0.12), 1.0)
+		draw_line(o + Vector2(0, i * px), o + Vector2(n * px, i * px), Color(0.45, 0.8, 0.78, 0.12), 1.0)
 	if mirror:
 		var x := o.x + (HALF + 0.5) * px
-		draw_line(Vector2(x, o.y), Vector2(x, o.y + n * px), Color(0.3, 0.9, 1.0, 0.25), 1.0)
+		draw_line(Vector2(x, o.y), Vector2(x, o.y + n * px), Color(0.45, 0.8, 0.78, 0.25), 1.0)
 	# Bow marker.
 	var top := Vector2(o.x + (HALF + 0.5) * px, o.y + 12)
-	draw_colored_polygon(PackedVector2Array([top + Vector2(0, -7), top + Vector2(7, 5), top + Vector2(-7, 5)]), Color(0.3, 0.9, 1.0, 0.35))
-	draw_string(ThemeDB.fallback_font, top + Vector2(12, 5), "BOW", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.3, 0.9, 1.0, 0.4))
+	draw_colored_polygon(PackedVector2Array([top + Vector2(0, -7), top + Vector2(7, 5), top + Vector2(-7, 5)]), Color(0.45, 0.8, 0.78, 0.35))
+	draw_string(ThemeDB.fallback_font, top + Vector2(12, 5), "BOW", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.45, 0.8, 0.78, 0.4))
 	for c in design:
 		var cc := cell_center(c)
 		ShipArt.draw_part(self, design[c], cc, ShipArt.captain_tint(ShipArt.local_player), t, Vector2(0, -1), 0.0, 1.0, px)

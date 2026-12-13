@@ -142,17 +142,17 @@ func _draw() -> void:
 		# Portrait: the sticks crowd the view. Suggest landscape.
 		var msg := "Turn your phone sideways for a better view"
 		draw_rect(Rect2(0, size.y * 0.3 - 34, size.x, 52), Color(0.02, 0.04, 0.08, 0.75))
-		draw_string(font, Vector2(0, size.y * 0.3), msg, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, Color(0.8, 0.95, 1.0, 0.9))
-	var line := Color(0.3, 0.9, 1.0, 0.35)
-	var fill := Color(0.3, 0.9, 1.0, 0.08)
+		draw_string(font, Vector2(0, size.y * 0.3), msg, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, Color(0.88, 0.86, 0.8, 0.9))
+	var line := Color(0.45, 0.8, 0.78, 0.35)
+	var fill := Color(0.45, 0.8, 0.78, 0.08)
 	if _move_touch != -1:
 		draw_circle(_move_center, STICK_R, fill)
 		draw_arc(_move_center, STICK_R, 0.0, TAU, 40, line, 2.0)
-		draw_circle(_move_center + move * STICK_R, 26.0, Color(0.3, 0.9, 1.0, 0.3))
+		draw_circle(_move_center + move * STICK_R, 26.0, Color(0.45, 0.8, 0.78, 0.3))
 	else:
 		var hint := Vector2(size.x * 0.16, size.y * 0.78)
-		draw_arc(hint, STICK_R, 0.0, TAU, 40, Color(0.3, 0.9, 1.0, 0.12), 2.0)
-		draw_string(font, hint + Vector2(-40, 5), "MOVE", HORIZONTAL_ALIGNMENT_CENTER, 80, 14, Color(0.3, 0.9, 1.0, 0.25))
+		draw_arc(hint, STICK_R, 0.0, TAU, 40, Color(0.45, 0.8, 0.78, 0.12), 2.0)
+		draw_string(font, hint + Vector2(-40, 5), "MOVE", HORIZONTAL_ALIGNMENT_CENTER, 80, 14, Color(0.45, 0.8, 0.78, 0.25))
 	if _aim_touch != -1:
 		draw_circle(_aim_center, STICK_R, Color(1.0, 0.5, 0.3, 0.08))
 		draw_arc(_aim_center, STICK_R, 0.0, TAU, 40, Color(1.0, 0.5, 0.3, 0.4), 2.0)
@@ -165,7 +165,7 @@ func _draw() -> void:
 	for id in buttons():
 		var b: Array = buttons()[id]
 		var on: bool = id in held
-		draw_circle(b[0], b[1], Color(0.3, 0.9, 1.0, 0.25 if on else 0.08))
+		draw_circle(b[0], b[1], Color(0.45, 0.8, 0.78, 0.25 if on else 0.08))
 		draw_arc(b[0], b[1], 0.0, TAU, 32, line, 2.0)
 		var fs := 13 if String(b[2]).length() > 2 else 18
-		draw_string(font, b[0] + Vector2(-b[1], fs * 0.35), b[2], HORIZONTAL_ALIGNMENT_CENTER, b[1] * 2.0, fs, Color(0.8, 0.95, 1.0, 0.7))
+		draw_string(font, b[0] + Vector2(-b[1], fs * 0.35), b[2], HORIZONTAL_ALIGNMENT_CENTER, b[1] * 2.0, fs, Color(0.88, 0.86, 0.8, 0.7))

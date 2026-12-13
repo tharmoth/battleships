@@ -17,6 +17,9 @@ var tank_controls := false
 var muted := false
 var music_on := true
 var shake_on := true
+## Effects level: 0 = shake and film grade, 1 = film grade only, 2 = neither.
+var fx_level := 0
+var post: ColorRect
 ## Best arena wave reached on this device.
 var arena_best := 0
 ## The captain's chosen paint (index into ShipArt.PAINTS, -1 for the seat's colour).
@@ -52,6 +55,17 @@ func _ready() -> void:
 	view = WorldView.new()
 	add_child(view)
 	starfield.view = view
+	# A film grade over the world (not over the menus and HUD).
+	var post_layer := CanvasLayer.new()
+	post_layer.layer = 5
+	add_child(post_layer)
+	post = ColorRect.new()
+	post.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pm := ShaderMaterial.new()
+	pm.shader = preload("res://assets/shaders/post.gdshader")
+	post.material = pm
+	post_layer.add_child(post)
 	var ui := CanvasLayer.new()
 	ui.layer = 10
 	add_child(ui)
@@ -94,9 +108,8 @@ func _ready() -> void:
 	menu.sound_toggled.connect(_cycle_sound)
 	menu.difficulty_toggled.connect(_cycle_difficulty)
 	menu.shake_toggled.connect(func():
-		shake_on = not shake_on
-		view.shake_scale = 1.0 if shake_on else 0.0
-		menu.set_shake_label(_shake_text())
+		fx_level = (fx_level + 1) % 3
+		_apply_fx()
 		_save_settings())
 	menu.online_pressed.connect(func():
 		menu.hide()
@@ -129,8 +142,7 @@ func _ready() -> void:
 	menu.set_controls_label(_controls_text())
 	menu.set_sound_label(_sound_text())
 	menu.set_difficulty_label(_difficulty_text())
-	menu.set_shake_label(_shake_text())
-	view.shake_scale = 1.0 if shake_on else 0.0
+	_apply_fx()
 	_web_params()
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -720,8 +732,15 @@ func _sound_text() -> String:
 	return "Sound: music and effects" if music_on else "Sound: effects only"
 
 
+func _apply_fx() -> void:
+	shake_on = fx_level == 0
+	view.shake_scale = 1.0 if shake_on else 0.0
+	post.visible = fx_level < 2
+	menu.set_shake_label(_shake_text())
+
+
 func _shake_text() -> String:
-	return "Screen shake: On" if shake_on else "Screen shake: Off"
+	return ["Effects: shake and film grain", "Effects: film grain, no shake", "Effects: off"][fx_level]
 
 
 func _controls_text() -> String:
@@ -970,7 +989,7 @@ func _handle_events(events: Array) -> void:
 				shipyard._refresh()
 				_save()
 			"blueprint":
-				hud.message("Blueprint recovered: %s. Dock to build it." % Parts.display_name(e.part), Color(0.4, 1.0, 1.0), 6.0)
+				hud.message("Blueprint recovered: %s. Dock to build it." % Parts.display_name(e.part), Color(0.45, 0.92, 0.86), 6.0)
 				_save()
 			"died":
 				if e.player == me:
@@ -1059,7 +1078,7 @@ func _read_save() -> Dictionary:
 func _save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "music": music_on, "difficulty": difficulty, "relay": relay_url, "shake": shake_on, "paint": paint, "arena_best": arena_best}))
+		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "music": music_on, "difficulty": difficulty, "relay": relay_url, "shake": shake_on, "fx": fx_level, "paint": paint, "arena_best": arena_best}))
 
 
 func _load_settings() -> void:
@@ -1073,6 +1092,7 @@ func _load_settings() -> void:
 		music_on = bool(data.get("music", true))
 		difficulty = clampi(int(data.get("difficulty", 1)), 0, 2)
 		shake_on = bool(data.get("shake", true))
+		fx_level = clampi(int(data.get("fx", 0 if shake_on else 1)), 0, 2)
 		paint = clampi(int(data.get("paint", -1)), -1, ShipArt.PAINTS.size() - 1)
 		arena_best = int(data.get("arena_best", 0))
 		relay_url = str(data.get("relay", relay_url))

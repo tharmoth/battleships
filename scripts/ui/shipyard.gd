@@ -220,7 +220,7 @@ func _refresh_job() -> void:
 	job_button.visible = not c.is_empty() and int(c.have) == 0
 	if c.is_empty():
 		return
-	var head := "[color=#8cd9ff][b]STATION JOB[/b][/color]   pays [color=#ffd95a]%d[/color] scrap" % int(c.reward)
+	var head := "[color=#9fc9c6][b]STATION JOB[/b][/color]   pays [color=#ffd95a]%d[/color] scrap" % int(c.reward)
 	var body := SimWorld.contract_text(c)
 	if int(c.need) > 1:
 		body += "   (%d / %d)" % [int(c.have), int(c.need)]
@@ -305,7 +305,7 @@ func _open_share() -> void:
 		share_panel.custom_minimum_size = Vector2(620, 0)
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(0.03, 0.05, 0.09, 0.97)
-		sb.border_color = Color(0.3, 0.9, 1.0, 0.6)
+		sb.border_color = Color(0.45, 0.8, 0.78, 0.6)
 		sb.set_border_width_all(2)
 		sb.set_content_margin_all(18)
 		share_panel.add_theme_stylebox_override("panel", sb)
@@ -424,7 +424,7 @@ func _refresh() -> void:
 	var diff := ShipDesign.cost(d) - ShipDesign.cost(owned)
 	var errs := ShipDesign.errors(d, world.unlocks, true, world.max_cells())
 	var lines: Array[String] = []
-	lines.append("[b][color=#4de6ff]SHIP[/color][/b]   %d / %d parts" % [d.size(), world.max_cells()])
+	lines.append("[b][color=#73ccc7]SHIP[/color][/b]   %d / %d parts" % [d.size(), world.max_cells()])
 	lines.append("Top speed   [b]%d[/b]" % int(st.top_speed))
 	lines.append("Turn rate   [b]%d°/s[/b]" % int(rad_to_deg(st.turn)))
 	lines.append("Mass        %.1f" % st.mass)
@@ -466,7 +466,7 @@ func _refresh() -> void:
 		lines.append("[color=#ffd95a]• Weapons and engines use more energy than you make. Add a reactor or battery.[/color]")
 	if report != "":
 		lines.append("")
-		lines.append("[color=#9fd8ff]%s[/color]" % report)
+		lines.append("[color=#a8cfcc]%s[/color]" % report)
 	if notice != "":
 		lines.append("[color=#ff7766]%s[/color]" % notice)
 	stats_label.text = "\n".join(lines)

@@ -129,8 +129,8 @@ func on_events(events: Array) -> void:
 				if e.player == me:
 					fx.text(p, "+%d" % e.value, Color(1.0, 0.85, 0.3))
 			"blueprint":
-				fx.text(p, "BLUEPRINT: " + Parts.display_name(e.part), Color(0.4, 1.0, 1.0), 2.5)
-				fx.ring(p, 10.0, 160.0, 0.8, Color(0.4, 1.0, 1.0))
+				fx.text(p, "BLUEPRINT: " + Parts.display_name(e.part), Color(0.45, 0.92, 0.86), 2.5)
+				fx.ring(p, 10.0, 160.0, 0.8, Color(0.45, 0.92, 0.86))
 			"rock_hit":
 				if near:
 					fx.sparks(p, 2, Color(0.75, 0.68, 0.6))
@@ -182,7 +182,7 @@ func _draw_world() -> void:
 			if s.kind == "wreck":
 				var has_bp := s.blueprint != ""
 				draw_string(font, s.pos + Vector2(-70, -s.radius - 12), "DERELICT  ?" if has_bp else "DERELICT", HORIZONTAL_ALIGNMENT_CENTER, 140, 12,
-					Color(0.4, 1.0, 1.0, 0.7) if has_bp else Color(0.7, 0.7, 0.75, 0.6))
+					Color(0.45, 0.92, 0.86, 0.7) if has_bp else Color(0.7, 0.7, 0.75, 0.6))
 			elif s.kind == "boss" or s.team == 1:
 				_draw_health(s)
 				if s.name == "Warlord":
@@ -227,35 +227,72 @@ func _draw_health(s: SimShip) -> void:
 
 
 func _draw_station() -> void:
-	var tint := Color(0.3, 0.9, 1.0)
-	# Safe zone and docking ring.
-	draw_arc(Vector2.ZERO, SimWorld.SAFE_RADIUS, 0, TAU, 128, Color(tint, 0.06), 2.0)
+	var amber := UiTheme.ACCENT
+	var metal := Color(0.2, 0.205, 0.21)
+	var dark := Color(0.09, 0.09, 0.095)
+	var hi := Color(0.38, 0.38, 0.37)
+	# Safe zone and docking ring: faint, like a traffic-control overlay.
+	draw_arc(Vector2.ZERO, SimWorld.SAFE_RADIUS, 0, TAU, 128, Color(amber, 0.05), 2.0)
 	var dash := 48
 	for i in dash:
 		var a0 := TAU * i / dash + t * 0.1
-		draw_arc(Vector2.ZERO, SimWorld.DOCK_RADIUS, a0, a0 + TAU / dash * 0.5, 4, Color(tint, 0.35), 2.0)
-	# Arms.
+		draw_arc(Vector2.ZERO, SimWorld.DOCK_RADIUS, a0, a0 + TAU / dash * 0.35, 4, Color(amber, 0.28), 2.0)
+	# Long solar wings on a fixed spine.
+	for side in [-1.0, 1.0]:
+		for k in 3:
+			var x0: float = side * (80.0 + 64.0 * k)
+			var r := Rect2(Vector2(minf(x0, x0 + side * 56.0), -262), Vector2(56, 34))
+			draw_rect(r, Color(0.1, 0.12, 0.15))
+			for j in 4:
+				draw_line(Vector2(r.position.x, r.position.y + 8.5 * j), Vector2(r.end.x, r.position.y + 8.5 * j), Color(0.2, 0.24, 0.28), 1.0)
+			draw_rect(r, Color(0.3, 0.32, 0.34), false, 1.0)
+	draw_rect(Rect2(-280, -247, 560, 4), metal)
+	draw_rect(Rect2(-4, -247, 8, 185), metal)
+	# Truss arms out to the docking modules, turning slowly.
 	for i in 4:
 		var a := t * 0.15 + TAU * i / 4.0
 		var dir := Vector2(cos(a), sin(a))
 		var p := dir.orthogonal()
-		var pts := PackedVector2Array([dir * 40 + p * 10, dir * 150 + p * 7, dir * 150 - p * 7, dir * 40 - p * 10])
-		draw_colored_polygon(pts, Color(0.08, 0.12, 0.18))
-		pts.append(pts[0])
-		draw_polyline(pts, Color(tint, 0.7), 1.5)
-		draw_rect(Rect2(dir * 165 - Vector2(14, 14), Vector2(28, 28)), Color(0.08, 0.12, 0.18))
-		draw_rect(Rect2(dir * 165 - Vector2(14, 14), Vector2(28, 28)), Color(tint, 0.8), false, 1.5)
-		var blink := 0.5 + 0.5 * sin(t * 3.0 + i)
-		draw_circle(dir * 165, 4.0, Color(1.0, 0.9, 0.5, blink))
-	# Rings.
-	draw_circle(Vector2.ZERO, 62, Color(0.05, 0.08, 0.13))
-	draw_arc(Vector2.ZERO, 62, 0, TAU, 48, Color(tint, 0.9), 2.5)
-	for i in 6:
-		var a := -t * 0.4 + TAU * i / 6.0
-		draw_arc(Vector2.ZERO, 46, a, a + 0.7, 8, Color(tint, 0.7), 4.0)
-	draw_circle(Vector2.ZERO, 22, Color(tint, 0.25 + 0.1 * sin(t * 2.0)))
-	draw_circle(Vector2.ZERO, 10, Color(0.8, 1.0, 1.0, 0.9))
-	draw_string(font, Vector2(-60, 96), "HOME STATION", HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color(tint, 0.6))
+		var e0 := dir * 66.0
+		var e1 := dir * 150.0
+		draw_line(e0 + p * 7, e1 + p * 6, hi, 2.0)
+		draw_line(e0 - p * 7, e1 - p * 6, hi, 2.0)
+		for k in 6:
+			var u := float(k) / 6.0
+			var u2 := float(k + 1) / 6.0
+			var w := lerpf(7.0, 6.0, u)
+			draw_line(e0.lerp(e1, u) + p * w, e0.lerp(e1, u2) - p * w, Color(hi, 0.6), 1.0)
+		# Docking module: a plated block with a lit bay and nav lights.
+		var c := dir * 168.0
+		var box := PackedVector2Array([c + dir * 18 + p * 16, c + dir * 18 - p * 16, c - dir * 18 - p * 16, c - dir * 18 + p * 16])
+		draw_colored_polygon(box, metal)
+		box.append(box[0])
+		draw_polyline(box, dark, 2.0)
+		draw_line(c - dir * 18 + p * 16, c + dir * 18 + p * 16, hi, 1.0)
+		var bay := PackedVector2Array([c + dir * 18 + p * 8, c + dir * 18 - p * 8, c + dir * 8 - p * 8, c + dir * 8 + p * 8])
+		draw_colored_polygon(bay, Color(amber, 0.35 + 0.1 * sin(t * 2.0 + i)))
+		var blink := 1.0 if fmod(t * 0.8 + i * 0.25, 1.0) < 0.12 else 0.15
+		draw_circle(c + dir * 20 + p * 17, 2.5, Color(1.0, 0.25, 0.2, blink))
+		draw_circle(c + dir * 20 - p * 17, 2.5, Color(0.3, 1.0, 0.45, blink))
+	# The habitat drum: a spinning ring of plated segments with lit windows.
+	draw_circle(Vector2.ZERO, 66, dark)
+	var segs := 16
+	for i in segs:
+		var a0 := -t * 0.3 + TAU * i / segs
+		var a1 := a0 + TAU / segs * 0.9
+		draw_arc(Vector2.ZERO, 58, a0, a1, 6, metal, 14.0)
+		if (i * 7) % 3 != 0:
+			draw_arc(Vector2.ZERO, 58, a0 + 0.08, a1 - 0.08, 4, Color(1.0, 0.82, 0.5, 0.55), 2.0)
+	draw_arc(Vector2.ZERO, 66, 0, TAU, 64, hi, 1.5)
+	draw_arc(Vector2.ZERO, 50, 0, TAU, 64, Color(0.05, 0.05, 0.05), 2.0)
+	# Spokes and hub.
+	for i in 3:
+		var a := -t * 0.3 + TAU * i / 3.0
+		draw_line(Vector2.from_angle(a) * 20.0, Vector2.from_angle(a) * 50.0, metal, 5.0)
+	draw_circle(Vector2.ZERO, 22, metal)
+	draw_arc(Vector2.ZERO, 22, 0, TAU, 32, hi, 1.5)
+	draw_circle(Vector2.ZERO, 9, Color(amber, 0.55 + 0.15 * sin(t * 2.0)))
+	draw_string(font, Vector2(-80, 100), "KESTREL-9 STATION", HORIZONTAL_ALIGNMENT_CENTER, 160, 12, Color(amber, 0.55))
 
 
 ## A survey beacon for the station's job: a blinking buoy with a capture ring.
@@ -266,7 +303,7 @@ func _draw_beacon(vis: Rect2) -> void:
 	var at := Vector2(float(c.x), float(c.y))
 	if not vis.grow(300.0).has_point(at):
 		return
-	var col := Color(0.55, 0.85, 1.0)
+	var col := Color(0.62, 0.78, 0.8)
 	var ring := 260.0
 	var dash := 36
 	for i in dash:
@@ -287,7 +324,7 @@ func _draw_pickup(p: SimPickup) -> void:
 	if p.kind == "blueprint":
 		var r := 11.0 + 2.0 * sin(t * 5.0)
 		draw_rect(Rect2(p.pos - Vector2(r, r), Vector2(r, r) * 2), Color(0.05, 0.2, 0.25, 0.8))
-		draw_rect(Rect2(p.pos - Vector2(r, r), Vector2(r, r) * 2), Color(0.4, 1.0, 1.0), false, 2.0)
+		draw_rect(Rect2(p.pos - Vector2(r, r), Vector2(r, r) * 2), Color(0.45, 0.92, 0.86), false, 2.0)
 		draw_string(font, p.pos + Vector2(-6, 6), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.6, 1, 1))
 		return
 	var size := 3.0 + minf(float(p.value), 12.0) * 0.45
@@ -312,11 +349,11 @@ func _draw_shot(sh: SimShot) -> void:
 			draw_line(sh.pos - dir * 10.0, sh.pos + dir * 4.0, rcol, 4.0)
 			draw_circle(sh.pos - dir * 11.0, 3.0, Color(1.0, 0.9, 0.5, 0.8))
 		"rail":
-			var rc := Color(0.6, 0.9, 1.0) if sh.team == 0 else Color(1.0, 0.6, 0.9)
+			var rc := Color(0.66, 0.84, 0.82) if sh.team == 0 else Color(1.0, 0.6, 0.9)
 			draw_line(sh.pos - dir * 70.0, sh.pos, Color(rc, 0.35), 5.0)
 			draw_line(sh.pos - dir * 40.0, sh.pos, rc, 2.5)
 		"ion":
-			var ic := Color(0.5, 0.8, 1.0) if sh.team == 0 else Color(0.8, 0.5, 1.0)
+			var ic := Color(0.55, 0.78, 0.8) if sh.team == 0 else Color(0.8, 0.5, 1.0)
 			draw_circle(sh.pos, 5.0, Color(ic, 0.3))
 			draw_circle(sh.pos, 2.5, ic.lightened(0.4))
 			draw_line(sh.pos - dir * 14.0, sh.pos, Color(ic, 0.5), 2.0)
