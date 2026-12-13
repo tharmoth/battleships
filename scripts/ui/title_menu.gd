@@ -17,6 +17,7 @@ var buttons: VBoxContainer
 var title: Label
 var subtitle: Label
 var footer: Label
+var card: PanelContainer
 var t := 0.0
 var showcase: Dictionary = {}
 var paused_mode := false
@@ -48,13 +49,26 @@ func _ready() -> void:
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, 100)
 	v.add_child(spacer)
+	# A dark card behind the buttons so the station and showcase ship don't fight them.
+	card = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.02, 0.03, 0.06, 0.82)
+	sb.border_color = Color(UiTheme.ACCENT, 0.25)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(14)
+	card.add_theme_stylebox_override("panel", sb)
+	v.add_child(card)
+	var inner := VBoxContainer.new()
+	inner.add_theme_constant_override("separation", 10)
+	card.add_child(inner)
 	buttons = VBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 8)
-	v.add_child(buttons)
+	inner.add_child(buttons)
 	footer = UiTheme.label("", 13, UiTheme.MUTED)
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(footer)
+	inner.add_child(footer)
 	var r := SimRng.new(Time.get_ticks_usec())
 	showcase = EnemyDesigner.build(r, 260, 3.0, "raider")
 
@@ -159,8 +173,9 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45 if paused_mode else 0.25))
 	if paused_mode:
 		return
-	var c := size * 0.5 + Vector2(0, -50)
-	draw_set_transform(c, sin(t * 0.4) * 0.15, Vector2.ONE * 1.15)
+	# Float the showcase ship in the gap between the subtitle and the menu card.
+	var c := Vector2(size.x * 0.5, card.get_global_rect().position.y - 62.0)
+	draw_set_transform(c, PI * 0.5 + sin(t * 0.4) * 0.12, Vector2.ONE * 0.75)
 	ShipArt.draw_design(self, showcase, Vector2.ZERO, 1.0, t, 1)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
