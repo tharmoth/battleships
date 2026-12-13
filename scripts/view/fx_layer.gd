@@ -112,6 +112,20 @@ func step(delta: float) -> void:
 				_add(sh.pos - sh.vel.normalized() * 10.0, -sh.vel * 0.15, 0.25, Color(1.0, 0.7, 0.4, 0.7), 2.0)
 			if sh.kind == "missile" and randf() < 0.8:
 				_add(sh.pos - sh.vel.normalized() * 6.0, -sh.vel * 0.1, 0.35, Color(1.0, 0.6, 0.9, 0.7), 2.5)
+		# Exhaust: a short smoky wake behind every burning engine on screen.
+		var vis: Rect2 = view._visible_rect().grow(200.0)
+		for s in view.world.ships:
+			if not s.burning or not vis.has_point(s.pos):
+				continue
+			var heat := clampf(s.thrust, 0.0, 1.0) * (1.8 if s.boost else 1.0)
+			var chance := delta * 22.0 * heat
+			var hot := Color(1.0, 0.6, 0.3, 0.5) if s.team != 0 else Color(0.6, 0.85, 1.0, 0.45)
+			for c in s.cells:
+				if s.cells[c].id != "engine" or randf() > chance:
+					continue
+				var p := VMath.to_world(s.pos, s.f, (Vector2(c) - s.com + Vector2(0, 0.8)) * Parts.CELL)
+				var back: Vector2 = -s.f * randf_range(90.0, 160.0) + Vector2(randf_range(-20, 20), randf_range(-20, 20))
+				_add(p, s.vel * 0.6 + back, randf_range(0.35, 0.6), hot, -6.0)
 	_decay(beams, 2, delta)
 	_decay(rings, 3, delta)
 	_decay(texts, 2, delta)
