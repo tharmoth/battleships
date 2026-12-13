@@ -295,6 +295,8 @@ func _refresh_job() -> void:
 	var c: Dictionary = world.contract
 	job_label.visible = not c.is_empty()
 	job_button.visible = not c.is_empty() and int(c.have) == 0 and world.escort.is_empty()
+	var fee := mini(SimContracts.skip_fee(world), maxi(world.bank, 0))
+	job_button.text = "Ask for another job" + ("  (costs %d)" % fee if fee > 0 else "")
 	if c.is_empty():
 		return
 	var head := "[color=#9fc9c6][b]STATION JOB[/b][/color]   pays [color=#ffd95a]%d[/color] scrap" % SimContracts.payout(world)

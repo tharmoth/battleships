@@ -124,7 +124,8 @@ On your first campaign, a **Goal** panel walks you through these steps.
 - **Station jobs**: the station always posts one job (destroy raiders, break
   asteroids, reach a survey beacon, claim an ace's bounty, escort a freighter to its
   jump point through two ambushes, or tow derelicts home). Finish it and dock to
-  collect the pay. Don't like the job? Ask for another in the shipyard before you start it.
+  collect the pay. Don't like the job? Ask for another in the shipyard before you start it
+  (the office keeps a tenth of the pay of the job you turn down).
 - **Station upgrades**: one-off purchases in the shipyard once the bank fills up: a
   Scanner array (radar +40%, derelicts and outposts flagged from twice as far), a
   Salvage crane (+50% for towed hulks), a Refinery (+20% on every load docked), a

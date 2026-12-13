@@ -90,11 +90,19 @@ static func payout(world: SimWorld) -> int:
 	return reward * 3 / 2 if "bounty" in world.upgrades else reward
 
 
+## What turning down the posted job costs.
+static func skip_fee(world: SimWorld) -> int:
+	return int(world.contract.get("reward", 0)) / 10
+
+
 ## Turns down the posted job for another (only before any progress is made).
 static func skip(world: SimWorld, p: int) -> void:
 	# Not mid-job: no progress made, and no freighter out with another captain.
 	if int(world.contract.get("have", 0)) > 0 or not world.escort.is_empty():
 		return
+	# The office charges a tenth of the job turned down (whatever the bank can spare),
+	# so rerolling for the fattest job isn't free.
+	world.bank -= mini(skip_fee(world), maxi(world.bank, 0))
 	world.contract_skips += 1
 	post(world)
 	world.events.append({"t": "contract_new", "player": p})
