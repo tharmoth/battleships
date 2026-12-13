@@ -232,6 +232,7 @@ func _debug_args() -> void:
 				world.bank = int(a.substr(7))
 			elif a == "--unlock-all":
 				world.unlocks = Parts.ORDER.duplicate()
+				world.totals.kills = maxi(int(world.totals.kills), 5)
 			elif a == "--hulk":
 				shipyard.hulk = ShipDesign.to_array(EnemyDesigner.build(world.rng, 260, 1.5, "raider"))
 			elif a.begins_with("--job="):
