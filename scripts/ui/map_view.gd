@@ -66,6 +66,12 @@ func _draw() -> void:
 			continue
 		var col: Color = EnemyDesigner.FACTIONS[world.faction_at(sc)].tint
 		draw_rect(r.grow(-1.0), Color(col, 0.13))
+		if world.nebula_at(sc):
+			# Hatched: a nebula you've been through.
+			var n := 6
+			for j in n:
+				var u := r.position + Vector2(r.size.x * (j + 0.5) / n, 0)
+				draw_line(u, u + Vector2(-r.size.x / n, r.size.y), Color(0.6, 0.6, 0.55, 0.25), 1.0)
 	# Danger bands.
 	for i in DANGER.size():
 		var rr := (SimWorld.SAFE_RADIUS + i * SimWorld.TIER_DIST) * k
@@ -168,4 +174,4 @@ func _draw() -> void:
 		draw_rect(Rect2(x, y - 10, 12, 12), Color(fd.tint, 0.6))
 		draw_string(font, Vector2(x + 18, y), fd.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(fd.tint, 0.9))
 		x += 120.0
-	draw_string(font, Vector2(x, y), "Shaded squares: space you have explored", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTheme.MUTED)
+	draw_string(font, Vector2(x, y), "Shaded squares: space you have explored (hatched: nebula)", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTheme.MUTED)
