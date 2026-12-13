@@ -109,7 +109,8 @@ func _draw() -> void:
 		_bar(Vector2(x, y + 20), 160, s.energy / cap, Color(0.96, 0.72, 0.3), "ENERGY %d" % int(s.energy))
 		var sm: float = s.stats.shield
 		if sm > 0.0:
-			_bar(Vector2(x, y + 40), 160, s.shield / sm, Color(0.45, 0.8, 0.85), "SHIELD %d" % int(s.shield))
+			var stormy := world.storm_at_pos(s.pos)
+			_bar(Vector2(x, y + 40), 160, s.shield / sm, Color(0.6, 0.55, 1.0) if stormy else Color(0.45, 0.8, 0.85), "SHIELD DOWN: STORM" if stormy and s.shield < sm * 0.5 else "SHIELD %d" % int(s.shield))
 		else:
 			draw_string(font, Vector2(x, y + 51), "no shield", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.5, 0.55, 0.65))
 		var cargo_text := "CARGO  %d scrap" % s.scrap
