@@ -217,7 +217,8 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 	for i in players.size():
 		_control_player(i, inputs[i] if i < inputs.size() else null)
 	SimDrones.step(self)
-	for s in ships:
+	# Over a copy: a mine that goes off mid-loop mustn't make the next ship miss its turn.
+	for s in ships.duplicate():
 		if not s.alive:
 			continue
 		if s.kind == "drone":
@@ -354,6 +355,10 @@ func _apply_action(a: Dictionary) -> void:
 				s.tow = -1
 				_remove_ship(s)
 			pl.ship_id = -1
+			# A merc hired but never flown goes back on the board, fee refunded.
+			if int(pl.get("wing", 0)) > 0:
+				bank += SimWingman.fee_for(int(pl.wing))
+				pl["wing"] = 0
 			if pl.state != "docked":
 				pl.state = "docked"
 				events.append({"t": "captain_left", "player": p})
@@ -406,7 +411,7 @@ func _nearest_enemy_to(p: Vector2, team: int, max_dist: float) -> int:
 	var best := -1
 	var bd := max_dist * max_dist
 	for o in ships:
-		if o.alive and o.team == team and o.kind != "wreck":
+		if o.alive and o.team == team and o.kind != "wreck" and o.kind != "mine":
 			var d := (o.pos - p).length_squared()
 			if d < bd:
 				bd = d
@@ -983,7 +988,10 @@ func _destroy_cell(o: SimShip, c: Vector2i, source: int) -> void:
 	events.append({"t": "explode", "pos": wp, "size": 1.0 if part != "reactor" else 2.2, "team": o.team, "part": part})
 	if o.team == 1:
 		_drop_scrap(wp, o.vel, int(float(d.cost) * DROP_DESTROYED + rng.rand_float()))
-	if d.has("explode"):
+	if o.kind == "mine" and o.ai.has("ttl"):
+		# A laid mine shot out carries the same light charge as one going off.
+		pending_blasts.append([wp, 60.0, 26.0, 1, source])
+	elif d.has("explode"):
 		var ex: Array = d.explode
 		pending_blasts.append([wp, float(ex[0]), float(ex[1]), -1, source])
 
@@ -1837,7 +1845,7 @@ func profile() -> Dictionary:
 	var wings: Array = []
 	for pl in players:
 		designs.append(ShipDesign.to_array(pl.design))
-		wings.append(bool(pl.get("wing", false)))
+		wings.append(int(pl.get("wing", 0)))
 	return {"seed": seed_value, "bank": bank, "unlocks": unlocks.duplicate(),
 		"boss_defeated": boss_defeated, "designs": designs, "totals": totals.duplicate(), "difficulty": difficulty,
 		"boss_level": boss_level, "boss_x": boss_pos.x, "boss_y": boss_pos.y,
@@ -1891,7 +1899,7 @@ func load_profile(p: Dictionary) -> void:
 			players[i].design = d
 	var wings := _arr(p, "wings")
 	for i in mini(wings.size(), players.size()):
-		players[i]["wing"] = bool(wings[i]) and not arena
+		players[i]["wing"] = 0 if arena else maxi(int(wings[i]), 0)
 	var t := _dict(p, "totals")
 	for k in totals:
 		totals[k] = int(t.get(k, 0))

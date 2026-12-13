@@ -148,7 +148,9 @@ static func _keep_hunting(world: SimWorld) -> void:
 static func _spawn_wave(world: SimWorld, who: SimShip) -> void:
 	var n := world.wave
 	var t := tier(n)
-	var rng := world.rng
+	# Each wave rolls its own dice from the seed, so a wave is the same however the
+	# last one went (what makes a daily challenge the same for everyone).
+	var rng := SimRng.new(SimRng.hash3(world.seed_value ^ 0xA2E4, n, 0))
 	var faction: String = FACTION_ORDER[(n - 1) % FACTION_ORDER.size()]
 	var a0 := rng.range_f(0.0, 6.28)
 	var k := count(n)

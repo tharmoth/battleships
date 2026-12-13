@@ -229,7 +229,7 @@ func _buy_upgrade() -> void:
 
 ## The merc board: shown once the captain has a few kills to their name.
 func _refresh_wing() -> void:
-	var hired: bool = world.players[me].get("wing", false)
+	var hired: bool = int(world.players[me].get("wing", 0)) > 0
 	wing_button.visible = not world.arena and (hired or int(world.totals.get("kills", 0)) >= 5)
 	if not wing_button.visible:
 		return
@@ -309,6 +309,8 @@ func _build_palette() -> void:
 		var d := Parts.get_def(id)
 		if b.locked and id in world.banned:
 			b.text = "        %s: banned" % Parts.display_name(id)
+			b.disabled = true
+			b.tooltip_text = "Struck off by today's rule."
 		elif b.locked:
 			b.text = "        Locked: find plans"
 			b.disabled = true

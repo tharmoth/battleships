@@ -1594,11 +1594,11 @@ func test_a_hired_wingman_flies_fights_and_goes_home() -> void:
 	w.step([], [{"type": "hire_wingman", "player": 0}])
 	var fee := SimWingman.fee(w, 0)
 	check_eq(w.bank, 500 - fee, "fee paid")
-	check(w.players[0].wing, "hired")
+	check(int(w.players[0].wing) > 0, "hired")
 	w.step([], [{"type": "hire_wingman", "player": 0}])
 	check_eq(w.bank, 500 - fee, "no double hire")
 	w.step([], [{"type": "launch", "player": 0, "design": []}])
-	check(not w.players[0].wing, "used up on launch")
+	check_eq(int(w.players[0].wing), 0, "used up on launch")
 	var wing: SimShip = null
 	for s in w.ships:
 		if s.kind == "wingman":
@@ -1689,3 +1689,50 @@ func test_minelayers_sow_a_few_mines_that_run_down() -> void:
 	for i in 300:
 		w.step([], [])
 	check(not r.ai.get("layer", false), "low-tier raiders aren't minelayers")
+
+
+func test_arena_waves_are_the_same_however_the_last_went() -> void:
+	# Two runs of the same seed: one fights messily (scrap rolls use world.rng), one
+	# doesn't. Wave 2 must be built the same either way.
+	var designs := []
+	for run in 2:
+		var w := SimWorld.new(SimArena.daily_seed(5))
+		w.add_player("A")
+		SimArena.setup_daily(w, 5)
+		w.step([], [{"type": "launch", "player": 0, "design": []}])
+		var me := w.player_ship(0)
+		var got := []
+		for i in 6000:
+			me.pos = Vector2(0, -(SimWorld.SAFE_RADIUS + 400.0))
+			me.vel = Vector2.ZERO
+			var before := w.wave
+			w.step([], [])
+			if run == 1:
+				w.rng.rand_float()
+			# Clear each wave by hand once it arrives.
+			if w.wave != before:
+				var sizes := []
+				for s in w.ships:
+					if s.team == 1 and s.sector == SimArena.SECTOR:
+						sizes.append(s.cells.size())
+				got.append(sizes)
+				for s in w.ships.duplicate():
+					if s.team == 1 and s.sector == SimArena.SECTOR:
+						w._kill(s)
+			if got.size() >= 3:
+				break
+		designs.append(got)
+	check(designs[0].size() >= 3, "three waves came")
+	check_eq(designs[0], designs[1], "same waves")
+
+
+func test_a_merc_hired_by_a_departing_captain_is_refunded() -> void:
+	var w := SimWorld.new(9)
+	w.add_player("A")
+	w.add_player("B")
+	w.bank = 400
+	w.step([], [{"type": "hire_wingman", "player": 1}])
+	check(w.bank < 400, "paid")
+	w.step([], [{"type": "leave", "player": 1}])
+	check_eq(w.bank, 400, "refunded")
+	check_eq(int(w.players[1].wing), 0)

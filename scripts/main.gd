@@ -241,7 +241,7 @@ func _debug_args() -> void:
 						break
 					SimContracts.skip(world, me)
 		if "--wingman" in args:
-			world.players[me]["wing"] = true
+			world.players[me]["wing"] = SimWingman.budget(world, me)
 		_sync_screens(true)
 		if "--share" in args:
 			shipyard._open_share.call_deferred()
@@ -617,12 +617,17 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func _start(resume: bool) -> void:
 	daily_day = -1
-	# The old campaign is kept once, in case starting over was a mistake.
+	# The old campaign is kept, in case starting over was a mistake: the backup holds
+	# whichever campaign has the most flying time, so starting over twice keeps it.
 	if not resume and FileAccess.file_exists(SAVE_PATH):
 		var old := FileAccess.get_file_as_string(SAVE_PATH)
-		var bak := FileAccess.open(SAVE_PATH + ".bak", FileAccess.WRITE)
-		if bak != null and old != "":
-			bak.store_string(old)
+		var prev = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH + ".bak")) if FileAccess.file_exists(SAVE_PATH + ".bak") else null
+		var cur = JSON.parse_string(old)
+		var ft := func(d) -> int: return int(SimWorld._dict(d, "totals").get("flight_ticks", 0)) if d is Dictionary else -1
+		if old != "" and ft.call(cur) >= ft.call(prev):
+			var bak := FileAccess.open(SAVE_PATH + ".bak", FileAccess.WRITE)
+			if bak != null:
+				bak.store_string(old)
 	var prof := _read_save() if resume else {}
 	var world_seed := int(prof.get("seed", 0))
 	if world_seed == 0:

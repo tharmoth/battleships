@@ -21,18 +21,25 @@ static func budget(world: SimWorld, p: int) -> int:
 
 ## What the board charges for one sortie.
 static func fee(world: SimWorld, p: int) -> int:
-	return 40 + budget(world, p) / 4
+	return fee_for(budget(world, p))
+
+
+static func fee_for(b: int) -> int:
+	return 40 + b / 4
 
 
 static func hire(world: SimWorld, p: int) -> void:
 	var pl: Dictionary = world.players[p]
-	if world.arena or pl.state != "docked" or pl.get("wing", false):
+	if world.arena or pl.state != "docked" or int(pl.get("wing", 0)) > 0:
 		return
-	var f := fee(world, p)
+	# The merc is sized (and priced) to the ship the captain has now; "wing" keeps
+	# that budget until launch.
+	var b := budget(world, p)
+	var f := fee_for(b)
 	if world.bank < f:
 		return
 	world.bank -= f
-	pl["wing"] = true
+	pl["wing"] = b
 	world.totals.wings = int(world.totals.get("wings", 0)) + 1
 	world.events.append({"t": "wing_hired", "player": p, "fee": f})
 
@@ -40,10 +47,10 @@ static func hire(world: SimWorld, p: int) -> void:
 ## Called when captain p launches: their hired merc launches with them.
 static func on_launch(world: SimWorld, p: int, lead: SimShip) -> void:
 	var pl: Dictionary = world.players[p]
-	if not pl.get("wing", false):
+	if int(pl.get("wing", 0)) <= 0:
 		return
-	pl["wing"] = false
-	var b := budget(world, p)
+	var b := maxi(int(pl.wing), 150)
+	pl["wing"] = 0
 	var tier := clampf(float(b) / 200.0, 1.2, 4.0)
 	# The board sends its best-armed merc of a few: corsair-built, quick and gun-heavy.
 	var design := {}
@@ -102,7 +109,7 @@ static func think(world: SimWorld, s: SimShip) -> void:
 		elif tgt == null:
 			var bd := ENGAGE * ENGAGE
 			for o in world.ships:
-				if o.alive and o.team == 1 and o.kind != "wreck":
+				if o.alive and o.team == 1 and o.kind != "wreck" and o.kind != "mine":
 					var d := (o.pos - lead.pos).length_squared()
 					if d < bd:
 						bd = d

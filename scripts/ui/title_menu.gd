@@ -31,6 +31,7 @@ var arena := false
 var has_save := false
 ## "New campaign" was pressed once over a save: the next press really starts over.
 var confirm_new := false
+var new_button: Button
 ## Today's daily challenge button text.
 var daily_label := "Daily challenge"
 var controls_label := "Controls: Twin-stick"
@@ -151,7 +152,8 @@ func _rebuild() -> void:
 	else:
 		if has_save:
 			buttons.add_child(_big("Continue campaign  [C]", func(): continue_pressed.emit()))
-		buttons.add_child(_big("Really start over? Press again  [N]" if confirm_new else "New campaign  [N]", _new_pressed))
+		new_button = _big("Really start over? Press again  [N]" if confirm_new else "New campaign  [N]", _new_pressed)
+		buttons.add_child(new_button)
 		buttons.add_child(_big("Online co-op  [O]", func(): online_pressed.emit()))
 		buttons.add_child(_pair("Arena: survive the waves  [A]", arena_pressed, daily_label + "  [D]", daily_pressed))
 		if has_save:
@@ -165,8 +167,13 @@ func _rebuild() -> void:
 ## Starting over replaces the saved campaign, so with a save it takes two presses.
 func _new_pressed() -> void:
 	if has_save and not confirm_new:
+		var pad := get_viewport().gui_get_focus_owner() != null
 		confirm_new = true
 		_rebuild()
+		# A gamepad stays on the button, so pressing again confirms.
+		if pad and new_button != null:
+			new_button.focus_mode = Control.FOCUS_ALL
+			new_button.grab_focus.call_deferred()
 		summary_note("Starting over replaces your saved campaign.")
 		return
 	new_game_pressed.emit()
