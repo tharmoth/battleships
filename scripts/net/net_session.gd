@@ -224,6 +224,9 @@ func step() -> void:
 			var b: Dictionary = (a as Dictionary).duplicate()
 			b["player"] = i
 			acts.append(b)
+		# Everyone drops a departed captain on the same tick, so their ship goes too.
+		if dropped.has(s) and int(dropped[s]) == t:
+			acts.append({"type": "leave", "player": i})
 	inputs.erase(t)
 	world.step(ins, acts)
 	if world.tick % HASH_EVERY == 0:

@@ -340,6 +340,17 @@ func _apply_action(a: Dictionary) -> void:
 		"skip_contract":
 			if pl.state == "docked" and not arena:
 				SimContracts.skip(self, p)
+		"leave":
+			# A captain who dropped out of an online game: their ship and hold go home
+			# with them, so nothing is left drifting or keeping sectors awake.
+			var s := player_ship(p)
+			if s != null:
+				s.tow = -1
+				_remove_ship(s)
+			pl.ship_id = -1
+			if pl.state != "docked":
+				pl.state = "docked"
+				events.append({"t": "captain_left", "player": p})
 		"dock":
 			var s := player_ship(p)
 			if s == null or pl.state != "flying":
@@ -389,7 +400,7 @@ func _nearest_enemy_to(p: Vector2, team: int, max_dist: float) -> int:
 	var best := -1
 	var bd := max_dist * max_dist
 	for o in ships:
-		if o.alive and o.team == team:
+		if o.alive and o.team == team and o.kind != "wreck":
 			var d := (o.pos - p).length_squared()
 			if d < bd:
 				bd = d
@@ -556,7 +567,8 @@ func _pdc_target(s: SimShip, wp: Vector2, rng_w: float) -> Variant:
 		return best
 	bd = rng_w * rng_w
 	for o in ships:
-		if o.alive and o.team != s.team:
+		# Derelicts aren't threats: point defence leaves them (and a hulk in tow) alone.
+		if o.alive and o.team != s.team and o.kind != "wreck":
 			var d := (o.pos - wp).length_squared()
 			if d < bd + o.radius * o.radius:
 				bd = d
@@ -1024,11 +1036,14 @@ func _kill(s: SimShip) -> void:
 			for k in range(first, pickups.size()):
 				pickups[k].lost = true
 				pickups[k].ttl = LOST_CARGO_TIME
+	# Breaking up a derelict isn't a kill: no tally, medal or job credit for it.
+	var crewed := s.kind != "wreck"
 	if s.team == 1:
-		totals.kills += 1
-		if s.last_hit_kind == "ram" and killer != null and killer.team == 0:
+		if crewed:
+			totals.kills += 1
+		if crewed and s.last_hit_kind == "ram" and killer != null and killer.team == 0:
 			totals.rams = int(totals.get("rams", 0)) + 1
-		if killer != null and killer.owner >= 0 and killer.owner < players.size():
+		if crewed and killer != null and killer.owner >= 0 and killer.owner < players.size():
 			players[killer.owner].kills += 1
 		if s.blueprint != "" and not (s.blueprint in unlocks):
 			var bp := SimPickup.new()
@@ -1041,7 +1056,7 @@ func _kill(s: SimShip) -> void:
 			bp.ttl = 120.0
 			pickups.append(bp)
 		events.append({"t": "kill", "ship": s.id, "kind": s.kind, "pos": s.pos, "by": s.last_hit_by, "faction": s.faction})
-		if killer != null and killer.team == 0 and contract.get("kind", "") == "kills":
+		if crewed and killer != null and killer.team == 0 and contract.get("kind", "") == "kills":
 			SimContracts.progress(self, 1)
 		if s.kind == "outpost":
 			forts_dead.append("%d,%d" % [s.sector.x, s.sector.y])
@@ -1766,7 +1781,7 @@ func profile() -> Dictionary:
 
 func load_profile(p: Dictionary) -> void:
 	bank = int(p.get("bank", 0))
-	var u: Array = p.get("unlocks", [])
+	var u := _arr(p, "unlocks")
 	unlocks = Parts.starting_unlocks()
 	for id in u:
 		if Parts.DEFS.has(str(id)) and not (str(id) in unlocks):
@@ -1778,21 +1793,22 @@ func load_profile(p: Dictionary) -> void:
 	var wait := int(p.get("boss_wait", int(BOSS_RETURN_TIME * TICK_RATE) if boss_defeated else -1))
 	boss_return = tick + wait if wait >= 0 and boss_defeated else -1
 	aces_dead.clear()
-	for a in p.get("aces_dead", []):
+	for a in _arr(p, "aces_dead"):
 		if int(a) >= 0 and int(a) < ACES.size() and not (int(a) in aces_dead):
 			aces_dead.append(int(a))
 	contracts_done = int(p.get("contracts_done", 0))
 	contract_skips = int(p.get("contract_skips", 0))
 	license = clampi(int(p.get("license", 0)), 0, LICENSE_CELLS.size() - 1)
 	upgrades.clear()
-	for ug in p.get("upgrades", []):
+	for ug in _arr(p, "upgrades"):
 		if UPGRADES.has(str(ug)) and not (str(ug) in upgrades):
 			upgrades.append(str(ug))
 	forts_dead.clear()
-	for f in p.get("forts_dead", []):
+	for f in _arr(p, "forts_dead"):
 		forts_dead.append(str(f))
-	var c: Dictionary = p.get("contract", {})
-	if c.has("kind") and c.has("need"):
+	var c := _dict(p, "contract")
+	var ace_ok: bool = str(c.get("kind", "")) != "ace" or (int(c.get("ace", -1)) >= 0 and int(c.get("ace", -1)) < ACES.size())
+	if c.has("kind") and c.has("need") and ace_ok:
 		contract = {"kind": str(c.kind), "need": int(c.need), "have": int(c.get("have", 0)), "reward": int(c.get("reward", 0)),
 			"x": float(c.get("x", 0.0)), "y": float(c.get("y", 0.0)), "ace": int(c.get("ace", -1))}
 		if contract.kind == "ace" and int(contract.ace) in aces_dead and int(contract.have) < int(contract.need):
@@ -1800,16 +1816,27 @@ func load_profile(p: Dictionary) -> void:
 	else:
 		SimContracts.post(self)
 	difficulty = clampi(int(p.get("difficulty", 1)), 0, 2)
-	var designs: Array = p.get("designs", [])
+	var designs := _arr(p, "designs")
 	for i in mini(designs.size(), players.size()):
-		var d := ShipDesign.from_array(designs[i])
+		var d := ShipDesign.from_array(designs[i] if designs[i] is Array else [])
 		if not d.is_empty():
 			players[i].design = d
-	var t: Dictionary = p.get("totals", {})
+	var t := _dict(p, "totals")
 	for k in totals:
 		totals[k] = int(t.get(k, 0))
 	if p.get("arena", false):
 		SimArena.setup(self)
+
+
+## A save's list or table, or an empty one if the save holds something else there.
+static func _arr(p: Dictionary, key: String) -> Array:
+	var v = p.get(key, [])
+	return v if v is Array else []
+
+
+static func _dict(p: Dictionary, key: String) -> Dictionary:
+	var v = p.get(key, {})
+	return v if v is Dictionary else {}
 
 
 ## A digest of everything that matters, to compare two runs (or two peers online).

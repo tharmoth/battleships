@@ -29,6 +29,8 @@ var online := false
 ## Paused in an Arena run (nothing to save, no campaign records).
 var arena := false
 var has_save := false
+## "New campaign" was pressed once over a save: the next press really starts over.
+var confirm_new := false
 ## Today's daily challenge button text.
 var daily_label := "Daily challenge"
 var controls_label := "Controls: Twin-stick"
@@ -91,6 +93,7 @@ func _ready() -> void:
 
 func show_title(save_exists: bool) -> void:
 	paused_mode = false
+	confirm_new = false
 	has_save = save_exists
 	title.text = "BATTLESHIPS"
 	subtitle.visible = true
@@ -148,7 +151,7 @@ func _rebuild() -> void:
 	else:
 		if has_save:
 			buttons.add_child(_big("Continue campaign  [C]", func(): continue_pressed.emit()))
-		buttons.add_child(_big("New campaign  [N]", func(): new_game_pressed.emit()))
+		buttons.add_child(_big("Really start over? Press again  [N]" if confirm_new else "New campaign  [N]", _new_pressed))
 		buttons.add_child(_big("Online co-op  [O]", func(): online_pressed.emit()))
 		buttons.add_child(_pair("Arena: survive the waves  [A]", arena_pressed, daily_label + "  [D]", daily_pressed))
 		if has_save:
@@ -157,6 +160,20 @@ func _rebuild() -> void:
 			buttons.add_child(_small("How to play  [H]", func(): help_pressed.emit()))
 		buttons.add_child(_settings_grid())
 		footer.text = "WASD fly · Mouse aim · Click fire · Shift boost · E dock · Esc pause\n" + (summary if summary != "" else "A Dreadnought waits in the dark. Build a ship that can kill it.")
+
+
+## Starting over replaces the saved campaign, so with a save it takes two presses.
+func _new_pressed() -> void:
+	if has_save and not confirm_new:
+		confirm_new = true
+		_rebuild()
+		summary_note("Starting over replaces your saved campaign.")
+		return
+	new_game_pressed.emit()
+
+
+func summary_note(text: String) -> void:
+	footer.text = footer.text.get_slice("\n", 0) + "\n" + text
 
 
 ## Two small buttons side by side.
@@ -226,7 +243,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		return
 	match k.keycode:
 		KEY_N:
-			new_game_pressed.emit()
+			_new_pressed()
 		KEY_C:
 			if has_save:
 				continue_pressed.emit()

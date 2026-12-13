@@ -5,9 +5,9 @@ extends RefCounted
 
 ## [name, what it takes, test over the profile]
 static func all(p: Dictionary) -> Array:
-	var t: Dictionary = p.get("totals", {})
-	var aces: Array = p.get("aces_dead", [])
-	var unlocks: Array = p.get("unlocks", [])
+	var t := SimWorld._dict(p, "totals")
+	var aces := SimWorld._arr(p, "aces_dead")
+	var unlocks := SimWorld._arr(p, "unlocks")
 	var kills := int(t.get("kills", 0))
 	var scrap := int(t.get("scrap", 0))
 	var deep := float(t.get("deepest", 0)) / 1000.0

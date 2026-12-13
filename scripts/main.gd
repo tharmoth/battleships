@@ -604,6 +604,12 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func _start(resume: bool) -> void:
 	daily_day = -1
+	# The old campaign is kept once, in case starting over was a mistake.
+	if not resume and FileAccess.file_exists(SAVE_PATH):
+		var old := FileAccess.get_file_as_string(SAVE_PATH)
+		var bak := FileAccess.open(SAVE_PATH + ".bak", FileAccess.WRITE)
+		if bak != null and old != "":
+			bak.store_string(old)
 	var prof := _read_save() if resume else {}
 	var world_seed := int(prof.get("seed", 0))
 	if world_seed == 0:
@@ -809,6 +815,9 @@ func _cycle_difficulty() -> void:
 	if net != null:
 		hud.message("Difficulty is set by the host when the online game starts.", UiTheme.MUTED)
 		return
+	if daily_day >= 0 and mode == Mode.PLAYING:
+		hud.message("The daily challenge is always flown at Normal.", UiTheme.MUTED)
+		return
 	difficulty = (difficulty + 1) % 3
 	if mode == Mode.PLAYING:
 		world.difficulty = difficulty
@@ -894,7 +903,9 @@ func _physics_process(_delta: float) -> void:
 	if net != null:
 		_net_tick(inp, acts)
 		return
-	var inputs := [inp]
+	var inputs := []
+	inputs.resize(world.players.size())
+	inputs[me] = inp
 	world.step(inputs, acts)
 	view.on_events(world.events)
 	_handle_events(world.events)
@@ -905,8 +916,18 @@ func _physics_process(_delta: float) -> void:
 func _net_tick(inp: Dictionary, acts: Array) -> void:
 	net.poll()
 	if net.state == "error":
+		hud.hint = ""
+		if not net.is_host():
+			# The campaign is the host's: a guest can't carry it on, or save it.
+			var why := net.error
+			_quit_to_title()
+			menu.summary_note("Lost the online game: %s" % why)
+			return
 		hud.message(net.error + " Continuing offline.", UiTheme.BAD, 6.0)
 		net = null
+		for i in world.players.size():
+			if i != me:
+				pending_actions.append({"type": "leave", "player": i})
 		return
 	net.push_local(inp, acts)
 	var steps := 0
@@ -1135,8 +1156,12 @@ func _handle_events(events: Array) -> void:
 				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.ESCORT_DONE), ShipArt.CIVILIAN_TINT)
 				sfx.play("blueprint", -8.0, 0.9)
 			"escort_lost":
+				if shipyard.visible:
+					shipyard._refresh()
 				hud.message("The %s is gone. The station will send another when you next launch." % e.name, Color(1.0, 0.5, 0.4), 6.0)
 			"escort_recalled":
+				if shipyard.visible:
+					shipyard._refresh()
 				hud.message("With no escort out, the %s turns back. It sets out again when you next launch." % e.name, ShipArt.CIVILIAN_TINT, 6.0)
 			"distress_lost":
 				if not e.get("quiet", false):
@@ -1277,9 +1302,9 @@ func _save_summary() -> String:
 	if p.is_empty():
 		return ""
 	var parts: Array[String] = ["%d scrap banked" % int(p.get("bank", 0))]
-	var u: Array = p.get("unlocks", [])
+	var u := SimWorld._arr(p, "unlocks")
 	parts.append("%d of %d parts" % [maxi(u.size(), Parts.starting_unlocks().size()), Parts.ORDER.size()])
-	var aces: Array = p.get("aces_dead", [])
+	var aces := SimWorld._arr(p, "aces_dead")
 	if not aces.is_empty():
 		parts.append("%d of %d aces" % [aces.size(), SimWorld.ACES.size()])
 	var bl := int(p.get("boss_level", 1 if p.get("boss_defeated", false) else 0))

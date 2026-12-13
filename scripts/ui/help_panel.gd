@@ -54,11 +54,11 @@ func open_records(p: Dictionary) -> void:
 
 
 static func records_page(p: Dictionary) -> String:
-	var t: Dictionary = p.get("totals", {})
+	var t := SimWorld._dict(p, "totals")
 	var mins := int(t.get("flight_ticks", 0)) / 3600
-	var aces: Array = p.get("aces_dead", [])
-	var forts: Array = p.get("forts_dead", [])
-	var unlocks: Array = p.get("unlocks", [])
+	var aces := SimWorld._arr(p, "aces_dead")
+	var forts := SimWorld._arr(p, "forts_dead")
+	var unlocks := SimWorld._arr(p, "unlocks")
 	var bl := int(p.get("boss_level", 0))
 	var rows := [
 		["Time in flight", "%d h %02d min" % [mins / 60, mins % 60] if mins >= 60 else "%d min" % mins],

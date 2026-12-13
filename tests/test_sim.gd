@@ -1505,3 +1505,83 @@ func test_daily_challenge_rules() -> void:
 	for i in 200:
 		var bp := w2._pick_blueprint(rng, {Vector2i(0, 0): "shield", Vector2i(1, 0): "armor"}, 3.0, "hauler")
 		check(not bp in w2.banned, "no banned plans")
+
+
+func test_point_defence_leaves_derelicts_alone_and_wrecks_are_not_kills() -> void:
+	var w := SimWorld.new(1234)
+	w.add_player("T")
+	w.unlocks = Parts.ORDER.duplicate()
+	w.bank = 1000
+	var d := ShipDesign.starter()
+	d[Vector2i(0, -2)] = "pdc"
+	w.contract = {"kind": "kills", "need": 3, "have": 0, "reward": 10, "x": 0.0, "y": 0.0, "ace": -1}
+	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(d)}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(0, -1500)
+	_quiet(w, me.pos)
+	var wr := w._spawn_enemy(EnemyDesigner.build(w.rng, 160, 1.0, "raider"), me.pos + Vector2(0, -(me.radius + 60.0)), "wreck", 1.0, Vector2i(999, 999))
+	wr.ai = {"spin": 0.0}
+	var v0 := SimWorld.salvage_value(wr)
+	for i in 600:
+		w.step([{"aim": me.pos + Vector2(300, 300)}], [])
+	check(wr.alive, "the PDC left the derelict alone")
+	check_eq(SimWorld.salvage_value(wr), v0, "no salvage shot away")
+	# Breaking one up by hand gives no kill credit.
+	wr.last_hit_by = me.id
+	w._kill(wr)
+	check_eq(int(w.totals.kills), 0, "a wreck isn't a kill")
+	check_eq(int(w.contract.have), 0, "nor job progress")
+
+
+func test_escort_ambushers_leave_once_nobody_is_near() -> void:
+	var w := SimWorld.new(1234)
+	w.add_player("T")
+	w.contracts_done = 4
+	w.contract = {"kind": "escort", "need": 1, "have": 0, "reward": 150, "x": 0.0, "y": -3000.0, "ace": -1}
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	for i in 40:
+		w.step([], [])
+	var civ := w.get_ship(int(w.escort.get("civ", -1)))
+	check(civ != null, "freighter out")
+	civ.pos = Vector2(0, -2500)
+	me.pos = Vector2(200, -2500)
+	for i in 40:
+		w.step([], [])
+	var amb := []
+	for s in w.ships:
+		if s.sector == SimEscort.SECTOR:
+			amb.append(s.id)
+	check(amb.size() > 0, "an ambush came")
+	for i in 1200:
+		me.pos = Vector2(0, 9000).rotated(1.0)
+		me.vel = Vector2.ZERO
+		w.step([], [])
+	var left := 0
+	for id in amb:
+		if w.get_ship(id) != null:
+			left += 1
+	check_eq(left, 0, "ambushers despawn far from everyone")
+
+
+func test_a_departed_captain_takes_their_ship_home() -> void:
+	var w := SimWorld.new(9)
+	w.add_player("A")
+	w.add_player("B")
+	w.step([], [{"type": "launch", "player": 0, "design": []}, {"type": "launch", "player": 1, "design": []}])
+	check(w.player_ship(1) != null, "B flying")
+	w.step([], [{"type": "leave", "player": 1}])
+	check(w.player_ship(1) == null, "B's ship is gone")
+	check_eq(str(w.players[1].state), "docked")
+	check(w.player_ship(0) != null, "A flies on")
+
+
+func test_a_damaged_save_loads_what_it_can() -> void:
+	var w := SimWorld.new(3)
+	w.add_player("A")
+	w.load_profile({"bank": 77, "unlocks": null, "aces_dead": "x", "upgrades": 5, "designs": [7],
+		"totals": [], "contract": {"kind": "ace", "need": 1, "ace": 99}, "forts_dead": {}})
+	check_eq(w.bank, 77)
+	check_eq(w.unlocks, Parts.starting_unlocks(), "starting unlocks")
+	check(str(w.contract.get("kind", "")) != "ace", "a bad ace job is replaced")
+	check(ShipDesign.errors(w.players[0].design, w.unlocks).is_empty(), "the starter ship")

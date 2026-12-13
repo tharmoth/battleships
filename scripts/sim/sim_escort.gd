@@ -5,7 +5,8 @@
 class_name SimEscort
 extends RefCounted
 
-const SECTOR := Vector2i(999996, 999996)
+## Ambushers' own sector tag: not the arena's, so they leave once nobody is near.
+const SECTOR := Vector2i(999995, 999995)
 ## The freighter holds position while no captain is this close.
 const WAIT := 750.0
 ## Ambushes come once it is this far along the route.
