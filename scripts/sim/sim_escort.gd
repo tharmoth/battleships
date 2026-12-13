@@ -46,6 +46,7 @@ static func step(world: SimWorld) -> void:
 			anyone = true
 	if not anyone:
 		# Its escort went home: it turns back and waits for the next launch.
+		world.events.append({"t": "escort_recalled", "name": str(e.name)})
 		_stand_down(world)
 		return
 	var dest := destination(world)
@@ -65,6 +66,9 @@ static func step(world: SimWorld) -> void:
 
 
 static func _maybe_start(world: SimWorld) -> void:
+	# A freighter only sets out with a captain who has just launched.
+	if not world.escort_ready:
+		return
 	var who: SimShip = null
 	for i in world.players.size():
 		var s := world.player_ship(i)
@@ -83,6 +87,7 @@ static func _maybe_start(world: SimWorld) -> void:
 		civ.cells[c].hp = float(civ.cells[c].hp) * 2.5
 		civ.cells[c].max = float(civ.cells[c].max) * 2.5
 	world.escort = {"civ": civ.id, "stage": 0, "name": civ.name}
+	world.escort_ready = false
 	world.events.append({"t": "escort_start", "name": civ.name, "player": who.owner})
 
 
@@ -99,7 +104,12 @@ static func _ambush(world: SimWorld, civ: SimShip, dest: Vector2) -> void:
 	for k in n:
 		var design := EnemyDesigner.build(rng, int(SimWorld.enemy_budget(tier)), tier, "raider", faction)
 		var side := VMath.rotate(ahead, (float(k) - float(n - 1) * 0.5) * 0.8)
-		var r := world._spawn_enemy(design, civ.pos + side * rng.range_f(560.0, 680.0), "raider", tier, SECTOR)
+		var at := civ.pos + side * rng.range_f(560.0, 680.0)
+		for tries in 4:
+			if world.rock_at(at, 90.0) == null:
+				break
+			at = civ.pos + VMath.rotate(side, 0.35 * float(tries + 1)) * 620.0
+		var r := world._spawn_enemy(design, at, "raider", tier, SECTOR)
 		r.faction = faction
 		r.ai["target"] = civ.id
 		r.ai["hunt"] = true
@@ -132,6 +142,9 @@ static func think(world: SimWorld, s: SimShip) -> void:
 	if dv.length() < 8.0:
 		s.face = want
 		return
-	s.face = dv.normalized()
+	# Steer round rocks here, not after, so the thrust check sees the real heading.
+	s.face = world.steer_around_rocks(s.pos, s.radius, dv.normalized())
 	if s.f.dot(s.face) > 0.75:
 		s.thrust = clampf(dv.length() / 60.0, 0.15, 0.6)
+	elif near:
+		s.thrust = 0.12

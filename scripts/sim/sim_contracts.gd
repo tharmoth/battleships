@@ -85,7 +85,8 @@ static func pay(world: SimWorld, p: int) -> void:
 
 ## Turns down the posted job for another (only before any progress is made).
 static func skip(world: SimWorld, p: int) -> void:
-	if int(world.contract.get("have", 0)) > 0:
+	# Not mid-job: no progress made, and no freighter out with another captain.
+	if int(world.contract.get("have", 0)) > 0 or not world.escort.is_empty():
 		return
 	world.contract_skips += 1
 	post(world)

@@ -1061,7 +1061,9 @@ func _handle_events(events: Array) -> void:
 				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.ESCORT_DONE), ShipArt.CIVILIAN_TINT)
 				sfx.play("blueprint", -8.0, 0.9)
 			"escort_lost":
-				hud.message("The %s is gone. The station will send another on your next launch." % e.name, Color(1.0, 0.5, 0.4), 6.0)
+				hud.message("The %s is gone. The station will send another when you next launch." % e.name, Color(1.0, 0.5, 0.4), 6.0)
+			"escort_recalled":
+				hud.message("With no escort out, the %s turns back. It sets out again when you next launch." % e.name, ShipArt.CIVILIAN_TINT, 6.0)
 			"distress_lost":
 				if not e.get("quiet", false):
 					hud.message("The freighter's signal goes dead.", Color(1.0, 0.5, 0.4), 5.0)

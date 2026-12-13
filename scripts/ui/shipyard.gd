@@ -247,7 +247,7 @@ func _refresh_license() -> void:
 func _refresh_job() -> void:
 	var c: Dictionary = world.contract
 	job_label.visible = not c.is_empty()
-	job_button.visible = not c.is_empty() and int(c.have) == 0
+	job_button.visible = not c.is_empty() and int(c.have) == 0 and world.escort.is_empty()
 	if c.is_empty():
 		return
 	var head := "[color=#9fc9c6][b]STATION JOB[/b][/color]   pays [color=#ffd95a]%d[/color] scrap" % int(c.reward)

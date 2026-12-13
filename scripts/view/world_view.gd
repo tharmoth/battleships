@@ -420,7 +420,7 @@ func _draw_shot(sh: SimShot) -> void:
 			draw_circle(sh.pos, 2.0, col)
 
 
-## Nebula sectors fill with slow banks of dust and gas.
+## Dust and nebula banks, on their own layer under the smoke.
 func _draw_backdrop() -> void:
 	if world == null:
 		return
@@ -429,6 +429,7 @@ func _draw_backdrop() -> void:
 	_draw_nebula(vis)
 
 
+## Nebula sectors fill with slow banks of dust and gas.
 func _draw_nebula(vis: Rect2) -> void:
 	var S := SimWorld.SECTOR
 	var x0 := int(floor(vis.position.x / S)) - 1

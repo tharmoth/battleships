@@ -290,7 +290,7 @@ func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> 
 	var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 	var at := p - dir * 22.0 - Vector2(w * 0.5, -4)
 	# Step labels that would land on one another further in from the edge.
-	for i in 4:
+	for i in 5:
 		var box := Rect2(at - Vector2(2, 12), Vector2(w + 4, 16))
 		var hit := false
 		for r in _marker_boxes:
@@ -299,7 +299,9 @@ func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> 
 				break
 		if not hit:
 			break
-		at += Vector2(0, 15) if dir.y < 0.0 else Vector2(0, -15)
+		if i == 4:
+			break
+		at += Vector2(0, 16) if dir.y < 0.0 else Vector2(0, -16)
 	_marker_boxes.append(Rect2(at - Vector2(2, 12), Vector2(w + 4, 16)))
 	draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
 

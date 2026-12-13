@@ -91,6 +91,8 @@ var distress := {}
 var distress_next: int = -1
 ## An escort job's freighter while it is out (see SimEscort; not saved).
 var escort := {}
+## Set by a launch while an escort job is posted: the next freighter may set out.
+var escort_ready := false
 ## Hull licenses bought at the station: each raises the part limit.
 var license: int = 0
 const LICENSE_CELLS := [64, 80, 100, 124]
@@ -289,6 +291,7 @@ func _apply_action(a: Dictionary) -> void:
 			pl.ship_id = s.id
 			pl.state = "flying"
 			events.append({"t": "launch", "player": p, "ship": s.id, "spent": diff})
+			escort_ready = SimEscort.job_active(self) and escort.is_empty()
 		"eject":
 			# Abandon ship: the escape pod flies home, the wreck stays behind.
 			var s := player_ship(p)

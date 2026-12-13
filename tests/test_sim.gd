@@ -1344,3 +1344,43 @@ func test_escorts_and_upgrades_stay_deterministic() -> void:
 	var b := _run_escort_bot(5, 1200)
 	check_eq(a.state_hash(), b.state_hash())
 	check(a.contracts_done > 0 or int(a.contract.have) > 0 or not a.escort.is_empty(), "the escort got under way")
+
+
+func test_an_escort_freighter_steers_round_a_rock() -> void:
+	var w := _world()
+	w.contract = {"kind": "escort", "need": 1, "have": 0, "reward": 150, "x": 0.0, "y": -3000.0, "ace": -1}
+	for y in [0, -1500, -3000]:
+		_quiet(w, Vector2(0, y))
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	for i in 31:
+		w.step([], [])
+	var civ := w.get_ship(int(w.escort.civ))
+	w._add_rock(Vector2(civ.pos.x + 60.0, -1800), 80.0, 1, Vector2i(0, -2), 1.0)
+	var me := w.player_ship(0)
+	var done := false
+	for i in 60 * 120:
+		me.pos = civ.pos + Vector2(250, 0)
+		me.vel = civ.vel
+		w.step([], [])
+		for e in w.events:
+			done = done or e.t == "escort_done"
+		for o in w.ships.duplicate():
+			if o.team == 1:
+				w._remove_ship(o)
+		if done:
+			break
+	check(done, "it got past the rock (stuck at %s)" % civ.pos)
+
+
+func test_no_skipping_a_job_while_a_freighter_is_out() -> void:
+	var w := SimWorld.new(3)
+	w.add_player("A")
+	w.add_player("B")
+	w.contract = {"kind": "escort", "need": 1, "have": 0, "reward": 150, "x": 0.0, "y": -2400.0, "ace": -1}
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	for i in 31:
+		w.step([], [])
+	check(not w.escort.is_empty())
+	w.step([], [{"type": "skip_contract", "player": 1}])
+	check_eq(str(w.contract.kind), "escort", "the docked captain can't pull the job")
+	check(not w.escort.is_empty(), "the freighter flies on")
