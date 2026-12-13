@@ -73,6 +73,73 @@ static func from_rows(rows: Array) -> Dictionary:
 	return out
 
 
+## Outposts: fixed gun platforms. "1" and "2" are the faction's guns, P/S/Q only where
+## the tier allows them (plain hull otherwise).
+const FORTS := [
+	[
+		"..1..",
+		".AHA.",
+		"1RBR1",
+		".ATA.",
+		"..1..",
+	],
+	[
+		"1.A1A.1",
+		"AHHHHHA",
+		".HRTRH.",
+		"1HPBSH1",
+		".HRTRH.",
+		"AHHHHHA",
+		"1.A1A.1",
+	],
+	[
+		".1.A1A.1.",
+		".AAHHHAA.",
+		".AHRTRHA.",
+		"AHR2Q2RHA",
+		"1HTSBSTH1",
+		"AHR2P2RHA",
+		".AHRTRHA.",
+		".AAHHHAA.",
+		".1.A2A.1.",
+	],
+]
+
+
+static func fort(rng: SimRng, tier: float, faction: String) -> Dictionary:
+	var size := 0 if tier < 2.4 else (1 if tier < 4.0 else 2)
+	var allowed := parts_for_tier(tier)
+	var guns: Array = []
+	for w in FACTIONS.get(faction, FACTIONS.scrappers).weapons:
+		if w in allowed:
+			guns.append(w)
+	if guns.is_empty():
+		guns = ["cannon"]
+	var g1: String = rng.pick(guns)
+	var g2: String = rng.pick(guns)
+	var d := from_rows(FORTS[size])
+	for c in d:
+		match d[c]:
+			"pdc", "shield", "repair":
+				if not (d[c] in allowed):
+					d[c] = "hull"
+	# The glyph table has no "1"/"2": place guns by the template's characters.
+	var rows: Array = FORTS[size]
+	var bridge := Vector2i.ZERO
+	for y in rows.size():
+		var x: int = str(rows[y]).find("B")
+		if x >= 0:
+			bridge = Vector2i(x, y)
+	for y in rows.size():
+		var row: String = rows[y]
+		for x in row.length():
+			if row[x] == "1":
+				d[Vector2i(x, y) - bridge] = g1
+			elif row[x] == "2":
+				d[Vector2i(x, y) - bridge] = g2
+	return d
+
+
 static func dreadnought() -> Dictionary:
 	return from_rows(DREADNOUGHT)
 

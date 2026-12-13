@@ -79,6 +79,13 @@ func _draw() -> void:
 				star.append(ap + VMath.rotate(Vector2(0, -rr), TAU * j / 10.0))
 			draw_colored_polygon(star, Color(1.0, 0.82, 0.3))
 			draw_string(font, ap + Vector2(10, 4), "WANTED: " + nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.82, 0.3))
+	# Outposts in explored space.
+	for sc in world.sectors:
+		if world.has_fort(sc):
+			var op: Vector2 = c + (Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR * k
+			draw_rect(Rect2(op - Vector2(5, 5), Vector2(10, 10)), Color(1.0, 0.5, 0.35), false, 2.0)
+			draw_rect(Rect2(op - Vector2(2, 2), Vector2(4, 4)), Color(1.0, 0.5, 0.35))
+			draw_string(font, op + Vector2(9, 4), "Outpost", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.5, 0.35, 0.9))
 	# The station's job.
 	var jc: Dictionary = world.contract
 	if jc.get("kind", "") == "beacon" and int(jc.have) < int(jc.need):

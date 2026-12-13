@@ -76,6 +76,8 @@ var aces_dead: Array[int] = []
 var contract := {}
 var contracts_done: int = 0
 var contract_skips: int = 0
+## Outposts destroyed for good, by sector (as "x,y" strings so they save as JSON).
+var forts_dead: Array = []
 var sectors: Dictionary = {}
 var next_id: int = 1
 var station_cd: float = 0.0
@@ -174,6 +176,9 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 			continue
 		if s.kind == "drone":
 			_drone_ai(s)
+		elif s.kind == "outpost":
+			_fort_ai(s)
+			continue
 		elif s.team == 1 and s.kind != "wreck":
 			_ai(s)
 		else:
@@ -825,6 +830,9 @@ func _kill(s: SimShip) -> void:
 		events.append({"t": "kill", "ship": s.id, "kind": s.kind, "pos": s.pos, "by": s.last_hit_by})
 		if killer != null and killer.team == 0 and contract.get("kind", "") == "kills":
 			_contract_progress(1)
+		if s.kind == "outpost":
+			forts_dead.append("%d,%d" % [s.sector.x, s.sector.y])
+			events.append({"t": "fort_kill", "name": s.name, "pos": s.pos})
 		if s.ace >= 0 and not (s.ace in aces_dead):
 			aces_dead.append(s.ace)
 			events.append({"t": "ace_kill", "ace": s.ace, "name": s.name, "pos": s.pos})
@@ -1169,6 +1177,9 @@ func _ensure_sector(sc: Vector2i) -> void:
 		n = mini(n, 1)
 		_spawn_ace(ace, srng, faction, sc)
 		sec.ids.append(ships[ships.size() - 1].id)
+	elif has_fort(sc) and not _fort_alive(sc):
+		n = mini(n, 2)
+		sec.ids.append(_spawn_fort(sc, srng, faction).id)
 	for i in n:
 		var role := "hauler" if srng.chance(0.12) else "raider"
 		var budget := int(enemy_budget(tier) * srng.range_f(0.85, 1.15))
@@ -1449,6 +1460,79 @@ func _spawn_ace(i: int, srng: SimRng, faction: String, sc: Vector2i) -> void:
 		s.blueprint = srng.pick(options)
 
 
+## Some deeper sectors hold an outpost: a fixed gun platform with a vault of scrap.
+func has_fort(sc: Vector2i) -> bool:
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
+	if tier_at(center) < 1.3 or (center - boss_pos).length() < 3600.0:
+		return false
+	if ("%d,%d" % [sc.x, sc.y]) in forts_dead:
+		return false
+	for p in ace_pos:
+		if (p - center).length() < SECTOR * 1.2:
+			return false
+	return SimRng.hash3(seed_value ^ 0xF0F7, sc.x, sc.y) % 12 == 0
+
+
+func _fort_alive(sc: Vector2i) -> bool:
+	for o in ships:
+		if o.alive and o.kind == "outpost" and o.sector == sc:
+			return true
+	return false
+
+
+func _spawn_fort(sc: Vector2i, srng: SimRng, faction: String) -> SimShip:
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
+	var tier := tier_at(center)
+	var design := EnemyDesigner.fort(srng, tier, faction)
+	var s := _spawn_ship(design, center, Vector2(0, -1), 1, "outpost")
+	s.tier = tier + 0.5
+	s.sector = sc
+	s.home = center
+	s.faction = faction
+	s.name = "%s outpost" % EnemyDesigner.FACTIONS[faction].name
+	s.ai = {"target": -1, "pref": 0.0, "range": 0.0, "orbit": 1.0}
+	for c in s.cells:
+		var w := Parts.weapon(s.cells[c].id)
+		if not w.is_empty():
+			s.ai.range = maxf(float(s.ai.range), float(w.get("range", 500.0)))
+		s.cells[c].hp = float(s.cells[c].hp) * 1.6
+		s.cells[c].max = float(s.cells[c].max) * 1.6
+	s.scrap = int(70.0 + 55.0 * tier)
+	var options: Array = []
+	for id in EnemyDesigner.parts_for_tier(tier + 0.7):
+		if id in Parts.ORDER and not (id in unlocks):
+			options.append(id)
+	if options.is_empty():
+		s.scrap = int(s.scrap * 1.4)
+	else:
+		s.blueprint = srng.pick(options)
+	# Clear the rocks it sits on.
+	for rk in rocks_near(center, s.radius + 120.0):
+		rk.alive = false
+		_rocks_dirty = true
+	return s
+
+
+## An outpost can't move: it turns its guns on whoever comes in range.
+func _fort_ai(s: SimShip) -> void:
+	s.clear_controls()
+	s.vel = Vector2.ZERO
+	s.turning = 0.0
+	var tgt := get_ship(s.ai.get("target", -1))
+	var reach := float(s.ai.get("range", 600.0)) + 150.0
+	if tgt != null and (not tgt.alive or (tgt.pos - s.pos).length() > reach + 400.0):
+		tgt = null
+		s.ai["target"] = -1
+	if tgt == null and (tick + s.id) % 20 == 0:
+		var id := _nearest_enemy_to(s.pos, 0, reach)
+		if id >= 0:
+			s.ai["target"] = id
+			tgt = get_ship(id)
+			events.append({"t": "alert", "ship": s.id, "pos": s.pos})
+	s.target_id = tgt.id if tgt != null else -1
+	s.fire = tgt != null and (tgt.pos - s.pos).length() < reach + tgt.radius
+
+
 ## A part the crew hasn't unlocked yet that this ship could carry plans for.
 ## Raiders carry plans for parts they are built from; haulers carry plans in their holds.
 func _pick_blueprint(srng: SimRng, design: Dictionary, tier: float, role: String) -> String:
@@ -1522,7 +1606,8 @@ func profile() -> Dictionary:
 		"boss_defeated": boss_defeated, "designs": designs, "totals": totals.duplicate(), "difficulty": difficulty,
 		"boss_level": boss_level, "boss_x": boss_pos.x, "boss_y": boss_pos.y,
 		"boss_wait": maxi(boss_return - tick, 0) if boss_return >= 0 else -1,
-		"aces_dead": aces_dead.duplicate(), "contract": contract.duplicate(), "contracts_done": contracts_done}
+		"aces_dead": aces_dead.duplicate(), "contract": contract.duplicate(), "contracts_done": contracts_done,
+		"contract_skips": contract_skips, "forts_dead": forts_dead.duplicate()}
 
 
 func load_profile(p: Dictionary) -> void:
@@ -1544,6 +1629,9 @@ func load_profile(p: Dictionary) -> void:
 			aces_dead.append(int(a))
 	contracts_done = int(p.get("contracts_done", 0))
 	contract_skips = int(p.get("contract_skips", 0))
+	forts_dead.clear()
+	for f in p.get("forts_dead", []):
+		forts_dead.append(str(f))
 	var c: Dictionary = p.get("contract", {})
 	if c.has("kind") and c.has("need"):
 		contract = {"kind": str(c.kind), "need": int(c.need), "have": int(c.get("have", 0)), "reward": int(c.get("reward", 0)),
@@ -1574,6 +1662,7 @@ func state_hash() -> String:
 	buf.append(float(boss_return))
 	buf.append(float(aces_dead.size()))
 	buf.append(float(contracts_done + contract_skips * 1000))
+	buf.append(float(forts_dead.size()))
 	buf.append(float(contract.get("have", 0)))
 	for s in ships:
 		buf.append(float(s.id))

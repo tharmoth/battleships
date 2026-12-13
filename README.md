@@ -74,6 +74,9 @@ On your first campaign, a **Goal** panel walks you through these steps.
 - **Wanted aces**: six named captains, one per band of danger, wait in lairs marked
   on the star map. Each flies a ship about twice the local size and carries plans for
   a part you don't have yet, plus a big bounty.
+- **Outposts**: fixed gun platforms in some sectors beyond 3 km. Bigger and better armed
+  the deeper they sit, they can't move, and they hold a vault of scrap plus plans for a
+  new part. Once destroyed, an outpost stays gone. Explored outposts show on the star map.
 - **Station jobs**: the station always posts one job (destroy raiders, break
   asteroids, reach a survey beacon, or claim an ace's bounty). Finish it and dock to
   collect the pay. Don't like the job? Ask for another in the shipyard before you start it.
@@ -172,6 +175,7 @@ Or open `project.godot` in the editor and press F5.
 - `--near-boss`: start 1 km from the Dreadnought.
 - `--near-ace`: start next to the first wanted ace's lair.
 - `--job=kind`: re-roll the station job until it is `kills`, `rocks`, `beacon` or `ace`.
+- `--near-fort`: start next to the nearest outpost.
 - `--near-job`: start near the survey beacon (with `--job=beacon`).
 - `--drones`: with `--launch`, add two drone bays to the starter ship.
 - `--pad`: act as if a gamepad were connected (menus get focus).

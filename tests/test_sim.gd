@@ -653,3 +653,47 @@ func test_shooting_one_raider_wakes_its_wingmates() -> void:
 	check_eq(int(a.ai.get("target", -1)), me.id, "the one shot turns on you")
 	check_eq(int(b.ai.get("target", -1)), me.id, "its wingmate joins in")
 	check_eq(int(far.ai.get("target", -1)), -1, "ships far off don't hear it")
+
+
+func test_outposts_hold_their_ground_and_stay_dead() -> void:
+	var w := _world()
+	# Find a sector with an outpost.
+	var sc := Vector2i(999, 999)
+	for x in range(-8, 9):
+		for y in range(-8, 9):
+			if sc.x == 999 and w.has_fort(Vector2i(x, y)):
+				sc = Vector2i(x, y)
+	check(sc.x != 999, "some sector has an outpost")
+	if sc.x == 999:
+		return
+	for t in [1.0, 3.0, 4.5]:
+		var fd := EnemyDesigner.fort(SimRng.new(5), t, "bastion" if t > 3.0 else "scrappers")
+		check_eq(ShipDesign.connected(fd, Vector2i.ZERO).size(), fd.size(), "fort at tier %.1f is one piece" % t)
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR
+	me.pos = center + Vector2(0, 700)
+	w._ensure_sector(sc)
+	var fort: SimShip = null
+	for o in w.ships:
+		if o.kind == "outpost":
+			fort = o
+	check(fort != null, "the outpost spawned")
+	if fort == null:
+		return
+	var at := fort.pos
+	var shots := 0
+	for i in 240:
+		w.step([{}])
+		for e in w.events:
+			if e.t == "fire" and e.ship == fort.id:
+				shots += 1
+	check((fort.pos - at).length() < 5.0, "it doesn't move")
+	check(shots > 0, "it opens fire on a captain in range")
+	fort.last_hit_by = me.id
+	w._kill(fort)
+	check(not w.has_fort(sc), "destroyed for good")
+	var w2 := SimWorld.new(w.seed_value)
+	w2.add_player()
+	w2.load_profile(JSON.parse_string(JSON.stringify(w.profile())))
+	check(not w2.has_fort(sc), "and it stays destroyed after a save")

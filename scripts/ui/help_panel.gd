@@ -83,6 +83,7 @@ static func page() -> String:
 	out += "The danger shown at the top of the screen rises with distance: Low, Guarded, Moderate, High, Severe, Extreme, Lethal. Richer enemies, richer scrap, better blueprints.\n"
 	out += "[b]Factions:[/b] [color=#ff6650]Scrappers[/color] brawl close to home with cannons and flak. [color=#ff4d9e]Corsairs[/color] are fast and hit and run with lasers. [color=#9e73ff]Bastion[/color] hold the deep in slow, armoured ships with missiles, shields and railguns.\n"
 	out += "[b]Haulers[/b] (yellow on radar) run rather than fight and are full of scrap. [b]Derelicts[/b] are free salvage. [b]Asteroids[/b] block shots and ships; shoot them for scrap, and look for gold-veined fields worth four times as much.\n"
+	out += "[b]Outposts:[/b] fixed gun platforms deeper out. They can't chase you, so pick your angle. Each holds a vault of scrap and plans for a new part, and stays destroyed.\n"
 	out += "[b]Station jobs:[/b] the station posts one job at a time (destroy raiders, break asteroids, reach a survey beacon, or claim a bounty). It shows under your goal. Finish it, then dock to get paid. You can ask for a different job in the shipyard before you start one.\n"
 	out += "[b]Wanted aces:[/b] six named captains wait in lairs marked on the star map, one per band of danger. Each carries plans for a part you lack and a fat bounty.\n"
 	out += "[b]The Dreadnought[/b] (??? on screen) needs a big, well-built ship: armour, energy, lots of guns. Use rocks for cover and pull back to repair. Kill it and a bigger one comes, farther out.\n"

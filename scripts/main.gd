@@ -184,6 +184,12 @@ func _debug_args() -> void:
 			pending_actions.append({"type": "launch", "player": me, "design": ld})
 		if "--near-boss" in args:
 			_debug_pos = world.boss_pos - world.boss_pos.normalized() * 1000.0
+		if "--near-fort" in args:
+			for r in range(1, 12):
+				for x in range(-r, r + 1):
+					for y in range(-r, r + 1):
+						if _debug_pos == Vector2.INF and world.has_fort(Vector2i(x, y)):
+							_debug_pos = (Vector2(x, y) + Vector2(0.5, 0.5)) * SimWorld.SECTOR + Vector2(0, 420)
 		if "--near-job" in args:
 			var jp := Vector2(float(world.contract.x), float(world.contract.y))
 			_debug_pos = jp - jp.normalized() * 450.0
@@ -761,6 +767,9 @@ func _handle_events(events: Array) -> void:
 						hud.message("Banked %d scrap." % e.scrap, UiTheme.GOLD)
 					sortie_report = _sortie_text("Sortie report", int(e.scrap))
 					_save()
+			"fort_kill":
+				hud.message("%s destroyed. Its vault spills open: grab the scrap." % e.name, Color(1.0, 0.7, 0.4), 6.0)
+				_save()
 			"contract":
 				if e.done:
 					hud.message("Station job done. Dock to collect your pay.", UiTheme.GOLD, 5.0)
