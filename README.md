@@ -126,8 +126,9 @@ On your first campaign, a **Goal** panel walks you through these steps.
 - **Raids on Kestrel-9**: once you have a few kills, every ten minutes or so a raiding
   party sized to your ship comes for the station while you're flying nearby. Raiders
   normally stay outside the ring, but these come right in, under the station's guns.
-  The station pays a bounty into the bank for every raider killed. Dock or die and
-  the raiders loot the ring and pull out, and nobody gets paid.
+  The station pays a bounty into the bank for every raider killed that you or your
+  wingman put a shot into (the guns can finish them off). Dock or die and the raiders
+  loot the ring and pull out, and nobody gets paid. Stragglers give up after a few minutes.
 - **Wingmen**: after your first few kills the shipyard's merc board will hire you a
   wingman for one sortie (the fee scales with your ship). The merc launches beside
   you in an olive corsair-built ship sized to about 60% of yours, holds off your
