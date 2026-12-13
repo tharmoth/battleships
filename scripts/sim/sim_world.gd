@@ -893,7 +893,7 @@ func _kill(s: SimShip) -> void:
 			bp.vel = s.vel * 0.5
 			bp.ttl = 120.0
 			pickups.append(bp)
-		events.append({"t": "kill", "ship": s.id, "kind": s.kind, "pos": s.pos, "by": s.last_hit_by})
+		events.append({"t": "kill", "ship": s.id, "kind": s.kind, "pos": s.pos, "by": s.last_hit_by, "faction": s.faction})
 		if killer != null and killer.team == 0 and contract.get("kind", "") == "kills":
 			SimContracts.progress(self, 1)
 		if s.kind == "outpost":

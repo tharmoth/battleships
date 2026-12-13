@@ -24,6 +24,8 @@ var pings: Array = []
 var panels_bottom := 215.0
 ## Touch controls are in use: hints talk about thumbs, not keys.
 var touch := false
+## Radio chatter, bottom left: [callsign, text, colour, age in seconds].
+var comms: Array = []
 
 
 func _ready() -> void:
@@ -38,8 +40,18 @@ func message(text: String, col := Color(0.88, 0.86, 0.8), life := 4.0) -> void:
 		messages.pop_front()
 
 
+## A line on the comms feed. It types itself out, then fades.
+func comm(callsign: String, text: String, col: Color) -> void:
+	comms.append([callsign, text, col, 0.0])
+	if comms.size() > 4:
+		comms.pop_front()
+
+
 func _process(delta: float) -> void:
 	t += delta
+	for c in comms:
+		c[3] += delta
+	comms = comms.filter(func(c): return c[3] < 11.0)
 	help_time -= delta
 	goal_flash -= delta
 	hurt = maxf(0.0, hurt - delta * 2.5)
@@ -173,6 +185,7 @@ func _draw() -> void:
 			_center_text(size.y - 120 + i * 22, lines[i], 15, Color(0.88, 0.86, 0.8, a))
 	if hint != "":
 		_center_text(size.y - 40, hint, 14, Color(0.7, 0.8, 0.9, 0.8))
+	_draw_comms(size)
 	if victory_time >= 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.1, 0.08, 0, 0.3))
 		_center_text(size.y * 0.35, SimWorld.boss_name(world.boss_level - 1).to_upper() + " DESTROYED", 46, Color(1.0, 0.85, 0.35))
@@ -182,6 +195,26 @@ func _draw() -> void:
 		var stats := "%d ships destroyed   ·   %d scrap salvaged   ·   %d blueprints   ·   %d ships lost   ·   %dh %02dm in flight" % [
 			tt.kills, tt.scrap, tt.blueprints, tt.deaths, mins / 60, mins % 60]
 		_center_text(size.y * 0.35 + 82, stats, 15, Color(1, 0.85, 0.5, 0.9))
+
+
+func _draw_comms(size: Vector2) -> void:
+	if comms.is_empty():
+		return
+	var x := 16.0
+	var y := size.y - 18.0 - 18.0 * (comms.size() - 1)
+	if touch:
+		y -= 150.0
+	for c in comms:
+		var age: float = c[3]
+		var a := clampf(11.0 - age, 0.0, 1.0)
+		var shown := mini(str(c[1]).length(), int(age * 45.0))
+		var head := "[%s] " % c[0]
+		var hw := font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		draw_rect(Rect2(x - 6, y - 13, hw + font.get_string_size(c[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 14, 17), Color(0, 0, 0, 0.45 * a))
+		draw_string(font, Vector2(x, y), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(c[2], 0.85 * a))
+		var body: String = str(c[1]).substr(0, shown) + ("_" if shown < str(c[1]).length() and fmod(t * 6.0, 1.0) < 0.5 else "")
+		draw_string(font, Vector2(x + hw, y), body, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.86, 0.84, 0.78, 0.85 * a))
+		y += 18.0
 
 
 func _center_text(y: float, text: String, fs: int, col: Color) -> void:

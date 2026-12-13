@@ -1,0 +1,80 @@
+## Radio chatter for the comms feed: station control, faction pilots, freighters.
+## View-side flavour only (uses Godot's own randomness, never the simulation's).
+class_name Chatter
+extends RefCounted
+
+const STATION := "KESTREL CONTROL"
+
+const LAUNCH := [
+	"You're clear to depart. Mind the rocks.",
+	"Departure logged. Bring something back.",
+	"Clamps released. Good hunting, Captain.",
+	"Board's green. Keep your transponder on.",
+	"Clear of the ring. Try not to get spaced.",
+]
+const DOCK := [
+	"Welcome back. Clamps engaged.",
+	"Docked. The yard crew's waiting.",
+	"Hold's coming off now. Nice flying.",
+	"Back in one piece. Mostly.",
+]
+const DOCK_EMPTY := [
+	"Docked. Empty hold? Tough out there.",
+	"Welcome back. Repairs are on the house.",
+]
+const ALERT := {
+	"scrappers": [
+		"Hull like that's worth a fortune in parts.",
+		"Fresh salvage, boys. Cut it up.",
+		"Strip it to the frame!",
+		"Nobody leaves my yard with all their plates.",
+		"I'll have your reactor for a paperweight.",
+	],
+	"corsairs": [
+		"Contact. Light it up.",
+		"Pretty ship. Pity.",
+		"Weapons free. Make it quick.",
+		"You picked the wrong lane, friend.",
+		"Burn hard, they can't outrun us.",
+	],
+	"bastion": [
+		"Unregistered vessel. Stand down or be destroyed.",
+		"Target designated. Engaging.",
+		"This sector is under Bastion authority.",
+		"Firing solution locked.",
+		"Hold formation. Grind it down.",
+	],
+}
+const LOSS := {
+	"scrappers": ["They got Mags! Get 'em!", "There goes my best cutter.", "Pull back! Pull back!"],
+	"corsairs": ["Lost one. Tighten up.", "Who is this guy?", "Wing down. Re-engage."],
+	"bastion": ["Unit lost. Adjusting.", "Casualty reported. Hold the line.", "Contact is dangerous. Request support."],
+}
+const HUNTERS := [
+	"That hauler's riding low. Take it.",
+	"Heavy hold on that one. Converge.",
+	"Somebody's carrying a fortune. Follow the drive plume.",
+]
+const BOSS := [
+	"Huge contact on long range. That is no freighter.",
+	"Something big just lit up the scope out there. Steer clear until you're ready.",
+]
+const ARENA := [
+	"Next wave's on the scope. Look sharp.",
+	"Contacts inbound. Make it a show.",
+	"Here they come. Crowd's watching.",
+]
+const MAYDAY := [
+	"MAYDAY MAYDAY, we're taking fire! Anyone on this channel!",
+	"Mayday! Raiders on us, drive's failing!",
+	"Any ship, any ship, we are under attack!",
+]
+
+
+static func pick(lines: Array) -> String:
+	return lines[randi() % lines.size()]
+
+
+static func callsign(faction: String) -> String:
+	var tag: String = {"scrappers": "SCRAPPER", "corsairs": "CORSAIR", "bastion": "BASTION"}.get(faction, "RAIDER")
+	return "%s-%d" % [tag, 1 + randi() % 9]
