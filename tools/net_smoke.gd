@@ -46,8 +46,17 @@ func _process(_d: float) -> bool:
 			var same := a.world.tick == b.world.tick and a.world.state_hash() == b.world.state_hash()
 			print("net smoke: tick a=%d b=%d same=%s desync=%d/%d frames=%d" % [a.world.tick, b.world.tick, same, a.desync_tick, b.desync_tick, frames])
 			if a.world.tick != b.world.tick:
-				# One may be a tick ahead; compare at equal ticks via the hash log.
-				print("hash logs a=%s b=%s" % [a.local_hashes.keys().slice(-3), b.local_hashes.keys().slice(-3)])
+				# One may be a tick ahead; compare at equal ticks via the hash logs.
+				var common: Array = []
+				var match_all := true
+				for t in a.local_hashes:
+					if b.local_hashes.has(t):
+						common.append(t)
+						match_all = match_all and a.local_hashes[t] == b.local_hashes[t]
+				print("hashes at ticks %s: %s" % [common.slice(-4), "all match" if match_all else "MISMATCH"])
+				if not match_all:
+					quit(1)
+					return true
 			quit(0 if a.desync_tick < 0 and b.desync_tick < 0 else 1)
 	if frames > 6000 or a.state == "error" or b.state == "error":
 		print("net smoke failed: stage %d states %s/%s errors '%s' '%s'" % [stage, a.state, b.state, a.error, b.error])
