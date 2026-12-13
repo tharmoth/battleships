@@ -71,7 +71,7 @@ func _ready() -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(sp)
-	mode_button = UiTheme.button("Mode: Campaign", _toggle_mode, 16)
+	mode_button = UiTheme.button("Mode: Campaign  [M]", _toggle_mode, 16)
 	mode_button.visible = false
 	bottom.add_child(mode_button)
 	start_button = UiTheme.button("Start game  [Enter]", _start, 18)
@@ -148,7 +148,7 @@ var mode_button: Button
 
 func _toggle_mode() -> void:
 	arena = not arena
-	mode_button.text = "Mode: Arena" if arena else "Mode: Campaign"
+	mode_button.text = "Mode: Arena  [M]" if arena else "Mode: Campaign  [M]"
 
 
 func _start() -> void:
@@ -214,6 +214,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			code_edit.grab_focus()
 		KEY_L:
 			_copy_invite()
+		KEY_M:
+			if mode_button.visible:
+				_toggle_mode()
 		KEY_ENTER, KEY_SPACE:
 			_start()
 		KEY_ESCAPE:

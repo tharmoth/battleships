@@ -1021,6 +1021,8 @@ func _save() -> void:
 
 func _show_title(has_save: bool) -> void:
 	menu.summary = _save_summary() if has_save else ""
+	if arena_best > 0:
+		menu.summary += ("  ·  " if menu.summary != "" else "") + "Arena best: wave %d" % arena_best
 	menu.show_title(has_save)
 
 
