@@ -93,6 +93,9 @@ var lives: int = 0
 var distress := {}
 ## The tick the next distress call may come in (-1: not scheduled yet).
 var distress_next: int = -1
+## A raid on the station in progress (see SimRaid), and when the next may come.
+var raid := {}
+var raid_next: int = -1
 ## An escort job's freighter while it is out (see SimEscort; not saved).
 var escort := {}
 ## Set by a launch while an escort job is posted: the next freighter may set out.
@@ -265,6 +268,7 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 			SimDistress.step(self)
 			SimEscort.step(self)
 			SimWingman.step(self)
+			SimRaid.step(self)
 		var flying := false
 		for pl in players:
 			var ps := get_ship(pl.ship_id) if pl.ship_id >= 0 else null
@@ -1283,7 +1287,8 @@ func _ai(s: SimShip) -> void:
 			events.append({"t": "alert", "ship": s.id, "pos": s.pos, "ace": s.ace, "target": best.id})
 	# Never into the station's guns: turn back at the edge of the safe zone.
 	var from_home := s.pos.length()
-	if from_home < SAFE_RADIUS:
+	# (A raiding party on the station is the exception: it comes right in.)
+	if from_home < SAFE_RADIUS and not ai.get("raid", false):
 		s.face = s.pos.normalized() if from_home > 1.0 else Vector2(0, -1)
 		s.thrust = 1.0
 		s.fire = tgt != null
@@ -1933,6 +1938,7 @@ func state_hash() -> String:
 	buf.append(float(license))
 	buf.append(float(upgrades.size()))
 	buf.append(float(distress_next))
+	buf.append(float(raid_next))
 	buf.append(float(wave * 100 + lives))
 	buf.append(float(wave_next))
 	buf.append(float(banned.size()))

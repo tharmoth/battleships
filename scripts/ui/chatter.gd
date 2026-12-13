@@ -104,3 +104,5 @@ static func callsign(faction: String) -> String:
 
 const WING_LAUNCH := ["On your wing, Captain.", "Contract's live. I'll cover you.", "Merc board says you pay on time. Let's go.", "Right side, as usual. Lead on.", "Weapons warm. Point me at something."]
 const WING_LOST := ["Hull's gone, punching out!", "I'm hit bad, I'm out.", "That's me done. Good hunting.", "Losing her... sorry, Captain."]
+const RAID := ["Contacts inbound on the station! All hands!", "Raiders on approach. Guns are hot, Captain, we need you.", "They're coming for the docks. Get between us and them.", "Multiple bogeys closing on Kestrel-9!"]
+const RAID_OVER := ["Station's clear. Drinks are on the dockmaster.", "That's the last of them. Bounty's in your account.", "Kestrel-9 owes you one, Captain.", "Scrap that lot and bring it in. Nice flying."]

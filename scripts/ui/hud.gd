@@ -147,7 +147,7 @@ func _draw() -> void:
 	if s == null:
 		loc = "Escape pod   ·   heading home"
 	elif pos.length() < SimWorld.SAFE_RADIUS:
-		loc = "Station space   ·   Safe"
+		loc = "Station space   ·   RAID IN PROGRESS" if not world.raid.is_empty() else "Station space   ·   Safe"
 	elif pos.length() > SimWorld.SAFE_RADIUS + 600.0 and not world.arena:
 		var sc := Vector2i(int(floor(pos.x / SimWorld.SECTOR)), int(floor(pos.y / SimWorld.SECTOR)))
 		loc += "   ·   %s space" % EnemyDesigner.FACTIONS[world.faction_at(sc)].name

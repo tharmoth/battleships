@@ -112,6 +112,10 @@ On your first campaign, a **Goal** panel walks you through these steps.
   Scanner array (radar +40%, derelicts and outposts flagged from twice as far), a
   Salvage crane (+50% for towed hulks), a Refinery (+20% on every load docked), a
   Bounty office (jobs pay 50% more) and a Drydock (refits 15% cheaper).
+- **Raids on Kestrel-9**: once you have a few kills, every ten minutes or so a raiding
+  party sized to your ship comes for the station while you're flying nearby. Raiders
+  normally stay outside the ring, but these come right in, under the station's guns.
+  Drive them off and the station pays a bounty into the bank.
 - **Wingmen**: after your first few kills the shipyard's merc board will hire you a
   wingman for one sortie (the fee scales with your ship). The merc launches beside
   you in an olive corsair-built ship sized to about 60% of yours, holds off your
@@ -270,6 +274,7 @@ Or open `project.godot` in the editor and press F5.
 - `--help-page`: open the How to play page.
 - `--arena`: start an Arena run straight away.
 - `--load-hulk`: with `--hulk`, put the hulk's layout on the yard's grid (shows stat changes).
+- `--raid`: a raid on the station starts a second after launch.
 - `--pause`: open the pause menu about twenty seconds in (for screenshots).
 - `--autopilot`: engage the autopilot just after launch.
 - `--wingman`: with `--autostart`, a wingman is already hired (add `--launch` to fly with them).

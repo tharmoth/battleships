@@ -1736,3 +1736,47 @@ func test_a_merc_hired_by_a_departing_captain_is_refunded() -> void:
 	w.step([], [{"type": "leave", "player": 1}])
 	check_eq(w.bank, 400, "refunded")
 	check_eq(int(w.players[1].wing), 0)
+
+
+func test_a_raid_comes_for_the_station_and_pays_when_driven_off() -> void:
+	var w := SimWorld.new(17)
+	w.add_player("A")
+	w.totals.kills = 10
+	w.boss_pos = Vector2(0, -9000)
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	w.raid_next = w.tick + 1
+	var started := false
+	for i in 120:
+		me.pos = Vector2(0, -1400)
+		me.vel = Vector2.ZERO
+		w.step([], [])
+		for e in w.events:
+			if e.t == "raid":
+				started = true
+	check(started, "a raid started")
+	check(not w.raid.is_empty(), "raid tracked")
+	var ids: Array = w.raid.get("ids", [])
+	check(ids.size() >= 3, "a party of three or more")
+	# Raiders cross the ring: let them come in under the station guns.
+	var inside := false
+	var bank0 := w.bank
+	var paid := false
+	for i in 60 * 90:
+		me.pos = Vector2(0, -400)
+		me.vel = Vector2.ZERO
+		me.cells[Vector2i.ZERO].hp = 999.0
+		w.step([], [])
+		for id in ids:
+			var r := w.get_ship(int(id))
+			if r != null and r.pos.length() < SimWorld.SAFE_RADIUS:
+				inside = true
+		for e in w.events:
+			if e.t == "raid_over":
+				paid = true
+		if paid:
+			break
+	check(inside, "raiders came inside the ring")
+	check(paid, "the raid was driven off")
+	check(w.bank > bank0, "bounty paid")
+	check(w.raid.is_empty(), "raid over")

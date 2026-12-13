@@ -365,6 +365,9 @@ func _process(_d: float) -> void:
 		rr.ai["hunt"] = true
 	if frames == 1300 and "--pause" in OS.get_cmdline_user_args() and mode == Mode.PLAYING:
 		_open_pause()
+	if frames == 60 and "--raid" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		world.totals.kills = maxi(int(world.totals.kills), 8)
+		world.raid_next = world.tick + 1
 	if frames == 70 and "--autopilot" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
 		_toggle_autopilot()
 	if frames == 60 and "--minelayer" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
@@ -1252,6 +1255,14 @@ func _handle_events(events: Array) -> void:
 			"escort_start":
 				hud.message("Escort job: the freighter %s is moving out. Stay close; it waits when you stray." % e.name, ShipArt.CIVILIAN_TINT, 7.0)
 				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.ESCORT_START), ShipArt.CIVILIAN_TINT)
+			"raid":
+				hud.message("RAID! %d raiders are making for Kestrel-9. The station's guns will help; drive them off for a %d scrap bounty." % [int(e.n), int(e.bounty)], Color(1.0, 0.5, 0.3), 7.0)
+				_comm("KESTREL CONTROL", Chatter.pick(Chatter.RAID), UiTheme.ACCENT)
+				sfx.play("alarm", -8.0, 0.9, 1.0)
+			"raid_over":
+				hud.message("Raid driven off. Kestrel-9 pays a %d scrap bounty into the bank." % int(e.bounty), UiTheme.GOLD, 6.0)
+				_comm("KESTREL CONTROL", Chatter.pick(Chatter.RAID_OVER), UiTheme.ACCENT)
+				sfx.play("blueprint", -8.0, 1.0)
 			"mine_laid":
 				if my != null and (e.pos - my.pos).length() < 800.0:
 					sfx.play("clang", -20.0, 0.55)
