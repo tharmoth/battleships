@@ -47,6 +47,9 @@ func _process(delta: float) -> void:
 		return
 	var s := world.player_ship(me)
 	var target := Vector2(0, 30)
+	var pod := pod_pos(me)
+	if pod != Vector2.INF:
+		target = pod
 	if s != null:
 		var look := (aim_world - s.pos).limit_length(900.0) * 0.18
 		target = s.pos + s.vel * 0.25 + look
@@ -129,6 +132,7 @@ func on_events(events: Array) -> void:
 			"kill":
 				fx.ring(p, 20.0, 220.0, 0.6, Color(1.0, 0.6, 0.3))
 			"died":
+				pods.append([p, t, int(e.player)])
 				if e.player == me:
 					shake = 1.0
 			"victory":
@@ -150,7 +154,11 @@ func _draw() -> void:
 	for s in world.ships:
 		if vis.grow(s.radius).has_point(s.pos):
 			ShipArt.draw_ship(self, s, t, flashes.get(s.id, 0.0))
-			if s.kind == "boss" or s.team == 1:
+			if s.kind == "wreck":
+				var has_bp := s.blueprint != ""
+				draw_string(font, s.pos + Vector2(-70, -s.radius - 12), "DERELICT  ?" if has_bp else "DERELICT", HORIZONTAL_ALIGNMENT_CENTER, 140, 12,
+					Color(0.4, 1.0, 1.0, 0.7) if has_bp else Color(0.7, 0.7, 0.75, 0.6))
+			elif s.kind == "boss" or s.team == 1:
 				_draw_health(s)
 			elif s.owner >= 0 and s.owner != me:
 				var col := ShipArt.team_tint(0, "", s.owner)
@@ -159,6 +167,7 @@ func _draw() -> void:
 	for sh in world.shots:
 		if vis.has_point(sh.pos):
 			_draw_shot(sh)
+	_draw_pods()
 
 
 func _visible_rect() -> Rect2:
@@ -313,3 +322,40 @@ func _draw_rock(rk: SimRock) -> void:
 			var p0 := rk.pos + Vector2(cos(a), sin(a)) * rk.radius * 0.95
 			var p1 := rk.pos + Vector2(cos(a + 0.4), sin(a + 0.4)) * rk.radius * r.range_f(0.2, 0.5)
 			draw_line(p0, p1, Color(1.0, 0.75, 0.45, 0.35 + dmg * 0.4), 1.5)
+
+
+# ---------------------------------------------------------------- escape pods
+
+## [from, start time, player]: pods racing home after a ship is lost.
+var pods: Array = []
+
+
+func _pod_k(pod: Array) -> float:
+	return (t - float(pod[1])) / SimWorld.RESPAWN_TIME
+
+
+func pod_pos(player: int) -> Vector2:
+	for pod in pods:
+		if pod[2] == player and _pod_k(pod) < 1.0:
+			var k := clampf(_pod_k(pod), 0.0, 1.0)
+			var e := k * k * (3.0 - 2.0 * k)
+			return (pod[0] as Vector2).lerp(Vector2(0, 40), e)
+	return Vector2.INF
+
+
+func _draw_pods() -> void:
+	var keep: Array = []
+	for pod in pods:
+		var k := _pod_k(pod)
+		if k >= 1.0:
+			continue
+		keep.append(pod)
+		var p := pod_pos(pod[2])
+		var dir := (Vector2(0, 40) - (pod[0] as Vector2)).normalized()
+		var col := ShipArt.team_tint(0, "", pod[2])
+		for i in 8:
+			var tp := p - dir * float(i) * 14.0
+			draw_circle(tp, 5.0 - i * 0.5, Color(col, 0.5 - i * 0.06))
+		draw_circle(p, 6.0, Color(1, 1, 1))
+		draw_arc(p, 9.0, 0.0, TAU, 16, col, 2.0)
+	pods = keep

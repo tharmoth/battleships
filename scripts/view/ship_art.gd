@@ -16,6 +16,8 @@ const CAPTAIN_TINTS := [Color(0.3, 0.9, 1.0), Color(0.55, 1.0, 0.4), Color(1.0, 
 static func team_tint(team: int, kind: String = "", owner: int = 0) -> Color:
 	if kind == "boss":
 		return BOSS_TINT
+	if kind == "wreck":
+		return Color(0.45, 0.45, 0.5)
 	if team == 0:
 		return CAPTAIN_TINTS[clampi(owner, 0, CAPTAIN_TINTS.size() - 1)]
 	return ENEMY_TINT

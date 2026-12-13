@@ -78,6 +78,14 @@ func _world() -> SimWorld:
 	return w
 
 
+## Marks the sectors around a spot as already visited and empty, so nothing spawns there.
+func _quiet(w: SimWorld, at: Vector2) -> void:
+	var sc := Vector2i(int(floor(at.x / SimWorld.SECTOR)), int(floor(at.y / SimWorld.SECTOR)))
+	for dy in range(-3, 4):
+		for dx in range(-3, 4):
+			w.sectors[sc + Vector2i(dx, dy)] = {"state": "cleared", "visits": 1, "ids": [], "until": 1 << 30, "rocks": true}
+
+
 func test_launch_and_dock() -> void:
 	var w := _world()
 	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(ShipDesign.starter())}])
@@ -117,6 +125,7 @@ func test_shooting_destroys_enemy_and_drops_scrap() -> void:
 	w.step([], [{"type": "launch", "player": 0, "design": []}])
 	var me := w.player_ship(0)
 	me.pos = Vector2(3000, 0)
+	_quiet(w, me.pos)
 	var e := w._spawn_enemy(ShipDesign.from_array([[0, 0, "bridge"], [0, 1, "engine"]]), Vector2(3000, -200), "raider", 1.0, Vector2i(50, 50))
 	var killed := false
 	var at := e.pos
@@ -213,6 +222,7 @@ func test_rocks_stop_shots_and_break_into_scrap() -> void:
 	w.step([], [{"type": "launch", "player": 0, "design": []}])
 	var me := w.player_ship(0)
 	me.pos = Vector2(5000, 5000)
+	_quiet(w, me.pos)
 	w.rocks.clear()
 	var rk := w._add_rock(me.pos + Vector2(0, -260), 60.0, 3, Vector2i(9, 9), 1.0)
 	var broke := false
@@ -239,6 +249,7 @@ func test_ships_bounce_off_rocks() -> void:
 	w.step([], [{"type": "launch", "player": 0, "design": []}])
 	var me := w.player_ship(0)
 	me.pos = Vector2(5000, 5000)
+	_quiet(w, me.pos)
 	w.rocks.clear()
 	var rk := w._add_rock(Vector2(5000, 4800), 50.0, 1, Vector2i(9, 9), 1.0)
 	for i in 120:
@@ -259,3 +270,23 @@ func test_rock_fields_are_repeatable() -> void:
 		check_eq(a.rocks[i].pos, b.rocks[i].pos)
 	for rk in a.rocks:
 		check(rk.pos.length() > SimWorld.SAFE_RADIUS, "no rocks in the safe zone")
+
+
+func test_derelicts_drift_harmlessly() -> void:
+	var w := _world()
+	var found: SimShip = null
+	for y in range(-6, 7):
+		for x in range(-6, 7):
+			w._ensure_sector(Vector2i(x, y))
+	for s in w.ships:
+		if s.kind == "wreck":
+			found = s
+			break
+	check(found != null, "some sector holds a derelict")
+	if found == null:
+		return
+	var e0 := found.energy
+	for i in 120:
+		w._step_ship(found)
+	check_eq(w.shots.size(), 0, "derelicts never fire")
+	check_eq(found.energy, e0, "nothing aboard works")

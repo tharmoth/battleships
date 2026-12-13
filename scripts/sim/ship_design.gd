@@ -156,7 +156,9 @@ static func stats(cells: Dictionary) -> Dictionary:
 			s.weapons += 1
 			var cd: float = w.get("cooldown", 1.0)
 			s.upkeep += float(w.get("energy", 0.0)) / cd
-			s.dps += float(w.get("damage", 0.0)) * float(w.get("pellets", 1)) / cd
+			# A spread of pellets rarely all lands: count about half.
+			var pellets := float(w.get("pellets", 1))
+			s.dps += float(w.get("damage", 0.0)) * (pellets * 0.5 if pellets > 1.0 else 1.0) / cd
 	s.top_speed = top_speed(s.thrust, s.mass)
 	s.turn = turn_rate(s.torque, s.mass)
 	return s

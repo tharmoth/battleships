@@ -15,6 +15,7 @@ var menu_open := false
 var pending_actions: Array = []
 var tank_controls := false
 var muted := false
+var music_on := true
 
 var starfield: Starfield
 var view: WorldView
@@ -67,6 +68,7 @@ func _ready() -> void:
 	menu.resume_pressed.connect(_resume)
 	menu.quit_to_title.connect(_quit_to_title)
 	menu.controls_toggled.connect(_toggle_controls)
+	menu.sound_toggled.connect(_cycle_sound)
 	menu.online_pressed.connect(func():
 		menu.hide()
 		online_panel.open(relay_url))
@@ -81,12 +83,13 @@ func _ready() -> void:
 		_save_settings())
 	online_panel.start_requested.connect(_start_online)
 	menu.set_controls_label(_controls_text())
+	menu.set_sound_label(_sound_text())
 	sfx = Sfx.new()
 	add_child(sfx)
 	sfx.muted = muted
 	music = Music.new()
 	add_child(music)
-	music.muted = muted
+	music.muted = muted or not music_on
 	# A quiet world turning behind the title screen.
 	world = SimWorld.new(1)
 	world.add_player("Captain")
@@ -247,7 +250,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("mute"):
 		muted = not muted
 		sfx.muted = muted
-		music.muted = muted
+		music.muted = muted or not music_on
+		menu.set_sound_label(_sound_text())
 		hud.message("Sound off" if muted else "Sound on")
 	if paused or menu_open:
 		return
@@ -364,6 +368,27 @@ func _toggle_controls() -> void:
 	tank_controls = not tank_controls
 	menu.set_controls_label(_controls_text())
 	_save_settings()
+
+
+## Music and effects, then effects only, then silence.
+func _cycle_sound() -> void:
+	if muted:
+		muted = false
+		music_on = true
+	elif music_on:
+		music_on = false
+	else:
+		muted = true
+	sfx.muted = muted
+	music.muted = muted or not music_on
+	menu.set_sound_label(_sound_text())
+	_save_settings()
+
+
+func _sound_text() -> String:
+	if muted:
+		return "Sound: off  (F2)"
+	return "Sound: music and effects" if music_on else "Sound: effects only"
 
 
 func _controls_text() -> String:
@@ -537,7 +562,7 @@ func _read_save() -> Dictionary:
 func _save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "relay": relay_url}))
+		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "music": music_on, "relay": relay_url}))
 
 
 func _load_settings() -> void:
@@ -548,4 +573,5 @@ func _load_settings() -> void:
 	if data is Dictionary:
 		tank_controls = bool(data.get("tank", false))
 		muted = bool(data.get("muted", false))
+		music_on = bool(data.get("music", true))
 		relay_url = str(data.get("relay", relay_url))

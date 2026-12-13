@@ -179,8 +179,10 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 	for p in world.pickups:
 		if p.kind == "blueprint" and (p.pos - s.pos).length() < 2500.0:
 			_edge_marker(p.pos, size, Color(0.4, 1.0, 1.0), "BLUEPRINT")
-	# Enemies hunting us from off screen.
+	# Enemies hunting us from off screen, and derelicts worth a look.
 	for o in world.ships:
+		if o.kind == "wreck" and (o.pos - s.pos).length() < 2200.0:
+			_edge_marker(o.pos, size, Color(0.7, 0.7, 0.75, 0.75), "DERELICT")
 		if o.team == 1 and o.ai.get("target", -1) == s.id and (o.pos - s.pos).length() < 1600.0:
 			_edge_marker(o.pos, size, Color(1.0, 0.35, 0.3, 0.8), "")
 

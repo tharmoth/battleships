@@ -109,7 +109,7 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 	for i in players.size():
 		_control_player(i, inputs[i] if i < inputs.size() else null)
 	for s in ships:
-		if s.team == 1 and s.alive:
+		if s.team == 1 and s.alive and s.kind != "wreck":
 			_ai(s)
 			if s.face != Vector2.ZERO:
 				s.face = steer_around_rocks(s.pos, s.radius, s.face)
@@ -240,6 +240,12 @@ func _remove_ship(s: SimShip) -> void:
 
 
 func _step_ship(s: SimShip) -> void:
+	if s.kind == "wreck":
+		# Dead hulks just drift and turn; nothing aboard works.
+		s.f = VMath.rotate_small(s.f, float(s.ai.get("spin", 0.1)) * DT).normalized()
+		s.vel -= s.vel * 0.2 * DT
+		s.pos += s.vel * DT
+		return
 	var st := s.stats
 	var gen: float = st.gen
 	s.energy = minf(float(st.cap), s.energy + gen * DT)
@@ -1022,6 +1028,22 @@ func _ensure_sector(sc: Vector2i) -> void:
 			s.scrap = int(15.0 + tier * 12.0)
 		s.blueprint = _pick_blueprint(srng, design, tier, role)
 		sec.ids.append(s.id)
+	# Now and then a derelict drifts here: no crew, but salvage (and maybe plans) aboard.
+	if srng.chance(0.14):
+		var wbudget := int((40.0 + tier * 45.0) * srng.range_f(0.8, 1.2))
+		var wd := EnemyDesigner.build(srng, wbudget, tier, "raider")
+		var wat := center + Vector2(srng.range_f(-600.0, 600.0), srng.range_f(-600.0, 600.0))
+		if wat.length() > SAFE_RADIUS + 300.0:
+			var wr := _spawn_enemy(wd, wat, "wreck", tier, sc)
+			wr.ai = {"spin": srng.range_f(-0.25, 0.25)}
+			wr.vel = VMath.rotate(Vector2(0, -1), srng.range_f(0.0, 6.28)) * srng.range_f(5.0, 25.0)
+			wr.energy = 0.0
+			for c in wr.cells:
+				wr.cells[c].hp = float(wr.cells[c].max) * srng.range_f(0.3, 0.85)
+			wr.scrap = int(10.0 + tier * 9.0)
+			wr.blueprint = _pick_blueprint(srng, wd, tier + 0.5, "hauler")
+			sec.ids.append(wr.id)
+			n += 1
 	sec.state = "active" if n > 0 else "cleared"
 	sec.until = tick + int(SECTOR_RESPAWN * TICK_RATE)
 

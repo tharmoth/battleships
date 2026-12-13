@@ -8,6 +8,7 @@ signal resume_pressed
 signal quit_to_title
 signal controls_toggled
 signal online_pressed
+signal sound_toggled
 
 var buttons: VBoxContainer
 var title: Label
@@ -19,6 +20,7 @@ var paused_mode := false
 var online := false
 var has_save := false
 var controls_label := "Controls: Twin-stick"
+var sound_label := "Sound: music and effects"
 
 
 func _ready() -> void:
@@ -68,6 +70,12 @@ func show_pause(is_online := false) -> void:
 	show()
 
 
+func set_sound_label(text: String) -> void:
+	sound_label = text
+	if visible:
+		_rebuild()
+
+
 func set_controls_label(text: String) -> void:
 	controls_label = text
 	if visible:
@@ -80,6 +88,7 @@ func _rebuild() -> void:
 	if paused_mode:
 		buttons.add_child(_big("Resume", func(): resume_pressed.emit()))
 		buttons.add_child(_big(controls_label, func(): controls_toggled.emit()))
+		buttons.add_child(_big(sound_label, func(): sound_toggled.emit()))
 		buttons.add_child(_big("Leave game" if online else "Save and quit to title", func(): quit_to_title.emit()))
 		footer.text = "Twin-stick: WASD moves the way you press, the ship turns to follow.\nClassic: W/S thrust, A/D turn.\nEither way: mouse aims, left click fires, Shift boosts, E docks, wheel zooms."
 	else:
@@ -88,6 +97,7 @@ func _rebuild() -> void:
 		buttons.add_child(_big("New campaign  [N]", func(): new_game_pressed.emit()))
 		buttons.add_child(_big("Online co-op  [O]", func(): online_pressed.emit()))
 		buttons.add_child(_big(controls_label, func(): controls_toggled.emit()))
+		buttons.add_child(_big(sound_label, func(): sound_toggled.emit()))
 		footer.text = "WASD fly · Mouse aim · Click fire · Shift boost · E dock · Esc pause\nA Dreadnought waits far out in the dark. Build a ship that can kill it."
 
 
