@@ -61,6 +61,16 @@ func _process(delta: float) -> void:
 	# The controls hint waits for the first launch: it doesn't run out behind the shipyard.
 	if visible and world != null and world.player_ship(me) != null:
 		help_time -= delta
+	# Fresh off the clamps the ship sits inside the ring: no "dock" nag until it has
+	# been out, or has something to bring in. Tracked here so it runs under the map too.
+	var ds: SimShip = world.player_ship(me) if world != null else null
+	if ds != null:
+		if ds.id != _dock_ship:
+			_dock_ship = ds.id
+			_left_ring = false
+		if ds.pos.length() > SimWorld.DOCK_RADIUS + 120.0:
+			_left_ring = true
+		dock_worth = _left_ring or ds.scrap > 0 or ds.tow >= 0
 	goal_flash -= delta
 	hurt = maxf(0.0, hurt - delta * 2.5)
 	for pg in pings:
@@ -184,14 +194,6 @@ func _draw() -> void:
 		_draw_markers(s, size)
 		_draw_radar(s, size)
 		_draw_boss_bar(s, size)
-		# Fresh off the clamps the ship sits inside the ring: no "dock" nag until it has
-		# been out, or has something to bring in.
-		if s.id != _dock_ship:
-			_dock_ship = s.id
-			_left_ring = false
-		if s.pos.length() > SimWorld.DOCK_RADIUS + 120.0:
-			_left_ring = true
-		dock_worth = _left_ring or s.scrap > 0 or s.tow >= 0
 		if s.pos.length() < SimWorld.DOCK_RADIUS and not touch and dock_worth:
 			_center_text(size.y * 0.68, "Press E to dock", 22, Color(0.45, 0.92, 0.86, 0.7 + 0.3 * sin(t * 5.0)))
 		elif s.pos.length() < SimWorld.DOCK_RADIUS * 2.2 and s.scrap > 0:

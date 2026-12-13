@@ -11,6 +11,8 @@ var pos := Vector2.ZERO
 var vel := Vector2.ZERO
 var ttl: float = 1.0
 var damage: float = 1.0
+## Fire control from the ship that fired it: multiplies hits on ships only.
+var gunnery: float = 1.0
 var splash: float = 0.0
 ## Missiles home on this ship id.
 var target_id: int = -1

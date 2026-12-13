@@ -16,13 +16,28 @@ var save_note: Label
 var import_button: Button
 
 
+var panel: PanelContainer
+
+
+## The panel shrinks to fit short screens (phones) so its bottom row stays reachable.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		_fit()
+
+
+func _fit() -> void:
+	var vs := get_viewport_rect().size
+	if panel != null and vs.y > 0.0:
+		panel.custom_minimum_size = Vector2(minf(900.0, vs.x - 24.0), minf(620.0, vs.y - 24.0))
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
-	var panel := PanelContainer.new()
+	panel = PanelContainer.new()
 	panel.custom_minimum_size = Vector2(900, 620)
 	center.add_child(panel)
 	var v := VBoxContainer.new()
@@ -58,9 +73,11 @@ func _ready() -> void:
 	v.add_child(save_note)
 	save_row.hide()
 	save_note.hide()
+	_fit()
 
 
 func open() -> void:
+	_fit()
 	save_row.hide()
 	save_note.hide()
 	title.text = "HOW TO PLAY"
@@ -71,6 +88,7 @@ func open() -> void:
 
 ## The campaign's records, from a saved profile (see SimWorld.profile()).
 func open_records(p: Dictionary, can_import := true) -> void:
+	_fit()
 	save_row.show()
 	save_note.show()
 	save_note.text = "A save code carries this campaign to another browser or computer."

@@ -63,9 +63,11 @@ func _fit_screen() -> void:
 	var px := Vector2(DisplayServer.window_get_size())
 	var dpr := maxf(1.0, DisplayServer.screen_get_scale())
 	var css := px / dpr
+	# The yard needs about 1070 design pixels across, so small sizes stay 1088 wide
+	# and only lose height (expand aspect adds width back on wide phones).
 	var want := Vector2i(1280, 720)
 	if css.y < 470.0 or css.x < 720.0:
-		want = Vector2i(960, 540)
+		want = Vector2i(1088, 540)
 	elif css.y < 600.0 or css.x < 1000.0:
 		want = Vector2i(1088, 612)
 	if root.content_scale_size != want:
@@ -80,6 +82,7 @@ func _fit_screen() -> void:
 		rotate_note.color = Color(0.01, 0.015, 0.03, 0.96)
 		rotate_note.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		layer.add_child(rotate_note)
+		rotate_note.visible = false
 		var l := Label.new()
 		l.text = "BATTLESHIPS\n\nTurn your phone sideways to play"
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

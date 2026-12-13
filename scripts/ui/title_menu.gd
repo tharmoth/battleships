@@ -52,7 +52,7 @@ var compact := false
 func _fit() -> void:
 	if spacer == null or size.y <= 0.0:
 		return
-	var c := size.y < 600.0
+	var c := size.y < 680.0
 	if c != compact:
 		compact = c
 		spacer.custom_minimum_size.y = 0.0 if compact else 100.0

@@ -628,7 +628,8 @@ func _fire(s: SimShip, wp: Vector2, dir: Vector2, w: Dictionary, target: SimShip
 		var d := VMath.rotate_small(dir, spread * (rng.rand_float() - 0.5) * 2.0)
 		sh.speed = speed * (1.0 + (rng.rand_float() - 0.5) * (0.15 if pellets > 1 else 0.0))
 		sh.ttl = float(w.ttl)
-		sh.damage = float(w.damage) * gun
+		sh.damage = float(w.damage)
+		sh.gunnery = gun
 		sh.splash = float(w.get("splash", 0.0))
 		sh.pierce = int(w.get("pierce", 0))
 		if kind == "missile":
@@ -906,7 +907,7 @@ func _shot_hits(sh: SimShot, prev: Vector2) -> void:
 				sh.hit[key] = true
 				# A shield bubble stops a slug dead.
 				var shielded := o.shield > 0.0
-				_damage_cell(o, c, sh.damage, sh.kind, sh.owner_id, p)
+				_damage_cell(o, c, sh.damage * sh.gunnery, sh.kind, sh.owner_id, p)
 				if shielded:
 					sh.alive = false
 					return
@@ -917,9 +918,9 @@ func _shot_hits(sh: SimShot, prev: Vector2) -> void:
 				continue
 			sh.alive = false
 			if sh.splash > 0.0:
-				_blast(p, sh.splash, sh.damage, sh.team, sh.owner_id)
+				_blast(p, sh.splash, sh.damage * sh.gunnery, sh.team, sh.owner_id)
 			else:
-				_damage_cell(o, c, sh.damage, sh.kind, sh.owner_id, p)
+				_damage_cell(o, c, sh.damage * sh.gunnery, sh.kind, sh.owner_id, p)
 			return
 
 

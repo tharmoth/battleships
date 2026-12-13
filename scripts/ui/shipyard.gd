@@ -327,6 +327,8 @@ func _build_palette() -> void:
 		b.locked = not (id in world.unlocks)
 		b.custom_minimum_size = Vector2(0, 40)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.clip_text = true
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.focus_mode = Control.FOCUS_NONE
 		b.toggle_mode = true
 		b.add_theme_constant_override("h_separation", 0)

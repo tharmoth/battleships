@@ -1968,8 +1968,9 @@ func test_prizes_change_the_numbers() -> void:
 		var me := w.player_ship(0)
 		w.shots.clear()
 		w._fire(me, me.pos, Vector2(0, -1), Parts.weapon("cannon"), null)
-		g[perk] = w.shots[-1].damage
-	check(float(g["gunnery"]) > float(g[""]), "gunnery hits harder")
+		g[perk] = w.shots[-1].damage * w.shots[-1].gunnery
+		check_eq(float(w.shots[-1].damage), float(Parts.weapon("cannon").damage), "rocks take plain shell damage")
+	check(float(g["gunnery"]) > float(g[""]), "gunnery hits ships harder")
 	check(float(base["plating"][2]) < float(base[""][2]), "plating takes less")
 
 
