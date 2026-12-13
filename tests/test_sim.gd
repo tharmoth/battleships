@@ -1900,3 +1900,62 @@ func test_a_raid_that_drags_on_ends() -> void:
 	check(w.raid.is_empty(), "raid over")
 	for id in ids:
 		check(w.get_ship(int(id)) == null, "raider gone")
+
+
+func test_sinking_a_dreadnought_offers_a_prize_the_crew_keeps() -> void:
+	var w := SimWorld.new(5)
+	w.add_player("A")
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	w._spawn_boss()
+	check(w.boss_id >= 0, "boss spawned")
+	w._kill(w.get_ship(w.boss_id))
+	check_eq(w.perk_offer.size(), 3, "three on offer")
+	var pick: String = w.perk_offer[1]
+	w.step([], [{"type": "pick_perk", "player": 0, "id": "nonsense"}])
+	check(w.perks.is_empty(), "only an offered prize can be taken")
+	w.step([], [{"type": "pick_perk", "player": 0, "id": pick}])
+	check_eq(w.perks, [pick], "kept")
+	check(w.perk_offer.is_empty(), "offer closed")
+	# Saved and loaded with the campaign.
+	var v := SimWorld.new(5)
+	v.add_player("A")
+	v.load_profile(JSON.parse_string(JSON.stringify(w.profile())))
+	check_eq(v.perks, [pick], "survives a save")
+	# Never offered twice; the arena starts clean.
+	SimPerks.offer(w)
+	check(not (pick in w.perk_offer), "not offered again")
+	var a := SimWorld.new(5)
+	a.add_player("A")
+	a.perks = ["gunnery"]
+	SimArena.setup(a)
+	check(a.perks.is_empty(), "arena has no prizes")
+
+
+func test_prizes_change_the_numbers() -> void:
+	var base := {}
+	for perk in ["", "salvage", "gunnery", "plating"]:
+		var w := SimWorld.new(6)
+		w.add_player("A")
+		w.step([], [{"type": "launch", "player": 0, "design": []}])
+		if perk != "":
+			w.perks = [perk]
+		var me := w.player_ship(0)
+		var p := SimPickup.new()
+		p.id = w.next_id
+		w.next_id += 1
+		p.kind = "scrap"
+		p.value = 20
+		p.pos = me.pos
+		p.ttl = 30.0
+		w.pickups.append(p)
+		var foe := w._spawn_enemy(ShipDesign.from_array([[0, 0, "bridge"], [1, 0, "armor"], [0, 1, "engine"]]), me.pos + Vector2(3000, 0), "raider", 1.0, Vector2i(999, 999))
+		var c := Vector2i(1, 0)
+		var hp0: float = foe.cells[c].hp
+		w._damage_cell(foe, c, 5.0, "kinetic", me.id, foe.pos)
+		var mhp0: float = me.cells[Vector2i.ZERO].hp
+		w._damage_cell(me, Vector2i.ZERO, 5.0, "kinetic", foe.id, me.pos)
+		w.step([], [])
+		base[perk] = [me.scrap, hp0 - float(foe.cells[c].hp), mhp0 - float(me.cells[Vector2i.ZERO].hp)]
+	check_eq(int(base["salvage"][0]), int(round(int(base[""][0]) * SimPerks.SALVAGE)), "salvage pays more")
+	check(float(base["gunnery"][1]) > float(base[""][1]), "gunnery hits harder")
+	check(float(base["plating"][2]) < float(base[""][2]), "plating takes less")

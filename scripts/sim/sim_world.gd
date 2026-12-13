@@ -106,6 +106,9 @@ const LICENSE_CELLS := [64, 80, 100, 124]
 const LICENSE_COST := [0, 300, 650, 1300]
 ## Station upgrades: one-off purchases that help every sortie after.
 var upgrades: Array = []
+## Dreadnought prizes the crew has kept, and the three on offer (see SimPerks).
+var perks: Array = []
+var perk_offer: Array = []
 const UPGRADES := {
 	"scanner": {"name": "Scanner array", "cost": 250, "desc": "Radar reaches 40% farther; derelicts and outposts show from twice as far."},
 	"crane": {"name": "Salvage crane", "cost": 300, "desc": "The yard gets 50% more out of every hulk you tow home."},
@@ -317,6 +320,8 @@ func _apply_action(a: Dictionary) -> void:
 			SimWingman.on_launch(self, p, s)
 		"hire_wingman":
 			SimWingman.hire(self, p)
+		"pick_perk":
+			SimPerks.pick(self, str(a.get("id", "")))
 		"eject":
 			# Abandon ship: the escape pod flies home, the wreck stays behind.
 			var s := player_ship(p)
@@ -457,6 +462,8 @@ func _step_ship(s: SimShip) -> void:
 	var storm := storm_at_pos(s.pos)
 	if storm:
 		gen *= STORM_GEN
+	if not perks.is_empty() and s.kind == "player" and "reactors" in perks:
+		gen *= SimPerks.GEN
 	s.energy = minf(float(st.cap), s.energy + gen * DT)
 	# Shields recharge after a short pause, paid for with energy.
 	var smax: float = st.shield
@@ -511,6 +518,8 @@ func _step_ship(s: SimShip) -> void:
 			s.energy = 0.0
 	s.burning = power > 0.05
 	var mass: float = maxf(float(st.mass), 0.5)
+	if not perks.is_empty() and s.kind == "player" and "thrusters" in perks:
+		mult *= SimPerks.THRUST
 	var acc := (s.f * t + VMath.right_of(s.f) * s.strafe * 0.5) * float(st.thrust) * mult * s.drive / mass
 	s.vel += acc * DT
 	s.vel -= s.vel * ShipDesign.DRAG * DT
@@ -943,6 +952,13 @@ func _damage_cell(o: SimShip, c: Vector2i, dmg: float, kind: String, source: int
 		return
 	o.last_hit_by = source
 	o.last_hit_kind = kind
+	if not perks.is_empty():
+		if o.kind == "player" and "plating" in perks:
+			dmg *= SimPerks.PLATING
+		elif o.team == 1 and source >= 0 and "gunnery" in perks:
+			var gsrc := get_ship(source)
+			if gsrc != null and gsrc.kind == "player":
+				dmg *= SimPerks.GUNNERY
 	# A raider a captain (or their wingman or drone) has hit counts toward the raid bounty,
 	# whoever lands the last shot; one only the station's guns touched does not.
 	if source >= 0 and o.ai.get("raid", false) and not o.ai.has("tagged"):
@@ -1110,6 +1126,7 @@ func _kill(s: SimShip) -> void:
 			boss_id = -1
 			boss_level += 1
 			boss_return = tick + int(BOSS_RETURN_TIME * TICK_RATE)
+			SimPerks.offer(self)
 			events.append({"t": "victory", "pos": s.pos, "level": boss_level})
 	elif s.kind == "wingman":
 		events.append({"t": "wing_lost", "player": int(s.ai.get("leader", -1)), "name": s.name, "pos": s.pos})
@@ -1216,6 +1233,8 @@ func _step_pickups() -> void:
 	for s in ships:
 		if s.alive and s.kind == "player":
 			collectors.append(s)
+	var magnet_perk := "magnet" in perks
+	var salvage_perk := "salvage" in perks
 	for p in pickups:
 		if not p.alive:
 			continue
@@ -1227,6 +1246,8 @@ func _step_pickups() -> void:
 		for s in collectors:
 			var d := s.pos - p.pos
 			var pull: float = PICKUP_RADIUS + float(s.stats.magnet) + s.radius
+			if magnet_perk and s.kind == "player":
+				pull = PICKUP_RADIUS * SimPerks.MAGNET + float(s.stats.magnet) + s.radius
 			var d2 := d.length_squared()
 			if d2 > pull * pull:
 				continue
@@ -1234,9 +1255,12 @@ func _step_pickups() -> void:
 			if dist < s.radius * 0.6 + 12.0:
 				p.alive = false
 				if p.kind == "scrap":
-					s.scrap += p.value
-					totals.scrap += p.value
-					events.append({"t": "pickup", "player": s.owner, "value": p.value, "pos": p.pos})
+					var got: int = p.value
+					if salvage_perk and s.kind == "player":
+						got = int(round(float(p.value) * SimPerks.SALVAGE))
+					s.scrap += got
+					totals.scrap += got
+					events.append({"t": "pickup", "player": s.owner, "value": got, "pos": p.pos})
 				else:
 					if not (p.part in unlocks):
 						unlocks.append(p.part)
@@ -1880,7 +1904,7 @@ func profile() -> Dictionary:
 		"boss_wait": maxi(boss_return - tick, 0) if boss_return >= 0 else -1,
 		"aces_dead": aces_dead.duplicate(), "contract": contract.duplicate(), "contracts_done": contracts_done,
 		"contract_skips": contract_skips, "forts_dead": forts_dead.duplicate(), "license": license,
-		"upgrades": upgrades.duplicate(), "wings": wings}
+		"upgrades": upgrades.duplicate(), "wings": wings, "perks": perks.duplicate(), "perk_offer": perk_offer.duplicate()}
 
 
 func load_profile(p: Dictionary) -> void:
@@ -1907,6 +1931,14 @@ func load_profile(p: Dictionary) -> void:
 	for ug in _arr(p, "upgrades"):
 		if UPGRADES.has(str(ug)) and not (str(ug) in upgrades):
 			upgrades.append(str(ug))
+	perks.clear()
+	for pk in _arr(p, "perks"):
+		if SimPerks.ALL.has(str(pk)) and not (str(pk) in perks):
+			perks.append(str(pk))
+	perk_offer.clear()
+	for pk in _arr(p, "perk_offer"):
+		if SimPerks.ALL.has(str(pk)) and not (str(pk) in perks) and not (str(pk) in perk_offer):
+			perk_offer.append(str(pk))
 	forts_dead.clear()
 	for f in _arr(p, "forts_dead"):
 		forts_dead.append(str(f))
@@ -1960,6 +1992,7 @@ func state_hash() -> String:
 	buf.append(float(forts_dead.size()))
 	buf.append(float(license))
 	buf.append(float(upgrades.size()))
+	buf.append(float(perks.size() * 10 + perk_offer.size()))
 	buf.append(float(distress_next))
 	buf.append(float(raid_next))
 	buf.append(float(wave * 100 + lives))

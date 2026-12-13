@@ -78,6 +78,7 @@ static func records_page(p: Dictionary) -> String:
 		["Dreadnoughts sunk", "%d" % bl],
 		["Hull license", "%d parts" % SimWorld.LICENSE_CELLS[clampi(int(p.get("license", 0)), 0, SimWorld.LICENSE_CELLS.size() - 1)]],
 		["Station upgrades", _upgrade_names(p.get("upgrades", []))],
+		["Dreadnought prizes", _perk_names(SimWorld._arr(p, "perks"))],
 	]
 	var s := "[table=2]"
 	for r in rows:
@@ -116,6 +117,13 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.7))
+
+
+static func _perk_names(ids: Array) -> String:
+	var out: Array = []
+	for id in ids:
+		out.append(SimPerks.name_of(str(id)))
+	return "none yet" if out.is_empty() else ", ".join(out)
 
 
 static func _upgrade_names(ids: Array) -> String:
@@ -162,6 +170,7 @@ static func page() -> String:
 	out += "[b]Outposts:[/b] fixed gun platforms deeper out. They can't chase you, so pick your angle. Each holds a vault of scrap and plans for a new part, and stays destroyed.\n"
 	out += "[b]Station jobs:[/b] the station posts one job at a time (destroy raiders, break asteroids, reach a survey beacon, claim a bounty, escort a freighter to its jump point, or tow derelicts home once you own a tractor). An escorted freighter leaves with you and waits whenever you stray more than 750 m. It shows under your goal. Finish it, then dock to get paid. You can ask for a different job in the shipyard before you start one.\n"
 	out += "[b]Station upgrades:[/b] once your bank fills up, the shipyard offers one-off upgrades: a Scanner array (longer radar, far-off derelicts and outposts), a Salvage crane (hulks you tow are worth half again) a Refinery (every load docked is worth a fifth more), a Bounty office (jobs pay half again) and a Drydock (refits cost 15% less).\n"
+	out += "[b]Dreadnought prizes:[/b] sink a Dreadnought and the yard offers three permanent refits for the crew. Pick one when you dock.\n"
 	out += "[b]Raids:[/b] now and then a raiding party comes for Kestrel-9 while you fly nearby. They cross the ring, so the station's guns help. The station pays a bounty for each raider killed that you put a shot into; dock and they pull out unpaid.\n"
 	out += "[b]Wingmen:[/b] after a few kills the shipyard can hire you a merc for one sortie. They launch with you, hold off your right wing, fight whatever is near you (your missile lock first) and fly home when you dock.\n"
 	out += "[b]Wanted aces:[/b] six named captains wait in lairs marked on the star map, one per band of danger. Each carries plans for a part you lack and a fat bounty.\n"

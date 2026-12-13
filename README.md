@@ -152,6 +152,10 @@ On your first campaign, a **Goal** panel walks you through these steps.
   armour, energy and plenty of guns, use rocks for cover, and fall back when you
   need to. When its plating drops to 60%, and again at 30%, it launches fighters
   from its hangar (one at a time at first, pairs from Mk II on).
+- **Dreadnought prizes**: each Dreadnought you sink earns the crew a refit for good.
+  Dock and the yard offers three of six (harder-hitting guns, spaced armour, overdriven
+  drives, reactor tuning, salvage crews, long tractors); pick one, or decide later.
+  Each can be taken once, and they apply to every captain's ship in co-op.
 - **After the Dreadnought**, a bigger one jumps in two and a half minutes later,
   farther out: the Carrier Mk II (drone bays that keep four drones in the air), then
   the Lancer Mk III (a forest of lasers), then the classic pattern again, and so
@@ -290,6 +294,7 @@ Or open `project.godot` in the editor and press F5.
 - `--arena`: start an Arena run straight away.
 - `--load-hulk`: with `--hulk`, put the hulk's layout on the yard's grid (shows stat changes).
 - `--raid`: a raid on the station starts a second after launch.
+- `--prize`: put a Dreadnought prize on offer in the shipyard.
 - `--pause`: open the pause menu about twenty seconds in (for screenshots).
 - `--autopilot`: engage the autopilot just after launch.
 - `--wingman`: with `--autostart`, a wingman is already hired (add `--launch` to fly with them).

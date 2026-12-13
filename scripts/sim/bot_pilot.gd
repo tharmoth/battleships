@@ -28,6 +28,8 @@ func think(w: SimWorld) -> Array:
 	var pl: Dictionary = w.players[player]
 	var actions: Array = []
 	if pl.state == "docked":
+		if not w.perk_offer.is_empty():
+			return [{}, [{"type": "pick_perk", "player": player, "id": w.perk_offer[0]}]]
 		if w.license < SimWorld.LICENSE_CELLS.size() - 1 and pl.design.size() >= w.max_cells() - 2 \
 				and w.bank >= int(SimWorld.LICENSE_COST[w.license + 1]) + 150:
 			actions.append({"type": "buy_license", "player": player})

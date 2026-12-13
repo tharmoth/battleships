@@ -11,6 +11,7 @@ signal license_requested
 signal upgrade_requested(id: String)
 signal wingman_requested
 signal paint_requested(paint: int)
+signal perk_requested(id: String)
 
 const SLOTS := 3
 
@@ -215,6 +216,8 @@ func open(w: SimWorld, player: int, saved: Array = []) -> void:
 	_show_part(grid.selected)
 	var wp := int(w.players[player].get("paint", -1))
 	_show_paint(wp if wp >= 0 else chosen_paint)
+	prize_later = false
+	refresh_prize()
 
 
 func set_goal(text: String) -> void:
@@ -414,6 +417,62 @@ func _open_share() -> void:
 	share_panel.position = (get_viewport_rect().size - share_panel.get_combined_minimum_size()) * 0.5
 	share_edit.grab_focus()
 	share_edit.select_all()
+
+
+## Dreadnought prize: three refits on offer, pick one for the crew to keep.
+var prize_panel: PanelContainer
+var prize_box: VBoxContainer
+## "Decide later" hides the offer until the yard opens again.
+var prize_later := false
+
+
+func refresh_prize() -> void:
+	var show_it := world != null and not world.perk_offer.is_empty() and not prize_later
+	if not show_it:
+		if prize_panel != null:
+			prize_panel.hide()
+		return
+	if prize_panel == null:
+		prize_panel = PanelContainer.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.04, 0.035, 0.03, 0.97)
+		sb.border_color = Color(UiTheme.GOLD, 0.7)
+		sb.set_border_width_all(2)
+		sb.set_content_margin_all(18)
+		prize_panel.add_theme_stylebox_override("panel", sb)
+		prize_panel.custom_minimum_size = Vector2(560, 0)
+		add_child(prize_panel)
+		prize_box = VBoxContainer.new()
+		prize_box.add_theme_constant_override("separation", 10)
+		prize_panel.add_child(prize_box)
+	for c in prize_box.get_children():
+		c.queue_free()
+	prize_box.add_child(UiTheme.label("DREADNOUGHT PRIZE", 22, UiTheme.GOLD))
+	var sub := UiTheme.label("Kestrel-9's yard will refit every captain's ship, for good. Pick one.", 14, UiTheme.MUTED)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.custom_minimum_size = Vector2(520, 0)
+	prize_box.add_child(sub)
+	for id in world.perk_offer:
+		var d: Dictionary = SimPerks.ALL[id]
+		var b := UiTheme.button("%s  ·  %s" % [d.name, d.desc], func(): perk_requested.emit(str(id)), 14)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(0, 44)
+		prize_box.add_child(b)
+	if not world.perks.is_empty():
+		var have: Array = []
+		for id in world.perks:
+			have.append(SimPerks.name_of(id))
+		var fitted := UiTheme.label("Already fitted: " + ", ".join(have), 12, UiTheme.MUTED)
+		fitted.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		fitted.custom_minimum_size = Vector2(520, 0)
+		prize_box.add_child(fitted)
+	prize_box.add_child(UiTheme.button("Decide later", func():
+		prize_later = true
+		refresh_prize()
+	, 13))
+	prize_panel.show()
+	prize_panel.reset_size()
+	prize_panel.position = (get_viewport_rect().size - prize_panel.get_combined_minimum_size()) * 0.5
 
 
 func _load_code() -> void:

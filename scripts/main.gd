@@ -101,6 +101,7 @@ func _ready() -> void:
 	shipyard.menu_requested.connect(_open_pause)
 	shipyard.license_requested.connect(func(): pending_actions.append({"type": "buy_license", "player": me}))
 	shipyard.wingman_requested.connect(func(): pending_actions.append({"type": "hire_wingman", "player": me}))
+	shipyard.perk_requested.connect(func(id): pending_actions.append({"type": "pick_perk", "player": me, "id": id}))
 	shipyard.upgrade_requested.connect(func(id): pending_actions.append({"type": "buy_upgrade", "player": me, "id": id}))
 	shipyard.paint_requested.connect(func(pn: int):
 		paint = pn
@@ -391,6 +392,9 @@ func _process(_d: float) -> void:
 		var wr := world._spawn_enemy(EnemyDesigner.build(world.rng, 200, 1.5, "raider"), ts.pos + Vector2(140, -60), "wreck", 1.5, Vector2i(999, 999))
 		wr.ai = {"spin": 0.1}
 		wr.blueprint = "laser"
+	if frames == 30 and net == null and "--prize" in OS.get_cmdline_user_args() and world != null:
+		SimPerks.offer(world)
+		shipyard.refresh_prize()
 	if frames == 100 and "--kill-boss" in OS.get_cmdline_user_args() and world.get_ship(world.boss_id) != null:
 		# Debug only (it bypasses the step, so it would desync a co-op game): show its events too.
 		var n0 := world.events.size()
@@ -1332,6 +1336,12 @@ func _handle_events(events: Array) -> void:
 					mine_warned = true
 					hud.message("Minelayer! It's sowing mines astern. Don't chase it straight.", Color(1.0, 0.55, 0.3), 6.0)
 					sfx.play("alarm", -14.0, 1.4, 1.0)
+			"perk":
+				hud.message("Dreadnought prize fitted: %s. %s" % [SimPerks.name_of(str(e.id)), SimPerks.ALL[str(e.id)].desc], UiTheme.GOLD, 7.0)
+				shipyard.set_notice("Prize fitted: %s." % SimPerks.name_of(str(e.id)))
+				shipyard.refresh_prize()
+				sfx.play("blueprint", -6.0, 0.9)
+				_save()
 			"wing_hired":
 				if int(e.player) == me:
 					hud.message("Wingman hired for %d scrap. They launch with you." % int(e.fee), UiTheme.ACCENT, 5.0)
@@ -1428,6 +1438,8 @@ func _handle_events(events: Array) -> void:
 				_save()
 			"victory":
 				hud.victory_time = 0.0
+				if not world.perk_offer.is_empty():
+					hud.message("Kestrel-9's yard has a prize for the crew. Dock to pick a refit.", UiTheme.GOLD, 9.0)
 				_save()
 				get_tree().create_timer(14.0).timeout.connect(func(): hud.victory_time = -1.0)
 			"alert":

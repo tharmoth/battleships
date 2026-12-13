@@ -26,6 +26,8 @@ const DAILY_RULES := [
 
 static func setup(world: SimWorld) -> void:
 	world.arena = true
+	world.perks.clear()
+	world.perk_offer.clear()
 	world.unlocks = Parts.ORDER.duplicate()
 	world.bank = START_BANK
 	world.contract = {}
