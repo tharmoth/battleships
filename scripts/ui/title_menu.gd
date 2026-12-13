@@ -24,6 +24,8 @@ var has_save := false
 var controls_label := "Controls: Twin-stick"
 var sound_label := "Sound: music and effects"
 var difficulty_label := "Difficulty: Normal"
+## A line about the saved campaign, shown under the buttons.
+var summary := ""
 
 
 func _ready() -> void:
@@ -111,7 +113,7 @@ func _rebuild() -> void:
 		buttons.add_child(_small(controls_label, func(): controls_toggled.emit()))
 		buttons.add_child(_small(sound_label, func(): sound_toggled.emit()))
 		buttons.add_child(_small(difficulty_label, func(): difficulty_toggled.emit()))
-		footer.text = "WASD fly · Mouse aim · Click fire · Shift boost · E dock · Esc pause\nA Dreadnought waits in the dark. Build a ship that can kill it."
+		footer.text = "WASD fly · Mouse aim · Click fire · Shift boost · E dock · Esc pause\n" + (summary if summary != "" else "A Dreadnought waits in the dark. Build a ship that can kill it.")
 
 
 ## Settings: quieter than the main actions.

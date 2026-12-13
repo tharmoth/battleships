@@ -92,13 +92,13 @@ func _ready() -> void:
 		if paused_mode_menu():
 			menu.show_pause(net != null)
 		else:
-			menu.show_title(FileAccess.file_exists(SAVE_PATH)))
+			_show_title(FileAccess.file_exists(SAVE_PATH)))
 	online_panel = OnlinePanel.new()
 	ui_root.add_child(online_panel)
 	online_panel.hide()
 	online_panel.back_requested.connect(func():
 		online_panel.hide()
-		menu.show_title(FileAccess.file_exists(SAVE_PATH)))
+		_show_title(FileAccess.file_exists(SAVE_PATH)))
 	online_panel.relay_changed.connect(func(u: String):
 		relay_url = u
 		_save_settings())
@@ -118,7 +118,7 @@ func _ready() -> void:
 	world.add_player("Captain")
 	view.set_world(world, 0)
 	hud.hide()
-	menu.show_title(FileAccess.file_exists(SAVE_PATH))
+	_show_title(FileAccess.file_exists(SAVE_PATH))
 	_debug_args()
 
 
@@ -501,7 +501,7 @@ func _quit_to_title() -> void:
 	world = SimWorld.new(1)
 	world.add_player("Captain")
 	view.set_world(world, 0)
-	menu.show_title(true)
+	_show_title(true)
 
 
 func _toggle_controls() -> void:
@@ -708,6 +708,10 @@ func _handle_events(events: Array) -> void:
 					hud.message("Back at the station. Repairs are free.", UiTheme.ACCENT)
 			"boss":
 				hud.message("WARNING: %s detected." % SimWorld.boss_name(int(e.get("level", 0))), Color(1.0, 0.55, 0.2), 6.0)
+			"hunters":
+				if e.player == me:
+					hud.message("Raiders caught the scent of your cargo. They're coming for it.", Color(1.0, 0.55, 0.3), 6.0)
+					sfx.play("alarm", -10.0, 1.4, 1.0)
 			"ace_kill":
 				hud.message("Bounty claimed: %s is dead. Grab the plans and the scrap." % e.name, Color(1.0, 0.82, 0.3), 7.0)
 				sfx.play("blueprint", -4.0, 0.8)
@@ -740,6 +744,28 @@ func _save() -> void:
 		if goals != null:
 			prof["goal"] = goals.step
 		f.store_string(JSON.stringify(prof))
+
+
+func _show_title(has_save: bool) -> void:
+	menu.summary = _save_summary() if has_save else ""
+	menu.show_title(has_save)
+
+
+## One line about the saved campaign for the title screen.
+func _save_summary() -> String:
+	var p := _read_save()
+	if p.is_empty():
+		return ""
+	var parts: Array[String] = ["%d scrap banked" % int(p.get("bank", 0))]
+	var u: Array = p.get("unlocks", [])
+	parts.append("%d of %d parts" % [maxi(u.size(), Parts.starting_unlocks().size()), Parts.ORDER.size()])
+	var aces: Array = p.get("aces_dead", [])
+	if not aces.is_empty():
+		parts.append("%d of %d aces" % [aces.size(), SimWorld.ACES.size()])
+	var bl := int(p.get("boss_level", 1 if p.get("boss_defeated", false) else 0))
+	if bl > 0:
+		parts.append("%d Dreadnought%s down" % [bl, "" if bl == 1 else "s"])
+	return "Your campaign: " + "  ·  ".join(parts)
 
 
 func _read_save() -> Dictionary:

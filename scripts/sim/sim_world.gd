@@ -179,6 +179,8 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 	_respawns()
 	if tick % 30 == 1:
 		_manage_sectors()
+	if tick % 600 == 301:
+		_cargo_hunters()
 
 
 func _apply_action(a: Dictionary) -> void:
@@ -925,7 +927,8 @@ func _ai(s: SimShip) -> void:
 	s.clear_controls()
 	var ai := s.ai
 	var tgt := get_ship(ai.get("target", -1))
-	if tgt != null and (not tgt.alive or (tgt.pos - s.pos).length() > 1700.0):
+	var hunting: bool = ai.get("hunt", false)
+	if tgt != null and (not tgt.alive or (tgt.pos - s.pos).length() > (2600.0 if hunting else 1700.0)):
 		tgt = null
 		ai["target"] = -1
 	if (tick + s.id) % 20 == 0:
@@ -954,6 +957,8 @@ func _ai(s: SimShip) -> void:
 		s.target_id = tgt.id if tgt != null else -1
 		return
 	var leash := 1900.0 if s.kind != "boss" else 2600.0
+	if hunting:
+		leash = 6000.0
 	if (s.pos - s.home).length() > leash:
 		ai["target"] = -1
 		tgt = null
@@ -1152,6 +1157,45 @@ func _ensure_sector(sc: Vector2i) -> void:
 			n += 1
 	sec.state = "active" if not sec.ids.is_empty() else "cleared"
 	sec.until = tick + int(SECTOR_RESPAWN * TICK_RATE)
+
+
+## A fat hold is noisy: every ten seconds, a captain hauling plenty of scrap through
+## dangerous space may draw raiders who come straight for them.
+const HUNTER_SECTOR := Vector2i(999998, 999998)
+
+
+func _cargo_hunters() -> void:
+	var hunters := 0
+	for o in ships:
+		if o.alive and o.sector == HUNTER_SECTOR:
+			hunters += 1
+	for i in players.size():
+		var s := player_ship(i)
+		if s == null or hunters >= 3:
+			continue
+		var tier := tier_at(s.pos)
+		var worth := (60.0 + 30.0 * tier) * (1.6 if difficulty == 0 else 1.0)
+		if tier < 1.0 or float(s.scrap) < worth:
+			continue
+		if not rng.chance(clampf(float(s.scrap) / (worth * 6.0), 0.12, 0.45)):
+			continue
+		var sc := Vector2i(int(floor(s.pos.x / SECTOR)), int(floor(s.pos.y / SECTOR)))
+		var faction := faction_at(sc)
+		var dir := VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28))
+		var n := 1 if tier < 2.0 else 2
+		for k in n:
+			if hunters >= 3:
+				break
+			var design := EnemyDesigner.build(rng, int(enemy_budget(tier) * 0.9), tier, "raider", faction)
+			var at := s.pos + VMath.rotate(dir, 0.25 * float(k)) * 1500.0
+			if at.length() < SAFE_RADIUS + 200.0 or rock_at(at, 60.0) != null:
+				continue
+			var h := _spawn_enemy(design, at, "raider", tier, HUNTER_SECTOR)
+			h.faction = faction
+			h.ai["target"] = s.id
+			h.ai["hunt"] = true
+			hunters += 1
+		events.append({"t": "hunters", "player": i, "pos": s.pos + dir * 1500.0})
 
 
 ## The living ace whose lair is in this sector, or -1.

@@ -65,7 +65,7 @@ static func page() -> String:
 	out += _h("The loop")
 	out += "[b]1.[/b] Launch from the shipyard and fly out past the station ring.\n"
 	out += "[b]2.[/b] Shoot enemies and asteroids. Parts you destroy, and parts cut off from the bridge, drop scrap. Fly over it (it drifts toward you).\n"
-	out += "[b]3.[/b] Scrap you carry is [b]cargo[/b]. Fly back inside the ring and dock to [b]bank[/b] it. Die and the cargo is left floating where you fell. Your bank and blueprints are always safe, and you can go back for the wreckage.\n"
+	out += "[b]3.[/b] Scrap you carry is [b]cargo[/b]. Fly back inside the ring and dock to [b]bank[/b] it. Die and the cargo is left floating where you fell. Your bank and blueprints are always safe, and you can go back for the wreckage. A full hold is noisy: carry a lot through dangerous space and raiders come for it.\n"
 	out += "[b]4.[/b] In the shipyard, paint parts onto the grid and launch. A refit costs only the difference from your last ship; removing parts refunds them.\n"
 	out += "[b]5.[/b] Cyan [color=#66ffff]?[/color] pickups are [b]blueprints[/b]. Each one unlocks a new part.\n"
 	out += _h("Controls")

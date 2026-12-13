@@ -413,6 +413,28 @@ func test_rich_fields_pay_four_times() -> void:
 	check(kids >= 2, "its pieces stay rich")
 
 
+func test_fat_holds_draw_hunters() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(0, -4800)
+	for i in 30:
+		w._cargo_hunters()
+	var hunters := 0
+	for o in w.ships:
+		if o.sector == SimWorld.HUNTER_SECTOR:
+			hunters += 1
+	check_eq(hunters, 0, "an empty hold draws nobody")
+	me.scrap = 400
+	for i in 30:
+		w._cargo_hunters()
+	for o in w.ships:
+		if o.sector == SimWorld.HUNTER_SECTOR:
+			hunters += 1
+			check_eq(o.ai.get("target", -1), me.id, "hunters come for the cargo")
+	check(hunters >= 1 and hunters <= 3, "a few hunters: %d" % hunters)
+
+
 func test_derelicts_drift_harmlessly() -> void:
 	var w := _world()
 	var found: SimShip = null
