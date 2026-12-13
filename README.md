@@ -9,6 +9,11 @@ the next, bigger one.
 Made with Godot 4.7 in GDScript. It runs on the desktop and in the browser, on phones
 and tablets too. Up to four captains can play together online.
 
+| | |
+|---|---|
+| ![Title screen](docs/screenshots/title.png) | ![Flying past a ringed gas giant](docs/screenshots/flight.png) |
+| ![Leaving Kestrel-9 with an escorted freighter](docs/screenshots/escort.png) | ![The shipyard](docs/screenshots/shipyard.png) |
+
 ## Playing
 
 | Action | Keyboard and mouse | Gamepad |
