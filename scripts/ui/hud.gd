@@ -165,8 +165,8 @@ func _draw() -> void:
 		_center_text(size.y * 0.35, SimWorld.boss_name(world.boss_level - 1).to_upper() + " DESTROYED", 46, Color(1.0, 0.85, 0.35))
 		_center_text(size.y * 0.35 + 46, "The sector is yours, Captain, for now. Something bigger heard that. Bank your scrap and refit.", 17, Color(1, 0.95, 0.8))
 		var tt: Dictionary = world.totals
-		var mins := int(world.tick / 3600)
-		var stats := "%d ships destroyed   ·   %d scrap salvaged   ·   %d blueprints   ·   %d ships lost   ·   %dh %02dm in this session" % [
+		var mins := int(tt.get("flight_ticks", world.tick)) / 3600
+		var stats := "%d ships destroyed   ·   %d scrap salvaged   ·   %d blueprints   ·   %d ships lost   ·   %dh %02dm in flight" % [
 			tt.kills, tt.scrap, tt.blueprints, tt.deaths, mins / 60, mins % 60]
 		_center_text(size.y * 0.35 + 82, stats, 15, Color(1, 0.85, 0.5, 0.9))
 

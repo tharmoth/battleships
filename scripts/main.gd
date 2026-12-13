@@ -924,8 +924,6 @@ func _handle_events(events: Array) -> void:
 					taunted.append(int(e.ace))
 					var ad: Dictionary = SimWorld.ACES[int(e.ace)]
 					hud.message("%s: \"%s\"" % [ad.name, ad.taunt], Color(1.0, 0.82, 0.3), 6.0)
-				if my != null and (e.pos - my.pos).length() < 1100.0 and randf() < 0.3:
-					pass
 
 
 # ---------------------------------------------------------------- saving
