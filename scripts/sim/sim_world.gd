@@ -162,11 +162,18 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 		_apply_action(a)
 	for i in players.size():
 		_control_player(i, inputs[i] if i < inputs.size() else null)
+	_drones()
 	for s in ships:
-		if s.team == 1 and s.alive and s.kind != "wreck":
+		if not s.alive:
+			continue
+		if s.kind == "drone":
+			_drone_ai(s)
+		elif s.team == 1 and s.kind != "wreck":
 			_ai(s)
-			if s.face != Vector2.ZERO:
-				s.face = steer_around_rocks(s.pos, s.radius, s.face)
+		else:
+			continue
+		if s.face != Vector2.ZERO:
+			s.face = steer_around_rocks(s.pos, s.radius, s.face)
 	for s in ships:
 		if s.alive:
 			_step_ship(s)
@@ -399,7 +406,7 @@ func _ship_weapons(s: SimShip) -> void:
 			var at := target.pos
 			if speed > 0.0 and w.kind != "missile":
 				at = VMath.lead(wp, target.pos, target.vel - s.vel * 0.5, speed)
-			var err: float = maxf(0.02, 0.2 - s.tier * 0.04) * DIFF_AIM[clampi(difficulty, 0, 2)]
+			var err: float = maxf(0.02, 0.2 - s.tier * 0.04) * (DIFF_AIM[clampi(difficulty, 0, 2)] if s.team == 1 else 1.0)
 			desired = VMath.rotate_small((at - wp).normalized(), err * (rng.rand_float() - 0.5) * 2.0)
 			want_fire = s.fire and (target.pos - wp).length() < rng_w + target.radius
 		var turn_step: float = float(w.get("turn", 4.0)) * (1.0 + float(s.stats.get("track", 0.0))) * DT
@@ -772,6 +779,10 @@ func _kill(s: SimShip) -> void:
 		if s.team == 1:
 			_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * DROP_DETACHED))
 	events.append({"t": "explode", "pos": s.pos, "size": 2.5 + s.radius / 60.0, "team": s.team})
+	if s.kind == "drone":
+		# Only a drone: its bay builds another.
+		_remove_ship(s)
+		return
 	if s.scrap > 0:
 		var first := pickups.size()
 		_drop_scrap(s.pos, s.vel, s.scrap)
@@ -1170,6 +1181,85 @@ func _ensure_sector(sc: Vector2i) -> void:
 			n += 1
 	sec.state = "active" if not sec.ids.is_empty() else "cleared"
 	sec.until = tick + int(SECTOR_RESPAWN * TICK_RATE)
+
+
+## The little ship each drone bay keeps in the air: a gun, a bridge and an engine.
+const DRONE_DESIGN := {Vector2i(0, -1): "cannon", Vector2i(0, 0): "bridge", Vector2i(0, 1): "engine"}
+const DRONE_REBUILD := 8.0
+
+
+## Launches drones for ships with bays and retires drones whose mother is gone.
+func _drones() -> void:
+	var count := {}
+	var orphans: Array[SimShip] = []
+	for s in ships:
+		if s.kind != "drone" or not s.alive:
+			continue
+		var mom := get_ship(s.mother)
+		if mom == null or not mom.alive:
+			orphans.append(s)
+		else:
+			count[s.mother] = int(count.get(s.mother, 0)) + 1
+	for s in orphans:
+		_remove_ship(s)
+	var launch: Array[SimShip] = []
+	for s in ships:
+		if s.kind != "player" or not s.alive:
+			continue
+		var want: int = s.stats.get("drones", 0)
+		if want <= 0:
+			continue
+		s.drone_wait -= DT
+		if int(count.get(s.id, 0)) < want and s.drone_wait <= 0.0:
+			launch.append(s)
+	for s in launch:
+		s.drone_wait = DRONE_REBUILD
+		var bay := Vector2i.ZERO
+		for c in s.cells:
+			if s.cells[c].id == "drone_bay":
+				bay = c
+				break
+		var d := _spawn_ship(DRONE_DESIGN, s.cell_world(bay), s.f, 0, "drone")
+		d.owner = s.owner
+		d.mother = s.id
+		d.tier = 2.5
+		d.vel = s.vel
+		for c in d.cells:
+			d.cells[c].hp = float(d.cells[c].hp) * 0.35
+			d.cells[c].max = float(d.cells[c].max) * 0.35
+		events.append({"t": "drone", "pos": d.pos, "ship": d.id, "mother": s.id})
+
+
+## Drones go for the enemy nearest their mother, else fly a loose ring around her.
+func _drone_ai(s: SimShip) -> void:
+	s.clear_controls()
+	var mom := get_ship(s.mother)
+	if mom == null:
+		return
+	var best: SimShip = null
+	var bd := 700.0 * 700.0
+	for o in ships:
+		if o.alive and o.team == 1 and o.kind != "wreck":
+			var d := (o.pos - mom.pos).length_squared()
+			if d < bd:
+				bd = d
+				best = o
+	var want: Vector2
+	if best != null:
+		s.target_id = best.id
+		s.fire = true
+		var off := s.pos - best.pos
+		var ring := best.radius + 150.0
+		want = best.pos + VMath.rotate(off.normalized() if off.length() > 1.0 else Vector2(0, -1), 0.5) * ring
+	else:
+		s.target_id = -1
+		var a := float(tick % 3600) * 0.01 + float(s.id % 7)
+		want = mom.pos + mom.vel * 0.3 + VMath.rotate(Vector2(0, -1), a) * (mom.radius + 70.0)
+	var to := want - s.pos
+	var dist := to.length()
+	s.face = to / dist if dist > 4.0 else mom.f
+	s.thrust = clampf(dist / 120.0, 0.0, 1.0) if s.f.dot(s.face) > 0.2 else 0.1
+	s.boost = dist > 500.0
 
 
 ## A fat hold is noisy: every ten seconds, a captain hauling plenty of scrap through

@@ -101,6 +101,13 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 			ci.draw_polyline(hex, col, 2.0 * s)
 			ci.draw_circle(c, h * 0.3, Color(col, 0.5 + 0.3 * sin(t * 2.0)))
 			ci.draw_rect(rect, edge, false, 1.2 * s)
+		"drone_bay":
+			ci.draw_rect(rect, base.lerp(col, 0.12))
+			# Hangar doors and a little ship-shaped chevron.
+			ci.draw_rect(Rect2(c.x - h * 0.75, c.y - h * 0.75, h * 1.5, h * 1.5), Color(col, 0.6), false, 1.5 * s)
+			var chev := PackedVector2Array([c + Vector2(0, -h * 0.45), c + Vector2(h * 0.4, h * 0.35), c + Vector2(0, h * 0.1), c + Vector2(-h * 0.4, h * 0.35)])
+			ci.draw_colored_polygon(chev, Color(col, 0.55 + 0.35 * sin(t * 2.5 + c.y)))
+			ci.draw_rect(rect, edge, false, 1.2 * s)
 		"antenna":
 			ci.draw_rect(rect, base)
 			# A mast with a slowly sweeping dish.

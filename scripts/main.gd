@@ -162,7 +162,15 @@ func _debug_args() -> void:
 				world.unlocks = Parts.ORDER.duplicate()
 		_sync_screens(true)
 		if "--launch" in args:
-			pending_actions.append({"type": "launch", "player": me, "design": []})
+			var ld := []
+			if "--drones" in args:
+				var dd := ShipDesign.starter()
+				dd[Vector2i(0, -2)] = "drone_bay"
+				dd[Vector2i(0, -3)] = "drone_bay"
+				world.unlocks = Parts.ORDER.duplicate()
+				world.bank = maxi(world.bank, 200)
+				ld = ShipDesign.to_array(dd)
+			pending_actions.append({"type": "launch", "player": me, "design": ld})
 		if "--near-boss" in args:
 			_debug_pos = world.boss_pos - world.boss_pos.normalized() * 1000.0
 		if "--near-ace" in args:

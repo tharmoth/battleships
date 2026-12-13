@@ -487,6 +487,58 @@ func test_lost_cargo_waits_for_its_captain() -> void:
 	check_eq(total, 50, "all of the hold")
 
 
+func test_drone_bays_launch_escorts_that_fight() -> void:
+	var w := _world()
+	w.unlocks = Parts.ORDER.duplicate()
+	w.bank = 999
+	var d := ShipDesign.starter()
+	d[Vector2i(0, -2)] = "drone_bay"
+	check(ShipDesign.errors(d, w.unlocks).is_empty(), "a valid design: %s" % [ShipDesign.errors(d, w.unlocks)])
+	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(d)}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(5000, 5000)
+	_quiet(w, me.pos)
+	w.rocks.clear()
+	for i in 10:
+		w.step([{}])
+	var drones: Array = []
+	for o in w.ships:
+		if o.kind == "drone":
+			drones.append(o)
+	check_eq(drones.size(), 1, "one bay, one drone")
+	if drones.is_empty():
+		return
+	var drone: SimShip = drones[0]
+	check_eq(drone.mother, me.id)
+	drone.pos = me.pos + Vector2(0, -90)
+	# An enemy turns up: the drone goes for it.
+	var foe := w._spawn_enemy(EnemyDesigner.build(SimRng.new(3), 60, 1.0, "raider"), me.pos + Vector2(400, 0), "raider", 1.0, Vector2i(2, 2))
+	var shot_at := false
+	for i in 240:
+		w.step([{}])
+		for e in w.events:
+			if e.t == "fire" and e.ship == drone.id:
+				shot_at = true
+	check(shot_at, "the drone fires on the enemy")
+	# Killing the drone neither kills the captain nor ends the drones.
+	if drone.alive:
+		w._kill(drone)
+	check_eq(w.players[0].state, "flying", "losing a drone is not losing the ship")
+	for i in int(SimWorld.DRONE_REBUILD * 60.0) + 30:
+		w.step([{}])
+	var again := 0
+	for o in w.ships:
+		if o.kind == "drone":
+			again += 1
+	check_eq(again, 1, "the bay builds another")
+	# Docking takes the drones home too.
+	me.pos = Vector2.ZERO
+	w.step([{}], [{"type": "dock", "player": 0}])
+	w.step([{}])
+	for o in w.ships:
+		check(o.kind != "drone", "no drones left behind")
+
+
 func test_derelicts_drift_harmlessly() -> void:
 	var w := _world()
 	var found: SimShip = null

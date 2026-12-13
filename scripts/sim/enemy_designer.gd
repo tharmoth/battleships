@@ -8,7 +8,7 @@ const TIER_PARTS := [
 	["hull", "engine", "cannon", "reactor", "battery"],
 	["armor", "gyro", "rocket"],
 	["flak", "laser", "antenna"],
-	["missile", "tractor", "tracker"],
+	["missile", "tractor", "tracker", "drone_bay"],
 	["pdc", "shield"],
 	["repair", "railgun"],
 ]

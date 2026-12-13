@@ -288,6 +288,8 @@ func _refresh() -> void:
 	lines.append("Firepower   %.0f dps" % st.dps)
 	if st.track > 0.0:
 		lines.append("Turrets     +%d%% turn speed" % int(st.track * 100.0))
+	if st.drones > 0:
+		lines.append("Drones      %d escort%s" % [st.drones, "" if st.drones == 1 else "s"])
 	if st.sensor > 0.0:
 		lines.append("Radar       %.1f km" % (Hud.RADAR_RANGE * (1.0 + 0.35 * st.sensor) / 1000.0))
 	var cost := ShipDesign.cost(d)

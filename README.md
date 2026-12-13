@@ -107,6 +107,7 @@ grid holds 64 parts. Ships turn more slowly as they get heavier, so gyros help.
 | Repair | Slowly repairs damaged parts during a sortie. |
 | Antenna | Each one (up to three) lets you zoom out farther and stretches the radar. |
 | Tracker | Every turret turns 40% faster (up to three trackers). |
+| Drone Bay | Launches a small escort drone that guards you and attacks nearby raiders. A lost drone is rebuilt after 8 seconds. Up to four bays. |
 
 The campaign saves itself whenever you dock. The shipyard keeps three design slots.
 
@@ -166,6 +167,10 @@ Or open `project.godot` in the editor and press F5.
 - `--seed=N`: use a fixed world seed.
 - `--map`: open the star map after launch.
 - `--near-boss`: start 1 km from the Dreadnought.
+- `--near-ace`: start next to the first wanted ace's lair.
+- `--drones`: with `--launch`, add two drone bays to the starter ship.
+- `--pad`: act as if a gamepad were connected (menus get focus).
+- `--help-page`: open the How to play page.
 - `--hurt`: start with every part at a quarter of its health.
 - `--shot=file.png --shot-frame=N`: save a screenshot at frame N, then quit.
 

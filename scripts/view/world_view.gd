@@ -177,7 +177,7 @@ func _draw() -> void:
 					var pulse := 0.55 + 0.25 * sin(t * 3.0)
 					draw_arc(s.pos, s.radius + 18.0, 0.0, TAU, 48, Color(1.0, 0.82, 0.3, pulse * 0.6), 2.0)
 					draw_string(font, s.pos + Vector2(-90, -s.radius - 26), "WANTED  " + s.name.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 180, 13, Color(1.0, 0.82, 0.3, 0.9))
-			elif s.owner >= 0 and s.owner != me:
+			elif s.kind == "player" and s.owner >= 0 and s.owner != me:
 				var col := ShipArt.team_tint(0, "", s.owner)
 				draw_string(font, s.pos + Vector2(-60, -s.radius - 12), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, col)
 				_draw_health(s)

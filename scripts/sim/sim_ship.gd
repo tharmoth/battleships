@@ -17,6 +17,9 @@ var name: String = ""
 var faction: String = ""
 ## Which wanted ace this is (index into SimWorld.ACES), or -1.
 var ace: int = -1
+## Drones: the ship that launched this one. Mother ships: time until the next drone.
+var mother: int = -1
+var drone_wait: float = 0.0
 
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO

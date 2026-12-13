@@ -18,6 +18,7 @@
 ##   explode   [radius, damage] when destroyed
 ##   sensor    longer radar and a wider view (antennas)
 ##   track     faster turret turning (trackers)
+##   drones    escort drones the part keeps in the air (drone bays)
 ##   start     unlocked at the start of a campaign (others are blueprints found on enemies)
 ##
 ## WEAPON fields: kind (cannon, laser, missile, rocket, pdc, flak, rail), cooldown (s), damage,
@@ -128,6 +129,11 @@ const DEFS := {
 		"color": Color(0.4, 1.0, 0.4), "start": false,
 		"desc": "Slowly repairs nearby parts during a sortie.",
 	},
+	"drone_bay": {
+		"name": "Drone Bay", "cost": 45, "mass": 3.0, "hp": 20, "drones": 1,
+		"color": Color(0.5, 0.95, 0.7), "start": false,
+		"desc": "Launches an escort drone that guards you and attacks enemies nearby. A lost drone is rebuilt after a few seconds. Up to four.",
+	},
 	"antenna": {
 		"name": "Antenna", "cost": 15, "mass": 0.8, "hp": 8, "sensor": 1.0,
 		"color": Color(0.7, 0.85, 1.0), "start": false,
@@ -148,7 +154,7 @@ const DEFS := {
 ## The order parts appear in the shipyard palette.
 const ORDER := ["bridge", "hull", "armor", "engine", "gyro", "reactor", "battery",
 	"cannon", "flak", "laser", "rocket", "missile", "railgun", "pdc", "shield", "tractor", "repair",
-	"antenna", "tracker"]
+	"drone_bay", "antenna", "tracker"]
 
 ## Parts unlocked at the start of a new campaign.
 static func starting_unlocks() -> Array:
