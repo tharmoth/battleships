@@ -185,6 +185,9 @@ var frames := 0
 
 ## Command-line hooks for automated screenshots and playtests:
 ##   -- --autostart --launch --bot --shot=out.png --shot-frame=300 --pos=x,y
+## Others: --near-boss, --kill-boss (the boss dies at frame 100), --tow (a hulk to tow
+## at frame 60), --distress, --map, --hurt, --records, --arena, --unlock-all. These
+## poke the world directly, so never use them in a co-op game.
 func _debug_args() -> void:
 	var args := OS.get_cmdline_user_args()
 	for a in args:
@@ -326,7 +329,12 @@ func _process(_d: float) -> void:
 		wr.ai = {"spin": 0.1}
 		wr.blueprint = "laser"
 	if frames == 100 and "--kill-boss" in OS.get_cmdline_user_args() and world.get_ship(world.boss_id) != null:
+		# Debug only (it bypasses the step, so it would desync a co-op game): show its events too.
+		var n0 := world.events.size()
 		world._kill(world.get_ship(world.boss_id))
+		var fresh := world.events.slice(n0)
+		view.on_events(fresh)
+		_handle_events(fresh)
 	if dock_frame > 0 and frames == dock_frame and world.players[me].state == "flying":
 		world.player_ship(me).pos = Vector2.ZERO
 		world.player_ship(me).scrap = 137
@@ -627,6 +635,8 @@ func _enter_game(prof: Dictionary, resume: bool) -> void:
 	hud.victory_time = -1.0
 	hud.help_time = 16.0 if not resume else 6.0
 	hud.messages.clear()
+	hud.comms.clear()
+	chatter_quiet = 0
 	hud.hint = ""
 	goals = Goals.new()
 	goals.step = int(prof.get("goal", 0))
@@ -758,6 +768,7 @@ func _sound_text() -> String:
 ## film grade for this session: a smooth frame rate matters more than grain.
 var _slow_time := 0.0
 var _fps_checked := false
+var _grade_forced_off := false
 
 
 func _watch_frame_rate(delta: float) -> void:
@@ -766,7 +777,9 @@ func _watch_frame_rate(delta: float) -> void:
 	_slow_time = maxf(0.0, _slow_time + (minf(delta, 0.1) - 1.0 / 35.0) * 4.0)
 	if _slow_time > 3.0:
 		_fps_checked = true
+		_grade_forced_off = true
 		post.visible = false
+		menu.set_shake_label(_shake_text())
 		print("Low frame rate: film grade switched off for this session")
 
 
@@ -778,11 +791,13 @@ func _comm(callsign: String, text: String, col: Color) -> void:
 func _apply_fx() -> void:
 	shake_on = fx_level == 0
 	view.shake_scale = 1.0 if shake_on else 0.0
-	post.visible = fx_level < 2
+	post.visible = fx_level < 2 and not _grade_forced_off
 	menu.set_shake_label(_shake_text())
 
 
 func _shake_text() -> String:
+	if _grade_forced_off and fx_level < 2:
+		return "Effects: shake only (slow GPU)" if fx_level == 0 else "Effects: off (slow GPU)"
 	return ["Effects: shake and film grain", "Effects: film grain, no shake", "Effects: off"][fx_level]
 
 
@@ -979,7 +994,10 @@ func _handle_events(events: Array) -> void:
 					if salvage_note != "":
 						sortie_report += "\n" + salvage_note
 						salvage_note = ""
-					_comm(Chatter.STATION, Chatter.pick(Chatter.DOCK if int(e.scrap) > 0 else Chatter.DOCK_EMPTY), UiTheme.ACCENT)
+					# The HUD is hidden in the yard, so control's greeting heads the sortie report.
+					var hello := "%s: \"%s\"" % [Chatter.STATION, Chatter.pick(Chatter.DOCK if int(e.scrap) > 0 else Chatter.DOCK_EMPTY)]
+					sortie_report = hello + ("\n" + sortie_report if sortie_report != "" else "")
+					sfx.play("radio", -15.0, 1.0, 0.3)
 					_save()
 			"boss_phase":
 				var lines := ["", "The %s launches fighters from its hangar!", "The %s is breaking up. It throws everything it has left at you!"]
@@ -1087,12 +1105,12 @@ func _handle_events(events: Array) -> void:
 					hud.message("%s: \"%s\"" % [ad.name, ad.taunt], Color(1.0, 0.82, 0.3), 6.0)
 				elif my != null and e.get("target", -1) == my.id and world.tick > chatter_quiet:
 					var al := world.get_ship(int(e.ship))
-					if al != null and Chatter.ALERT.has(al.faction):
+					if al != null and al.kind != "hauler" and Chatter.ALERT.has(al.faction):
 						chatter_quiet = world.tick + 60 * 9
 						_comm(Chatter.callsign(al.faction), Chatter.pick(Chatter.ALERT[al.faction]), ShipArt.team_tint(1, al.kind, -1, al.faction))
 			"kill":
 				var victim_faction: String = str(e.get("faction", ""))
-				if my != null and int(e.get("by", -1)) == my.id and Chatter.LOSS.has(victim_faction) and world.tick > chatter_quiet and randf() < 0.35:
+				if my != null and int(e.get("by", -1)) == my.id and str(e.get("kind", "")) != "hauler" and Chatter.LOSS.has(victim_faction) and world.tick > chatter_quiet and randf() < 0.35:
 					chatter_quiet = world.tick + 60 * 6
 					_comm(Chatter.callsign(victim_faction), Chatter.pick(Chatter.LOSS[victim_faction]), ShipArt.team_tint(1, "raider", -1, victim_faction))
 

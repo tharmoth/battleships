@@ -61,7 +61,7 @@ void fragment() {
 		float z = sqrt(max(0.0, 1.0 - d * d));
 		vec3 n = vec3(q, z);
 		float lit = clamp(dot(n, L), 0.0, 1.0);
-		float lon = atan(n.x, n.z);
+		float lon = atan(n.x, n.z + 1e-4);
 		vec3 c;
 		if (rocky > 0.5) {
 			float m = fbm(n.xy * 3.5 + vec2(lon, 0.0));
@@ -77,7 +77,7 @@ void fragment() {
 			c = mix(c, col_c, smoothstep(0.55, 1.0, fine) * 0.35);
 			if (storm > 0.0) {
 				vec2 sp = vec2(n.x - 0.32, (n.y - 0.28) * 1.9);
-				float s = smoothstep(0.17, 0.05, length(sp));
+				float s = (1.0 - smoothstep(0.05, 0.17, length(sp)));
 				c = mix(c, col_c * vec3(1.15, 0.85, 0.7), s * storm);
 			}
 		}
@@ -97,7 +97,7 @@ void fragment() {
 				shade *= 0.5;
 			}
 		}
-		planet = vec4(shade, smoothstep(1.03, 0.99, d));
+		planet = vec4(shade, (1.0 - smoothstep(0.99, 1.03, d)));
 	}
 	vec4 outc = planet;
 	if (rings > 0.5) {
@@ -109,8 +109,8 @@ void fragment() {
 		if (r > 1.28 && r < 2.25) {
 			float k = (r - 1.28) / 0.97;
 			dens = 0.55 + 0.45 * sin(k * 46.0 + seed) * sin(k * 13.0);
-			dens *= smoothstep(0.0, 0.06, k) * smoothstep(1.0, 0.9, k);
-			dens *= 1.0 - smoothstep(0.58, 0.6, k) * smoothstep(0.66, 0.64, k); // the gap
+			dens *= smoothstep(0.0, 0.06, k) * (1.0 - smoothstep(0.9, 1.0, k));
+			dens *= 1.0 - smoothstep(0.58, 0.6, k) * (1.0 - smoothstep(0.64, 0.66, k)); // the gap
 			dens = clamp(dens, 0.0, 1.0) * 0.8;
 		}
 		if (dens > 0.0) {

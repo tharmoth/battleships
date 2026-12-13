@@ -70,7 +70,7 @@ func _draw() -> void:
 			# Hatched: a nebula you've been through.
 			var n := 6
 			for j in n:
-				var u := r.position + Vector2(r.size.x * (j + 0.5) / n, 0)
+				var u := r.position + Vector2(r.size.x * (j + 1.0) / n, 0)
 				draw_line(u, u + Vector2(-r.size.x / n, r.size.y), Color(0.6, 0.6, 0.55, 0.25), 1.0)
 	# Danger bands.
 	for i in DANGER.size():

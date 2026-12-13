@@ -428,13 +428,16 @@ func _draw_nebula(vis: Rect2) -> void:
 			# One hue per patch of nebula: cold teal gas or warm rust dust.
 			var hue := Color(0.16, 0.42, 0.48) if SimRng.hash3(78, int(floor(sx / 2.0)), int(floor(sy / 2.0))) % 2 == 0 else Color(0.55, 0.32, 0.2)
 			for i in 8:
+				# Draw every random number first, so a bank's look doesn't depend on what's on screen.
 				var p := (Vector2(sc) + Vector2(r.range_f(0.0, 1.0), r.range_f(0.0, 1.0))) * S
 				var rad := r.range_f(380.0, 760.0)
+				var bright := r.range_f(0.7, 1.25)
+				var alpha := r.range_f(0.22, 0.4)
 				var drift := Vector2(sin(t * 0.05 + i), cos(t * 0.04 + i * 1.7)) * 40.0
 				var dark := i >= 6
 				if not vis.grow(rad).has_point(p):
 					continue
-				var col := Color(0.02, 0.02, 0.025, 0.4) if dark else Color(hue * r.range_f(0.7, 1.25), r.range_f(0.22, 0.4))
+				var col := Color(0.02, 0.02, 0.025, 0.4) if dark else Color(hue * bright, alpha)
 				draw_texture_rect(smoke.glow, Rect2(p + drift - Vector2(rad, rad), Vector2(rad, rad) * 2.0), false, col)
 
 

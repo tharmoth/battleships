@@ -176,8 +176,8 @@ func _cycle_paint() -> void:
 func _show_paint(p: int) -> void:
 	if paint_button == null:
 		return
-	var idx := p if p >= 0 else me % ShipArt.CAPTAIN_TINTS.size()
-	paint_button.text = "Paint: %s  (click)" % ShipArt.PAINT_NAMES[clampi(idx, 0, ShipArt.PAINT_NAMES.size() - 1)]
+	var idx := clampi(p if p >= 0 else me % ShipArt.CAPTAIN_TINTS.size(), 0, ShipArt.PAINTS.size() - 1)
+	paint_button.text = "Paint: %s  (click)" % ShipArt.PAINT_NAMES[idx]
 	paint_button.add_theme_color_override("font_color", ShipArt.PAINTS[idx])
 	paint_button.add_theme_color_override("font_hover_color", ShipArt.PAINTS[idx])
 	queue_redraw()

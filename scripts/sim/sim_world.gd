@@ -11,6 +11,8 @@ const TICK_RATE := 60
 const SECTOR := 1800.0
 ## No enemies spawn this close to the station; its guns cover the area.
 const SAFE_RADIUS := 950.0
+## Paint colours a captain can pick (ShipArt.PAINTS has this many; a test checks).
+const PAINT_COUNT := 9
 const DOCK_RADIUS := 260.0
 const STATION_GUN_RANGE := 820.0
 ## Every TIER_DIST units beyond the safe zone the enemies get one tier tougher.
@@ -297,7 +299,7 @@ func _apply_action(a: Dictionary) -> void:
 				events.append({"t": "tow_cut", "player": p})
 		"paint":
 			# Cosmetic: which colour this captain's ships are painted.
-			pl.paint = clampi(int(a.get("paint", -1)), -1, 8)
+			pl.paint = clampi(int(a.get("paint", -1)), -1, PAINT_COUNT - 1)
 		"skip_contract":
 			if pl.state == "docked" and not arena:
 				SimContracts.skip(self, p)
@@ -692,6 +694,13 @@ func _salvage_tow(p: int, s: SimShip) -> void:
 		totals.blueprints += 1
 	totals.tows = int(totals.get("tows", 0)) + 1
 	events.append({"t": "salvage", "player": p, "scrap": value, "part": part, "pos": w.pos})
+	# Its home sector forgets it, as if it had been destroyed there.
+	var sec: Dictionary = sectors.get(w.sector, {})
+	if sec.has("ids"):
+		sec.ids.erase(w.id)
+		if sec.ids.is_empty():
+			sec.state = "cleared"
+			sec.until = tick + int(SECTOR_RESPAWN * TICK_RATE)
 	_remove_ship(w)
 
 

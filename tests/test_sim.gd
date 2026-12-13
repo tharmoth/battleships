@@ -1001,7 +1001,8 @@ func test_paint_is_a_per_captain_cosmetic_action() -> void:
 	check_eq(int(w.players[1].paint), 5)
 	check_eq(int(w.players[0].paint), -1, "the other captain keeps their colour")
 	w.step([], [{"type": "paint", "player": 0, "paint": 999}])
-	check(int(w.players[0].paint) <= 15, "clamped")
+	check_eq(int(w.players[0].paint), SimWorld.PAINT_COUNT - 1, "clamped")
+	check_eq(SimWorld.PAINT_COUNT, ShipArt.PAINTS.size(), "the sim knows how many paints there are")
 	check(h != "", "hash still computes")
 
 

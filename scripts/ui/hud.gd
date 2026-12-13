@@ -198,8 +198,8 @@ func _draw() -> void:
 		_center_text(size.y * 0.35 + 46, "The sector is yours, Captain, for now. Something bigger heard that. Bank your scrap and refit.", 17, Color(1, 0.95, 0.8))
 		var tt: Dictionary = world.totals
 		var mins := int(tt.get("flight_ticks", world.tick)) / 3600
-		var stats := "%d ships destroyed   ·   %d scrap salvaged   ·   %d blueprints   ·   %d ships lost   ·   %dh %02dm in flight" % [
-			tt.kills, tt.scrap, tt.blueprints, tt.deaths, mins / 60, mins % 60]
+		var stats := "%s destroyed   ·   %d scrap salvaged   ·   %s   ·   %s lost   ·   %dh %02dm in flight" % [
+			_count(int(tt.kills), "ship"), tt.scrap, _count(int(tt.blueprints), "blueprint"), _count(int(tt.deaths), "ship"), mins / 60, mins % 60]
 		_center_text(size.y * 0.35 + 82, stats, 15, Color(1, 0.85, 0.5, 0.9))
 
 
@@ -221,6 +221,10 @@ func _draw_comms(size: Vector2) -> void:
 		var body: String = str(c[1]).substr(0, shown) + ("_" if shown < str(c[1]).length() and fmod(t * 6.0, 1.0) < 0.5 else "")
 		draw_string(font, Vector2(x + hw, y), body, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.86, 0.84, 0.78, 0.85 * a))
 		y += 18.0
+
+
+static func _count(n: int, noun: String) -> String:
+	return "%d %s%s" % [n, noun, "" if n == 1 else "s"]
 
 
 func _center_text(y: float, text: String, fs: int, col: Color) -> void:
