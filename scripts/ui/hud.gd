@@ -94,7 +94,9 @@ func _draw() -> void:
 	var tier := SimWorld.tier_at(pos)
 	var dname: String = SimWorld.DANGER[mini(int(tier), SimWorld.DANGER.size() - 1)]
 	var loc := "%.1f km from home   ·   Danger: %s" % [pos.length() / 1000.0, dname]
-	if pos.length() < SimWorld.SAFE_RADIUS:
+	if s == null:
+		loc = "Escape pod   ·   heading home"
+	elif pos.length() < SimWorld.SAFE_RADIUS:
 		loc = "Station space   ·   Safe"
 	elif pos.length() > SimWorld.SAFE_RADIUS + 600.0:
 		var sc := Vector2i(int(floor(pos.x / SimWorld.SECTOR)), int(floor(pos.y / SimWorld.SECTOR)))
@@ -197,7 +199,7 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 			if o.ace == i:
 				ap = o.pos
 		var ad := (ap - s.pos).length()
-		if not (i in world.aces_dead) and ad < 3000.0:
+		if not (i in world.aces_dead) and ad < 2000.0:
 			_edge_marker(ap, size, Color(1.0, 0.82, 0.3, 0.85), "WANTED %.1fkm" % (ad / 1000.0))
 	# Enemies hunting us from off screen, and derelicts worth a look.
 	for o in world.ships:
