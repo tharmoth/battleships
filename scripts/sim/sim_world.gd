@@ -122,7 +122,7 @@ func refit_cost(from: Dictionary, to: Dictionary) -> int:
 var sectors: Dictionary = {}
 var next_id: int = 1
 var station_cd: float = 0.0
-var totals := {"scrap": 0, "kills": 0, "deaths": 0, "blueprints": 0, "best_haul": 0, "deepest": 0, "flight_ticks": 0, "tows": 0, "rams": 0}
+var totals := {"scrap": 0, "kills": 0, "deaths": 0, "blueprints": 0, "best_haul": 0, "deepest": 0, "flight_ticks": 0, "tows": 0, "rams": 0, "wings": 0}
 var pending_blasts: Array = []
 ## 0 relaxed, 1 normal, 2 hard: scales the damage captains take and enemy aim.
 var difficulty: int = 1

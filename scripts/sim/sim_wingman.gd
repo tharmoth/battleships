@@ -33,6 +33,7 @@ static func hire(world: SimWorld, p: int) -> void:
 		return
 	world.bank -= f
 	pl["wing"] = true
+	world.totals.wings = int(world.totals.get("wings", 0)) + 1
 	world.events.append({"t": "wing_hired", "player": p, "fee": f})
 
 
