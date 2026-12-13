@@ -132,6 +132,14 @@ func _draw() -> void:
 		var ep := c + esc.pos * k
 		draw_arc(ep, 6.0, 0.0, TAU, 16, ShipArt.CIVILIAN_TINT, 2.0)
 		draw_string(font, ep + Vector2(10, 4), "Escort: " + esc.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ShipArt.CIVILIAN_TINT)
+	# Hired mercs, and a raid on the station.
+	for o in world.ships:
+		if o.kind == "wingman":
+			var wp := c + o.pos * k
+			draw_circle(wp, 3.5, ShipArt.WINGMAN_TINT)
+			draw_string(font, wp + Vector2(8, 4), "Wingman " + o.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(ShipArt.WINGMAN_TINT, 0.85))
+	if not world.raid.is_empty():
+		draw_string(font, c + Vector2(-40, -18), "RAID!", HORIZONTAL_ALIGNMENT_CENTER, 80, 14, Color(1.0, 0.45, 0.3, 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.006)))
 	# The station's job.
 	var jc: Dictionary = world.contract
 	if (jc.get("kind", "") == "beacon" or jc.get("kind", "") == "escort") and int(jc.have) < int(jc.need):

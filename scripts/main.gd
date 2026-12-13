@@ -1256,7 +1256,7 @@ func _handle_events(events: Array) -> void:
 				hud.message("Escort job: the freighter %s is moving out. Stay close; it waits when you stray." % e.name, ShipArt.CIVILIAN_TINT, 7.0)
 				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.ESCORT_START), ShipArt.CIVILIAN_TINT)
 			"raid":
-				hud.message("RAID! %d raiders are making for Kestrel-9. The station's guns will help; drive them off for a %d scrap bounty." % [int(e.n), int(e.bounty)], Color(1.0, 0.5, 0.3), 7.0)
+				hud.message("RAID! %d raiders inbound on Kestrel-9. Station guns will help. Bounty: %d scrap." % [int(e.n), int(e.bounty)], Color(1.0, 0.5, 0.3), 7.0)
 				_comm("KESTREL CONTROL", Chatter.pick(Chatter.RAID), UiTheme.ACCENT)
 				sfx.play("alarm", -8.0, 0.9, 1.0)
 			"raid_over":

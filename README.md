@@ -38,7 +38,7 @@ designs and launch.
 
 **On a touchscreen**, the controls appear on your first touch. Put your left thumb
 anywhere on the left half of the screen to fly, and your right thumb on the right
-half to aim and fire. Buttons for boost, map and pause sit at the right edge, and a
+half to aim and fire. Buttons for boost, autopilot (AUTO), map and pause sit at the right edge, and a
 **Dock** button appears inside the station ring. In the shipyard, tap to place a part
 and tap a placed part of the same kind to remove it. Turn the phone sideways.
 
