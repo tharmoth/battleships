@@ -94,7 +94,7 @@ const LICENSE_COST := [0, 300, 650, 1300]
 var sectors: Dictionary = {}
 var next_id: int = 1
 var station_cd: float = 0.0
-var totals := {"scrap": 0, "kills": 0, "deaths": 0, "blueprints": 0, "best_haul": 0, "deepest": 0, "flight_ticks": 0}
+var totals := {"scrap": 0, "kills": 0, "deaths": 0, "blueprints": 0, "best_haul": 0, "deepest": 0, "flight_ticks": 0, "tows": 0}
 var pending_blasts: Array = []
 ## 0 relaxed, 1 normal, 2 hard: scales the damage captains take and enemy aim.
 var difficulty: int = 1
@@ -690,6 +690,7 @@ func _salvage_tow(p: int, s: SimShip) -> void:
 		part = w.blueprint
 		unlocks.append(part)
 		totals.blueprints += 1
+	totals.tows = int(totals.get("tows", 0)) + 1
 	events.append({"t": "salvage", "player": p, "scrap": value, "part": part, "pos": w.pos})
 	_remove_ship(w)
 

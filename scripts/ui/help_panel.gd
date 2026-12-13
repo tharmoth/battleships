@@ -67,6 +67,7 @@ static func records_page(p: Dictionary) -> String:
 		["Deepest trip", "%.1f km from home" % (float(t.get("deepest", 0)) / 1000.0)],
 		["Ships destroyed", "%d" % int(t.get("kills", 0))],
 		["Ships lost", "%d" % int(t.get("deaths", 0))],
+		["Hulks towed home", "%d" % int(t.get("tows", 0))],
 		["Blueprints found", "%d  (%d of %d parts known)" % [int(t.get("blueprints", 0)), maxi(unlocks.size(), Parts.starting_unlocks().size()), Parts.ORDER.size()]],
 		["Station jobs done", "%d" % int(p.get("contracts_done", 0))],
 		["Outposts razed", "%d" % forts.size()],
