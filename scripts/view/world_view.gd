@@ -234,6 +234,10 @@ func _draw_world() -> void:
 					var pulse := 0.55 + 0.25 * sin(t * 3.0)
 					draw_arc(s.pos, s.radius + 18.0, 0.0, TAU, 48, Color(1.0, 0.82, 0.3, pulse * 0.6), 2.0)
 					draw_string(font, s.pos + Vector2(-90, -s.radius - 26), "WANTED  " + s.name.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 180, 13, Color(1.0, 0.82, 0.3, 0.9))
+			elif s.kind == "civilian" and SimEscort.is_escort(world, s):
+				draw_string(font, s.pos + Vector2(-110, -s.radius - 14), "%s  ·  ESCORT" % s.name.to_upper(),
+					HORIZONTAL_ALIGNMENT_CENTER, 220, 13, Color(ShipArt.CIVILIAN_TINT, 0.85))
+				_draw_health(s)
 			elif s.kind == "civilian":
 				var saved: bool = world.distress.get("state", "") == "saved"
 				draw_string(font, s.pos + Vector2(-110, -s.radius - 14), ("%s  ·  THANK YOU" if saved else "%s  ·  MAYDAY") % s.name.to_upper(),
@@ -339,13 +343,14 @@ func _draw_station() -> void:
 ## A survey beacon for the station's job: a blinking buoy with a capture ring.
 func _draw_beacon(vis: Rect2) -> void:
 	var c: Dictionary = world.contract
-	if c.get("kind", "") != "beacon" or int(c.have) >= int(c.need):
+	var jump: bool = c.get("kind", "") == "escort"
+	if not (c.get("kind", "") == "beacon" or jump) or int(c.have) >= int(c.need):
 		return
 	var at := Vector2(float(c.x), float(c.y))
 	if not vis.grow(300.0).has_point(at):
 		return
 	var col := Color(0.62, 0.78, 0.8)
-	var ring := 260.0
+	var ring := SimEscort.ARRIVE if jump else 260.0
 	var dash := 36
 	for i in dash:
 		var a0 := TAU * i / dash - t * 0.2
@@ -357,7 +362,7 @@ func _draw_beacon(vis: Rect2) -> void:
 	pts.append(pts[0])
 	draw_polyline(pts, Color(col, 0.9), 2.0)
 	draw_circle(at, 5.0, Color(1.0, 1.0, 1.0, 0.5 + 0.5 * sin(t * 6.0)))
-	draw_string(font, at + Vector2(-80, 46), "SURVEY BEACON", HORIZONTAL_ALIGNMENT_CENTER, 160, 13, Color(col, 0.8))
+	draw_string(font, at + Vector2(-80, 46), "JUMP POINT" if jump else "SURVEY BEACON", HORIZONTAL_ALIGNMENT_CENTER, 160, 13, Color(col, 0.8))
 
 
 func _draw_pickup(p: SimPickup) -> void:

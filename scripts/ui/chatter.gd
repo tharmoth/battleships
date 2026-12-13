@@ -70,6 +70,21 @@ const MAYDAY := [
 	"Any ship, any ship, we are under attack!",
 ]
 
+const ESCORT_START := [
+	"Glad of the company, Captain. We'll keep pace with you. Don't wander off.",
+	"Holds are full and the drive's tired. Stay close and we'll get there.",
+	"Ready when you are. We stop when you stop.",
+]
+const ESCORT_AMBUSH := [
+	"Contacts closing on us! Captain, they're yours!",
+	"Raiders off the bow! Keep them off our hull!",
+	"Here they come. Earn your pay, Captain!",
+]
+const ESCORT_DONE := [
+	"Jump point in reach. Spinning up. Drinks are on us next time, Captain.",
+	"We're clear. Couldn't have made it alone. Station's wiring your pay.",
+]
+
 
 static func pick(lines: Array) -> String:
 	return lines[randi() % lines.size()]

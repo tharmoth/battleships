@@ -122,13 +122,18 @@ func _draw() -> void:
 			var dp := c + civ.pos * k
 			draw_arc(dp, 7.0, 0.0, TAU, 16, ShipArt.CIVILIAN_TINT, 2.0)
 			draw_string(font, dp + Vector2(10, 4), "MAYDAY: " + civ.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ShipArt.CIVILIAN_TINT)
+	var esc := world.get_ship(int(world.escort.get("civ", -1)))
+	if esc != null:
+		var ep := c + esc.pos * k
+		draw_arc(ep, 6.0, 0.0, TAU, 16, ShipArt.CIVILIAN_TINT, 2.0)
+		draw_string(font, ep + Vector2(10, 4), "Escort: " + esc.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ShipArt.CIVILIAN_TINT)
 	# The station's job.
 	var jc: Dictionary = world.contract
-	if jc.get("kind", "") == "beacon" and int(jc.have) < int(jc.need):
+	if (jc.get("kind", "") == "beacon" or jc.get("kind", "") == "escort") and int(jc.have) < int(jc.need):
 		var jp := c + Vector2(float(jc.x), float(jc.y)) * k
 		var dia := PackedVector2Array([jp + Vector2(0, -7), jp + Vector2(5, 0), jp + Vector2(0, 7), jp + Vector2(-5, 0), jp + Vector2(0, -7)])
 		draw_polyline(dia, Color(0.62, 0.78, 0.8), 2.0)
-		draw_string(font, jp + Vector2(9, 4), "Survey beacon (job)", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.62, 0.78, 0.8))
+		draw_string(font, jp + Vector2(9, 4), "Survey beacon (job)" if jc.kind == "beacon" else "Jump point (escort job)", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.62, 0.78, 0.8))
 	# The Dreadnought.
 	var bp := c + world.boss_pos * k
 	if world.arena:

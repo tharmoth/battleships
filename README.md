@@ -95,7 +95,8 @@ On your first campaign, a **Goal** panel walks you through these steps.
 - **Commendations**: seventeen milestones (first kill, deep trips, tows, aces,
   dreadnoughts...) called out as you earn them and listed under Records.
 - **Station jobs**: the station always posts one job (destroy raiders, break
-  asteroids, reach a survey beacon, claim an ace's bounty, or tow derelicts home). Finish it and dock to
+  asteroids, reach a survey beacon, claim an ace's bounty, escort a freighter to its
+  jump point through two ambushes, or tow derelicts home). Finish it and dock to
   collect the pay. Don't like the job? Ask for another in the shipyard before you start it.
 - **Derelicts** are drifting wrecks with no crew. They're free salvage, and some carry
   blueprints. Shoot them apart for scrap, or, with a **Tractor** aboard, fly close and a
@@ -226,6 +227,7 @@ Or open `project.godot` in the editor and press F5.
 - `--near-mines`: start at the edge of the nearest minefield.
 - `--distress`: a freighter calls for help two seconds after launch.
 - `--near-fort`: start next to the nearest outpost.
+- `--escort`: post an escort job (launch to meet the freighter).
 - `--near-job`: start near the survey beacon (with `--job=beacon`).
 - `--drones`: with `--launch`, add two drone bays to the starter ship.
 - `--pad`: act as if a gamepad were connected (menus get focus).

@@ -6,7 +6,7 @@ extends RefCounted
 
 
 ## Posts the next job. The first two teach the ropes (rocks, then a beacon); after
-## that the board mixes raider hunts, mining, survey runs, bounties and salvage tows.
+## that the board mixes raider hunts, mining, survey runs, bounties, escorts and salvage tows.
 static func post(world: SimWorld) -> void:
 	var n := world.contracts_done
 	var srng := SimRng.new(SimRng.hash3(world.seed_value ^ 0xC0DE, n, 11 + world.contract_skips * 7))
@@ -18,6 +18,8 @@ static func post(world: SimWorld) -> void:
 			break
 	if n >= 2 and ace >= 0:
 		kinds.append("ace")
+	if n >= 3:
+		kinds.append("escort")
 	if n >= 2 and "tractor" in world.unlocks:
 		kinds.append("tow")
 	var kind: String = str(srng.pick(kinds))
@@ -41,6 +43,12 @@ static func post(world: SimWorld) -> void:
 		"ace":
 			c.ace = ace
 			c.reward = int(90 + 70.0 * float(SimWorld.ACES[ace].tier))
+		"escort":
+			var edist := 2200.0 + 300.0 * grow + srng.range_f(0.0, 500.0)
+			var eat := VMath.rotate(Vector2(0, -1), srng.range_f(0.0, 6.28)) * edist
+			c.x = eat.x
+			c.y = eat.y
+			c.reward = int(edist / 13.0 + 14.0 * grow)
 		"tow":
 			c.need = 1 + mini(n / 6, 2)
 			c.reward = int(50 + 45 * int(c.need) + 10.0 * grow)
@@ -97,6 +105,8 @@ static func text(c: Dictionary) -> String:
 			return "Reach the survey beacon %.1f km out" % (Vector2(float(c.x), float(c.y)).length() / 1000.0)
 		"ace":
 			return "Claim the bounty on %s" % SimWorld.ACES[int(c.ace)].name
+		"escort":
+			return "Escort a freighter to its jump point %.1f km out" % (Vector2(float(c.x), float(c.y)).length() / 1000.0)
 		"tow":
 			return "Tow %d derelict%s home" % [int(c.need), "" if int(c.need) == 1 else "s"]
 	return ""

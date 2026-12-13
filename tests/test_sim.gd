@@ -1231,3 +1231,66 @@ func test_commendations_come_from_the_profile() -> void:
 	for m in Medals.all(w.profile()):
 		check(not names.has(m[0]), "unique name %s" % m[0])
 		names[m[0]] = true
+
+
+func test_an_escort_job_brings_a_freighter_to_its_jump_point() -> void:
+	var w := _world()
+	w.contract = {"kind": "escort", "need": 1, "have": 0, "reward": 150, "x": 0.0, "y": -2400.0, "ace": -1}
+	for y in [0, -1200, -2400]:
+		_quiet(w, Vector2(0, y))
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	for i in 31:
+		w.step([], [])
+	check(not w.escort.is_empty(), "the freighter leaves with the first captain out")
+	var civ := w.get_ship(int(w.escort.civ))
+	check(civ != null and civ.kind == "civilian")
+	# Left alone, it waits.
+	me.pos = Vector2(2000, 0)
+	for i in 300:
+		w.step([], [])
+	check(civ.vel.length() < 25.0, "it holds position with no escort (%.0f)" % civ.vel.length())
+	var ambushes := 0
+	var done := false
+	for i in 60 * 150:
+		me.pos = civ.pos + Vector2(250, 0)
+		me.vel = civ.vel
+		w.step([], [])
+		for e in w.events:
+			if e.t == "escort_ambush":
+				ambushes += 1
+			if e.t == "escort_done":
+				done = true
+		# The escort sees off each ambush at once.
+		for o in w.ships.duplicate():
+			if o.team == 1:
+				w._remove_ship(o)
+		if done:
+			break
+	check(done, "it reached the jump point (%.0f out)" % civ.pos.length())
+	check_eq(ambushes, 2, "jumped twice on the way")
+	check_eq(int(w.contract.have), 1, "job done")
+	check(w.escort.is_empty() and w.get_ship(civ.id) == null, "and it jumped away")
+
+
+func test_a_lost_escort_tries_again_on_the_next_launch() -> void:
+	var w := _world()
+	w.contract = {"kind": "escort", "need": 1, "have": 0, "reward": 150, "x": 2400.0, "y": 0.0, "ace": -1}
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	for i in 31:
+		w.step([], [])
+	var civ := w.get_ship(int(w.escort.civ))
+	w._kill(civ)
+	var lost := false
+	for i in 31:
+		w.step([], [])
+		for e in w.events:
+			lost = lost or e.t == "escort_lost"
+	check(lost and w.escort.is_empty(), "the loss is noticed")
+	check_eq(int(w.contract.have), 0, "the job stands")
+	w.player_ship(0).pos = Vector2.ZERO
+	w.step([], [{"type": "dock", "player": 0}])
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	for i in 31:
+		w.step([], [])
+	check(not w.escort.is_empty(), "a new freighter on the next launch")

@@ -260,6 +260,9 @@ func _draw_job(x: float, jy: float) -> void:
 	panels_bottom = jy + h
 
 
+var _marker_boxes: Array[Rect2] = []
+
+
 func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> void:
 	var sp := _to_screen(target)
 	var rect := Rect2(Vector2(40, 40), size - Vector2(80, 80))
@@ -282,11 +285,27 @@ func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> 
 	var dir := d.normalized()
 	var tri := PackedVector2Array([p + dir * 12.0, p - dir * 6.0 + dir.orthogonal() * 8.0, p - dir * 6.0 - dir.orthogonal() * 8.0])
 	draw_colored_polygon(tri, col)
+	if label == "":
+		return
 	var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-	draw_string(font, p - dir * 22.0 - Vector2(w * 0.5, -4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
+	var at := p - dir * 22.0 - Vector2(w * 0.5, -4)
+	# Step labels that would land on one another further in from the edge.
+	for i in 4:
+		var box := Rect2(at - Vector2(2, 12), Vector2(w + 4, 16))
+		var hit := false
+		for r in _marker_boxes:
+			if r.intersects(box):
+				hit = true
+				break
+		if not hit:
+			break
+		at += Vector2(0, 15) if dir.y < 0.0 else Vector2(0, -15)
+	_marker_boxes.append(Rect2(at - Vector2(2, 12), Vector2(w + 4, 16)))
+	draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
 
 
 func _draw_markers(s: SimShip, size: Vector2) -> void:
+	_marker_boxes.clear()
 	# Velocity vector: where the ship is actually drifting, and how fast.
 	var spd := s.vel.length()
 	if spd > 40.0:
@@ -328,9 +347,12 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 			if Rect2(Vector2.ZERO, size).has_point(wsp):
 				draw_arc(wsp, 14.0, 0.0, TAU, 20, Color(0.6, 1.0, 0.6, 0.7), 2.0)
 	var c: Dictionary = world.contract
-	if c.get("kind", "") == "beacon" and int(c.have) < int(c.need):
+	if (c.get("kind", "") == "beacon" or c.get("kind", "") == "escort") and int(c.have) < int(c.need):
 		var bp := Vector2(float(c.x), float(c.y))
-		_edge_marker(bp, size, Color(0.62, 0.78, 0.8, 0.9), "BEACON %.1fkm" % ((bp - s.pos).length() / 1000.0))
+		_edge_marker(bp, size, Color(0.62, 0.78, 0.8, 0.9), "%s %.1fkm" % ["BEACON" if c.kind == "beacon" else "JUMP POINT", (bp - s.pos).length() / 1000.0])
+	var esc := world.get_ship(int(world.escort.get("civ", -1)))
+	if esc != null:
+		_edge_marker(esc.pos, size, ShipArt.CIVILIAN_TINT, "ESCORT %.1fkm" % ((esc.pos - s.pos).length() / 1000.0))
 	# Cargo you lost: one marker for the pile.
 	for p in world.pickups:
 		if p.lost:
@@ -405,7 +427,7 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 		if o.ace >= 0:
 			draw_arc(c + d, dot + 3.0, 0.0, TAU, 12, Color(1.0, 0.82, 0.3, 0.9), 1.5)
 	var jc: Dictionary = world.contract
-	if jc.get("kind", "") == "beacon" and int(jc.have) < int(jc.need):
+	if (jc.get("kind", "") == "beacon" or jc.get("kind", "") == "escort") and int(jc.have) < int(jc.need):
 		var bd := ((Vector2(float(jc.x), float(jc.y)) - s.pos) * k).limit_length(r)
 		draw_rect(Rect2(c + bd - Vector2(3.5, 3.5), Vector2(7, 7)), Color(0.62, 0.78, 0.8, 0.6 + 0.4 * sin(t * 5.0)), false, 1.5)
 	var b := (world.boss_pos - s.pos) * k

@@ -255,6 +255,8 @@ func _debug_args() -> void:
 			world.distress_next = world.tick + 120
 			if _debug_pos == Vector2.INF:
 				_debug_pos = Vector2(0, -3200)
+		if "--escort" in args:
+			world.contract = {"kind": "escort", "need": 1, "have": 0, "reward": 150, "x": 900.0, "y": -2300.0, "ace": -1}
 		if "--near-mines" in args:
 			for r in range(1, 12):
 				for x in range(-r, r + 1):
@@ -1038,6 +1040,18 @@ func _handle_events(events: Array) -> void:
 				if e.player == me:
 					var bp_note: String = "  The yard found plans for a %s aboard!" % Parts.display_name(e.part) if str(e.part) != "" else ""
 					salvage_note = "The yard stripped the hulk you towed in for %d scrap.%s" % [int(e.scrap), bp_note]
+			"escort_start":
+				hud.message("Escort job: the freighter %s is moving out. Stay close; it waits when you stray." % e.name, ShipArt.CIVILIAN_TINT, 7.0)
+				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.ESCORT_START), ShipArt.CIVILIAN_TINT)
+			"escort_ambush":
+				hud.message("Ambush! Raiders are closing on the %s." % e.name, Color(1.0, 0.55, 0.3), 5.0)
+				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.ESCORT_AMBUSH), ShipArt.CIVILIAN_TINT)
+				sfx.play("alarm", -10.0, 1.2, 1.0)
+			"escort_done":
+				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.ESCORT_DONE), ShipArt.CIVILIAN_TINT)
+				sfx.play("blueprint", -8.0, 0.9)
+			"escort_lost":
+				hud.message("The %s is gone. The station will send another on your next launch." % e.name, Color(1.0, 0.5, 0.4), 6.0)
 			"distress_lost":
 				if not e.get("quiet", false):
 					hud.message("The freighter's signal goes dead.", Color(1.0, 0.5, 0.4), 5.0)

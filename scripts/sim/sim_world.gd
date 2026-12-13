@@ -89,6 +89,8 @@ var lives: int = 0
 var distress := {}
 ## The tick the next distress call may come in (-1: not scheduled yet).
 var distress_next: int = -1
+## An escort job's freighter while it is out (see SimEscort; not saved).
+var escort := {}
 ## Hull licenses bought at the station: each raises the part limit.
 var license: int = 0
 const LICENSE_CELLS := [64, 80, 100, 124]
@@ -203,7 +205,10 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 			_mine_ai(s)
 			continue
 		elif s.kind == "civilian":
-			SimDistress.think(self, s)
+			if SimEscort.is_escort(self, s):
+				SimEscort.think(self, s)
+			else:
+				SimDistress.think(self, s)
 		elif s.team == 1 and s.kind != "wreck":
 			_ai(s)
 		else:
@@ -231,6 +236,7 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 			SimContracts.check_beacon(self)
 			_boss_phases()
 			SimDistress.step(self)
+			SimEscort.step(self)
 		var flying := false
 		for pl in players:
 			var ps := get_ship(pl.ship_id) if pl.ship_id >= 0 else null
