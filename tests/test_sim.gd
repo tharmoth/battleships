@@ -730,3 +730,20 @@ func test_hull_licenses_raise_the_part_limit() -> void:
 	w.bank = 10
 	w.step([], [{"type": "buy_license", "player": 0}])
 	check_eq(w.license, 1, "can't buy without the scrap")
+
+
+func test_a_wounded_dreadnought_launches_fighters() -> void:
+	var w := _world()
+	w._spawn_boss()
+	var b := w.get_ship(w.boss_id)
+	var before := w.ships.size()
+	for c in b.cells:
+		b.cells[c].hp = float(b.cells[c].max) * 0.5
+	w._boss_phases()
+	check_eq(w.ships.size(), before + 2, "two fighters at half plating")
+	w._boss_phases()
+	check_eq(w.ships.size(), before + 2, "only once per phase")
+	for c in b.cells:
+		b.cells[c].hp = float(b.cells[c].max) * 0.2
+	w._boss_phases()
+	check_eq(w.ships.size(), before + 4, "two more when it is breaking up")

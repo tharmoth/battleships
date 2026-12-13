@@ -85,7 +85,8 @@ On your first campaign, a **Goal** panel walks you through these steps.
 - The **Dreadnought** waits 9 km out with two escorts. Its red giant planet rises on
   the horizon as you get close. It's meant to take a big, well-built ship. Bring
   armour, energy and plenty of guns, use rocks for cover, and fall back when you
-  need to.
+  need to. When its plating drops to 60%, and again at 30%, it launches a pair of
+  fighters from its hangar.
 - **After the Dreadnought**, a bigger one (Mk II, then Mk III and on) jumps in two
   and a half minutes later, farther out. Each has thicker plating, harder-hitting
   guns, more escorts and a bigger payout. The Goal panel counts down to its arrival

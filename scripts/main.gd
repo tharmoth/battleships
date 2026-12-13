@@ -787,6 +787,10 @@ func _handle_events(events: Array) -> void:
 						hud.message("Banked %d scrap." % e.scrap, UiTheme.GOLD)
 					sortie_report = _sortie_text("Sortie report", int(e.scrap))
 					_save()
+			"boss_phase":
+				var lines := ["", "The %s launches fighters from its hangar!", "The %s is breaking up. It throws everything it has left at you!"]
+				hud.message(lines[int(e.phase)] % e.name, Color(1.0, 0.55, 0.2), 5.0)
+				sfx.play("alarm", -10.0, 0.9, 1.0)
 			"fort_kill":
 				hud.message("%s destroyed. Its vault spills open: grab the scrap." % e.name, Color(1.0, 0.7, 0.4), 6.0)
 				_save()

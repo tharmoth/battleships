@@ -209,6 +209,7 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 	if tick % 30 == 1:
 		_manage_sectors()
 		_check_beacon()
+		_boss_phases()
 	if tick % 600 == 301:
 		_cargo_hunters()
 
@@ -1581,6 +1582,11 @@ func _spawn_boss() -> void:
 	# Big guns are slow to track: aim like a mid-tier crew (sharper every time).
 	s.tier = 3.0 + 0.2 * float(boss_level)
 	boss_id = s.id
+	var hp0 := 0.0
+	for c in s.cells:
+		hp0 += float(s.cells[c].max)
+	s.ai["hp0"] = hp0
+	s.ai["phase"] = 0
 	var escorts := mini(2 + (boss_level + 1) / 2, 4)
 	for i in escorts:
 		var ed := EnemyDesigner.build(srng, 110 + 25 * boss_level, 3.0 + 0.5 * float(boss_level), "raider", "bastion")
@@ -1589,6 +1595,33 @@ func _spawn_boss() -> void:
 		e.faction = "bastion"
 		e.home = boss_pos
 	events.append({"t": "boss", "pos": boss_pos, "level": boss_level})
+
+
+## A wounded Dreadnought launches fighters from its hangar: once at 60% of its
+## plating, again at 30%.
+func _boss_phases() -> void:
+	var b := get_ship(boss_id)
+	if b == null or not b.alive or not b.ai.has("hp0"):
+		return
+	var hp := 0.0
+	for c in b.cells:
+		hp += float(b.cells[c].hp)
+	var frac := hp / maxf(float(b.ai.hp0), 1.0)
+	var phase := int(b.ai.get("phase", 0))
+	var want := 2 if frac < 0.3 else (1 if frac < 0.6 else 0)
+	if want <= phase:
+		return
+	b.ai["phase"] = want
+	var srng := SimRng.new(SimRng.hash3(seed_value, 991 + want, boss_level))
+	for i in 2:
+		var ed := EnemyDesigner.build(srng, 70 + 15 * boss_level, 3.0 + 0.4 * float(boss_level), "raider", "corsairs")
+		var at := b.pos + VMath.rotate(-b.f, -0.5 + float(i)) * (b.radius + 60.0)
+		var e := _spawn_enemy(ed, at, "escort", 3.5, Vector2i(999999, 999999))
+		e.faction = "corsairs"
+		e.home = b.pos
+		e.vel = b.vel + VMath.rotate(-b.f, -0.5 + float(i)) * 220.0
+		e.ai["target"] = b.ai.get("target", -1)
+	events.append({"t": "boss_phase", "phase": want, "pos": b.pos, "name": b.name})
 
 
 ## "Dreadnought", then "Dreadnought Mk II", "Mk III"...
