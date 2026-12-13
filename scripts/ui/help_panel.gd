@@ -4,9 +4,16 @@ class_name HelpPanel
 extends Control
 
 signal closed
+signal export_requested
+signal import_requested(code: String)
 
 var text: RichTextLabel
 var title: Label
+## Records page footer: carry the campaign to another browser as a code.
+var save_row: HBoxContainer
+var save_edit: LineEdit
+var save_note: Label
+var import_button: Button
 
 
 func _ready() -> void:
@@ -36,9 +43,26 @@ func _ready() -> void:
 	text.add_theme_color_override("default_color", UiTheme.TEXT)
 	v.add_child(text)
 	text.text = page()
+	save_row = HBoxContainer.new()
+	save_row.add_theme_constant_override("separation", 8)
+	v.add_child(save_row)
+	save_row.add_child(UiTheme.button("Copy save code", func(): export_requested.emit(), 13))
+	save_edit = LineEdit.new()
+	save_edit.placeholder_text = "Paste a save code (BSAVE1:...) to bring a campaign here"
+	save_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	save_edit.add_theme_font_size_override("font_size", 13)
+	save_row.add_child(save_edit)
+	import_button = UiTheme.button("Load it", func(): import_requested.emit(save_edit.text), 13)
+	save_row.add_child(import_button)
+	save_note = UiTheme.label("", 12, UiTheme.GOLD)
+	v.add_child(save_note)
+	save_row.hide()
+	save_note.hide()
 
 
 func open() -> void:
+	save_row.hide()
+	save_note.hide()
 	title.text = "HOW TO PLAY"
 	text.text = page()
 	show()
@@ -46,11 +70,21 @@ func open() -> void:
 
 
 ## The campaign's records, from a saved profile (see SimWorld.profile()).
-func open_records(p: Dictionary) -> void:
+func open_records(p: Dictionary, can_import := true) -> void:
+	save_row.show()
+	save_note.show()
+	save_note.text = "A save code carries this campaign to another browser or computer."
+	save_edit.text = ""
+	save_edit.visible = can_import
+	import_button.visible = can_import
 	title.text = "CAMPAIGN RECORDS"
 	text.text = records_page(p)
 	show()
 	text.scroll_to_line(0)
+
+
+func set_save_note(t: String) -> void:
+	save_note.text = t
 
 
 static func records_page(p: Dictionary) -> String:

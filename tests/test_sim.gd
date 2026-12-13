@@ -1959,3 +1959,18 @@ func test_prizes_change_the_numbers() -> void:
 	check_eq(int(base["salvage"][0]), int(round(int(base[""][0]) * SimPerks.SALVAGE)), "salvage pays more")
 	check(float(base["gunnery"][1]) > float(base[""][1]), "gunnery hits harder")
 	check(float(base["plating"][2]) < float(base[""][2]), "plating takes less")
+
+
+func test_a_save_code_round_trips_a_campaign() -> void:
+	var w := SimWorld.new(31)
+	w.add_player("A")
+	w.bank = 777
+	w.perks = ["salvage"]
+	var code := SaveCode.encode(JSON.stringify(w.profile()))
+	check(code.begins_with(SaveCode.TAG), "tagged")
+	var back := SaveCode.decode("  " + code + "\n")
+	check_eq(int(back.bank), 777)
+	check_eq(int(back.seed), 31)
+	check(SaveCode.decode("BS1:abc").is_empty(), "a ship code isn't a save")
+	check(SaveCode.decode(SaveCode.TAG + "not base64!!").is_empty(), "junk refused")
+	check(SaveCode.decode(SaveCode.encode("[1, 2]")).is_empty(), "not a campaign")

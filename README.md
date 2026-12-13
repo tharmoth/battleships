@@ -197,7 +197,11 @@ The campaign saves itself whenever you dock. The shipyard keeps three design slo
 
 **Paint** (in the shipyard) picks your ship's colour; in co-op everyone sees it.
 
-**Records** (on the title screen and pause menu) keeps your campaign stats: time in flight, best single haul, deepest trip, aces collected and Dreadnoughts sunk.
+**Records** (on the title screen and pause menu) keeps your campaign stats: time in flight, best single haul, deepest trip, aces collected and Dreadnoughts sunk. Its
+**Copy save code** button puts the whole campaign on the clipboard as a block of text
+(it starts `BSAVE1:`). Paste it into Records on another browser or computer and press
+**Load it** to carry on there. Browser saves live in the site's storage, so this is
+also the way to keep a campaign safe before clearing it. The campaign it replaces is kept as a backup.
 
 ## Arena
 

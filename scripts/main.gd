@@ -137,7 +137,9 @@ func _ready() -> void:
 		help_panel.open())
 	menu.records_pressed.connect(func():
 		menu.hide()
-		help_panel.open_records(world.profile() if paused_mode_menu() else _read_save()))
+		help_panel.open_records(world.profile() if paused_mode_menu() else _read_save(), not paused_mode_menu()))
+	help_panel.export_requested.connect(_export_save)
+	help_panel.import_requested.connect(_import_save)
 	help_panel.closed.connect(func():
 		help_panel.hide()
 		if paused_mode_menu():
@@ -1534,6 +1536,36 @@ func _save_summary() -> String:
 	if bl > 0:
 		parts.append("%d Dreadnought%s down" % [bl, "" if bl == 1 else "s"])
 	return "Your campaign: " + "  ·  ".join(parts)
+
+
+func _export_save() -> void:
+	if mode == Mode.PLAYING and world != null and not world.arena:
+		_save()
+	if not FileAccess.file_exists(SAVE_PATH):
+		help_panel.set_save_note("There's no campaign saved yet.")
+		return
+	DisplayServer.clipboard_set(SaveCode.encode(FileAccess.get_file_as_string(SAVE_PATH)))
+	help_panel.set_save_note("Save code copied. Paste it into Records on the other machine and press Load it.")
+
+
+## Replaces the saved campaign with one from a code (the old one goes to the backup).
+func _import_save(code: String) -> void:
+	var data := SaveCode.decode(code)
+	if data.is_empty():
+		help_panel.set_save_note("That isn't a save code. It should start with %s" % SaveCode.TAG)
+		return
+	if FileAccess.file_exists(SAVE_PATH):
+		var bak := FileAccess.open(SAVE_PATH + ".bak", FileAccess.WRITE)
+		if bak != null:
+			bak.store_string(FileAccess.get_file_as_string(SAVE_PATH))
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		help_panel.set_save_note("Couldn't write the save here.")
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+	help_panel.open_records(data, true)
+	help_panel.set_save_note("Campaign loaded. Close this and press Continue.")
 
 
 func _read_save() -> Dictionary:
