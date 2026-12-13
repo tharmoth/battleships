@@ -673,7 +673,8 @@ func _structure() -> void:
 					var wp := s.cell_world(c)
 					var part: String = s.cells[c].id
 					s.cells.erase(c)
-					events.append({"t": "explode", "pos": wp, "size": 0.7, "team": s.team, "part": part})
+					events.append({"t": "explode", "pos": wp, "size": 0.7, "team": s.team, "part": part,
+						"debris": true, "vel": s.vel, "f": s.f, "kind": s.kind, "owner": s.owner, "faction": s.faction})
 					if s.team == 1:
 						_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * DROP_DETACHED))
 		s.recompute()
@@ -686,7 +687,8 @@ func _kill(s: SimShip) -> void:
 	for c in s.cells.keys():
 		var wp := s.cell_world(c)
 		var part: String = s.cells[c].id
-		events.append({"t": "explode", "pos": wp, "size": 0.8, "team": s.team, "part": part})
+		events.append({"t": "explode", "pos": wp, "size": 0.8, "team": s.team, "part": part,
+			"debris": true, "vel": s.vel + (wp - s.pos) * 0.8, "f": s.f, "kind": s.kind, "owner": s.owner, "faction": s.faction})
 		if s.team == 1:
 			_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * DROP_DETACHED))
 	events.append({"t": "explode", "pos": s.pos, "size": 2.5 + s.radius / 60.0, "team": s.team})

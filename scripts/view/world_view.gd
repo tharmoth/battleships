@@ -99,6 +99,9 @@ func on_events(events: Array) -> void:
 					fx.sparks(p, 3, Color(0.4, 0.7, 1.0))
 				flashes[e.ship] = 0.6
 			"explode":
+				if near and e.get("debris", false):
+					var tint := ShipArt.team_tint(e.team, e.kind, e.owner, e.faction)
+					_add_debris(p, e.vel, e.f, e.part, tint)
 				if near:
 					var size: float = e.get("size", 1.0)
 					fx.explosion(p, size, e.get("team", 1))
@@ -168,6 +171,7 @@ func _draw() -> void:
 		if vis.has_point(sh.pos):
 			_draw_shot(sh)
 	_draw_pods()
+	_draw_debris(vis)
 
 
 func _visible_rect() -> Rect2:
@@ -359,3 +363,37 @@ func _draw_pods() -> void:
 		draw_circle(p, 6.0, Color(1, 1, 1))
 		draw_arc(p, 9.0, 0.0, TAU, 16, col, 2.0)
 	pods = keep
+
+
+# ---------------------------------------------------------------- debris
+
+## Broken-off parts tumbling away: [pos, vel, angle, spin, life, part, tint]
+var debris: Array = []
+const DEBRIS_LIFE := 3.0
+
+
+func _add_debris(p: Vector2, vel: Vector2, f: Vector2, part: String, tint: Color) -> void:
+	if debris.size() > 160:
+		debris.pop_front()
+	var kick := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 70.0
+	debris.append([p, vel + kick, ShipArt.heading_angle(f), randf_range(-3.0, 3.0), DEBRIS_LIFE, part, tint.darkened(0.35)])
+
+
+func _draw_debris(vis: Rect2) -> void:
+	var dt := get_process_delta_time()
+	var keep: Array = []
+	for d in debris:
+		d[4] -= dt
+		if d[4] <= 0.0:
+			continue
+		d[1] = (d[1] as Vector2) * (1.0 - 0.6 * dt)
+		d[0] += d[1] * dt
+		d[2] += d[3] * dt
+		keep.append(d)
+		if not vis.has_point(d[0]):
+			continue
+		var k: float = clampf(d[4] / 1.2, 0.0, 1.0)
+		draw_set_transform(d[0], d[2], Vector2.ONE * (0.4 + 0.6 * k))
+		ShipArt.draw_part(self, d[5], Vector2.ZERO, d[6], t, Vector2(0, -1), 0.0, 0.25)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	debris = keep
