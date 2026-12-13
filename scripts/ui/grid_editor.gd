@@ -30,7 +30,7 @@ var pad_dev := 0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	custom_minimum_size = Vector2(420, 420)
+	custom_minimum_size = Vector2(320, 320)
 
 
 func _process(delta: float) -> void:

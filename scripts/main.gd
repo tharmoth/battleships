@@ -53,9 +53,27 @@ var last_state := ""
 var design_slots: Array = [[], [], []]
 
 
+## Small screens (phones held sideways, tiny windows) get a smaller design size,
+## so text stays readable instead of shrinking to a few pixels.
+func _fit_screen() -> void:
+	var root := get_tree().root
+	var px := Vector2(DisplayServer.window_get_size())
+	var dpr := maxf(1.0, DisplayServer.screen_get_scale())
+	var css := px / dpr
+	var want := Vector2i(1280, 720)
+	if css.y < 470.0 or css.x < 720.0:
+		want = Vector2i(960, 540)
+	elif css.y < 600.0 or css.x < 1000.0:
+		want = Vector2i(1088, 612)
+	if root.content_scale_size != want:
+		root.content_scale_size = want
+
+
 func _ready() -> void:
 	# Everything drawn by hand (HUD, map, labels in space) uses the terminal face too.
 	ThemeDB.fallback_font = UiTheme.font()
+	get_tree().root.size_changed.connect(_fit_screen)
+	_fit_screen()
 	_setup_input()
 	_load_settings()
 	var bg := CanvasLayer.new()
@@ -338,7 +356,7 @@ func _process(_d: float) -> void:
 	if flying:
 		var ts := world.player_ship(me)
 		_note_storm(ts)
-		touch.show_dock = ts != null and ts.pos.length() < SimWorld.DOCK_RADIUS
+		touch.show_dock = ts != null and ts.pos.length() < SimWorld.DOCK_RADIUS and hud.dock_worth
 		touch.show_cut = ts != null and ts.tow >= 0
 		if ts != null:
 			var burn := clampf(absf(ts.thrust) + absf(ts.strafe) * 0.6, 0.0, 1.0)

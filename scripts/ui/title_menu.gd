@@ -44,6 +44,24 @@ var shake_label := "Screen shake: On"
 var summary := ""
 
 
+var spacer: Control
+## Short screens (phones held sideways): smaller title, no showcase gap.
+var compact := false
+
+
+func _fit() -> void:
+	if spacer == null or size.y <= 0.0:
+		return
+	var c := size.y < 600.0
+	if c != compact:
+		compact = c
+		spacer.custom_minimum_size.y = 0.0 if compact else 100.0
+		title.add_theme_font_size_override("font_size", 40 if compact else 64)
+		for b in buttons.get_children():
+			if b is Button and b.custom_minimum_size.y >= 40.0:
+				b.custom_minimum_size.y = 40.0 if compact else 48.0
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
@@ -59,7 +77,7 @@ func _ready() -> void:
 	subtitle = UiTheme.label("Build it. Fly it. Break them. Haul the scrap home.", 17, UiTheme.MUTED)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(subtitle)
-	var spacer := Control.new()
+	spacer = Control.new()
 	spacer.custom_minimum_size = Vector2(0, 100)
 	v.add_child(spacer)
 	# A dark card behind the buttons so the station and showcase ship don't fight them.
@@ -241,18 +259,19 @@ func _small(text: String, cb: Callable) -> Button:
 
 func _big(text: String, cb: Callable) -> Button:
 	var b := UiTheme.button(text, cb, 20)
-	b.custom_minimum_size = Vector2(0, 48)
+	b.custom_minimum_size = Vector2(0, 40 if compact else 48)
 	return b
 
 
 func _process(delta: float) -> void:
 	t += delta
+	_fit()
 	queue_redraw()
 
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45 if paused_mode else 0.4))
-	if paused_mode:
+	if paused_mode or compact:
 		return
 	# Float the showcase ship in the gap between the subtitle and the menu card.
 	var c := Vector2(size.x * 0.5, card.get_global_rect().position.y - 62.0)

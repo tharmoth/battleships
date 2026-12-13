@@ -13,6 +13,8 @@ var t: float = 0.0
 var help_time: float = 14.0
 var _dock_ship := -1
 var _left_ring := false
+## Docking would do something now (been out, or carrying scrap or a tow).
+var dock_worth := false
 var victory_time: float = -1.0
 var hint := ""
 ## The autopilot's status line, or "".
@@ -189,7 +191,7 @@ func _draw() -> void:
 			_left_ring = false
 		if s.pos.length() > SimWorld.DOCK_RADIUS + 120.0:
 			_left_ring = true
-		var dock_worth := _left_ring or s.scrap > 0 or s.tow >= 0
+		dock_worth = _left_ring or s.scrap > 0 or s.tow >= 0
 		if s.pos.length() < SimWorld.DOCK_RADIUS and not touch and dock_worth:
 			_center_text(size.y * 0.68, "Press E to dock", 22, Color(0.45, 0.92, 0.86, 0.7 + 0.3 * sin(t * 5.0)))
 		elif s.pos.length() < SimWorld.DOCK_RADIUS * 2.2 and s.scrap > 0:

@@ -141,7 +141,16 @@ func _ready() -> void:
 	stats_label.scroll_active = false
 	stats_label.add_theme_font_size_override("normal_font_size", 15)
 	stats_label.add_theme_font_size_override("bold_font_size", 15)
-	rv.add_child(stats_label)
+	# Stats and part notes scroll, so the buttons below always fit on short screens.
+	var rscroll := ScrollContainer.new()
+	rscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rv.add_child(rscroll)
+	var rinfo := VBoxContainer.new()
+	rinfo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rinfo.add_theme_constant_override("separation", 10)
+	rscroll.add_child(rinfo)
+	rinfo.add_child(stats_label)
 	info_label = RichTextLabel.new()
 	info_label.bbcode_enabled = true
 	info_label.fit_content = true
@@ -149,7 +158,7 @@ func _ready() -> void:
 	info_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	info_label.add_theme_font_size_override("normal_font_size", 14)
 	info_label.add_theme_font_size_override("bold_font_size", 15)
-	rv.add_child(info_label)
+	rinfo.add_child(info_label)
 	paint_button = UiTheme.button("", _cycle_paint, 13)
 	rv.add_child(paint_button)
 	license_button = UiTheme.button("", func(): license_requested.emit(), 13)
@@ -198,6 +207,7 @@ func _show_paint(p: int) -> void:
 
 
 const HINT_KEYS := "Click: place · Right click: remove · 1-9: pick part · M: mirror · Ctrl+Z: undo"
+const HINT_TOUCH := "Tap or drag: place · Tap the part you hold to rub it out · Mirror: both sides"
 const HINT_PAD := "Right stick: move cursor · RT: place · LT: remove · LB / RB: pick part"
 var hint_label: Label
 
@@ -211,6 +221,8 @@ func open(w: SimWorld, player: int, saved: Array = []) -> void:
 	grid.set_design(w.players[player].design)
 	_build_palette()
 	hint_label.text = HINT_KEYS if Input.get_connected_joypads().is_empty() else HINT_PAD
+	if Input.get_connected_joypads().is_empty() and DisplayServer.is_touchscreen_available():
+		hint_label.text = HINT_TOUCH
 	if not (grid.selected in w.unlocks):
 		grid.selected = "hull"
 	_refresh()
