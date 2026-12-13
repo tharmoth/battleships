@@ -31,6 +31,8 @@ var arena := false
 var has_save := false
 ## "New campaign" was pressed once over a save: the next press really starts over.
 var confirm_new := false
+## A daily challenge result to copy from the pause menu, or "".
+var share_text := ""
 var new_button: Button
 ## Today's daily challenge button text.
 var daily_label := "Daily challenge"
@@ -141,7 +143,9 @@ func _rebuild() -> void:
 		c.queue_free()
 	if paused_mode:
 		buttons.add_child(_big("Resume", func(): resume_pressed.emit()))
-		if arena:
+		if arena and share_text != "":
+			buttons.add_child(_pair_fn("How to play", func(): help_pressed.emit(), "Copy today's result", _copy_share))
+		elif arena:
 			buttons.add_child(_small("How to play", func(): help_pressed.emit()))
 		else:
 			buttons.add_child(_pair("How to play", help_pressed, "Records", records_pressed))
@@ -181,6 +185,22 @@ func _new_pressed() -> void:
 
 func summary_note(text: String) -> void:
 	footer.text = footer.text.get_slice("\n", 0) + "\n" + text
+
+
+func _copy_share() -> void:
+	DisplayServer.clipboard_set(share_text)
+	footer.text = "Copied to the clipboard:\n" + share_text
+
+
+## Two small buttons side by side, each with its own callback.
+func _pair_fn(a: String, fa: Callable, b: String, fb: Callable) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	for pr in [[a, fa], [b, fb]]:
+		var btn := _small(pr[0], pr[1])
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(btn)
+	return h
 
 
 ## Two small buttons side by side.

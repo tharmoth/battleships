@@ -363,6 +363,8 @@ func _process(_d: float) -> void:
 		rr.faction = "scrappers"
 		rr.ai["target"] = rs.id
 		rr.ai["hunt"] = true
+	if frames == 1300 and "--pause" in OS.get_cmdline_user_args() and mode == Mode.PLAYING:
+		_open_pause()
 	if frames == 70 and "--autopilot" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
 		_toggle_autopilot()
 	if frames == 60 and "--minelayer" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
@@ -838,6 +840,7 @@ func _open_pause() -> void:
 	# Online the world keeps turning: the menu just covers the screen.
 	paused = net == null
 	menu_open = true
+	menu.share_text = _daily_share()
 	menu.show_pause(net != null, world.arena)
 
 
@@ -1396,6 +1399,16 @@ func _announce_medals(prof: Dictionary) -> void:
 			medals_seen.append(m)
 			hud.message("COMMENDATION: %s" % m, UiTheme.GOLD, 7.0)
 			sfx.play("blueprint", -6.0, 1.3)
+
+
+## A line to paste to friends: the day, its rule and how far this run got.
+func _daily_share() -> String:
+	if daily_day < 0 or world == null or world.wave <= 0:
+		return ""
+	var best := daily_best_wave if daily_best_day == daily_day else 0
+	var bar := "#".repeat(mini(world.wave, 20))
+	return "BATTLESHIPS daily %s · %s · wave %d [%s]%s" % [Time.get_date_string_from_unix_time(daily_day * 86400),
+		SimArena.daily_rule(daily_day).name, world.wave, bar, "  (my best today: %d)" % best if best > world.wave else ""]
 
 
 ## Records a wave reached in today's daily challenge.

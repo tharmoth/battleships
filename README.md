@@ -192,7 +192,8 @@ day (UTC), so the waves are the same for everyone, at Normal difficulty, with on
 from a rota of seven: no missiles or rockets, no armor or shields, half the bank,
 no long guns, twice the bank but no repair bays, and so on. Banned parts are struck
 off the yard's list and raiders never carry their plans. Your best wave for the day
-shows on the button.
+shows on the button, and the pause menu's **Copy today's result** puts a line on the
+clipboard to paste to friends.
 
 ## Online co-op
 
@@ -269,6 +270,7 @@ Or open `project.godot` in the editor and press F5.
 - `--help-page`: open the How to play page.
 - `--arena`: start an Arena run straight away.
 - `--load-hulk`: with `--hulk`, put the hulk's layout on the yard's grid (shows stat changes).
+- `--pause`: open the pause menu about twenty seconds in (for screenshots).
 - `--autopilot`: engage the autopilot just after launch.
 - `--wingman`: with `--autostart`, a wingman is already hired (add `--launch` to fly with them).
 - `--daily`: start today's Daily challenge; `--day=N` picks another day (days since 1970).
