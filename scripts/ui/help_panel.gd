@@ -140,6 +140,8 @@ static func page() -> String:
 	out += "[b]Wanted aces:[/b] six named captains wait in lairs marked on the star map, one per band of danger. Each carries plans for a part you lack and a fat bounty.\n"
 	out += "[b]The Dreadnought[/b] (??? on screen) needs a big, well-built ship: armour, energy, lots of guns. Use rocks for cover and pull back to repair. Wounded, it launches fighters from its hangar. Kill it and a bigger one comes, farther out.\n"
 	out += "[b]Sharing designs:[/b] the shipyard's Share button gives a short code for your ship. Paste a friend's code there to load theirs.\n"
+	out += _h("Arena")
+	out += "A quick game beside the campaign: every part is unlocked and you start with %d scrap. Fly out past the station ring and raiders come in waves, harder each time, with a Warlord every fifth wave. Clearing a wave banks a bonus, so dock and refit between waves. You have %d ships per run (two more per extra captain online). Your best wave is kept.\n" % [SimArena.START_BANK, SimArena.LIVES]
 	out += _h("Co-op")
 	out += "Up to four captains share one bank, one set of blueprints and one Dreadnought. Choose Online co-op, host a room and share the four-letter code (in the browser, L copies an invite link).\n"
 	return out

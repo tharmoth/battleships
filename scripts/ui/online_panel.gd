@@ -71,6 +71,9 @@ func _ready() -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(sp)
+	mode_button = UiTheme.button("Mode: Campaign", _toggle_mode, 16)
+	mode_button.visible = false
+	bottom.add_child(mode_button)
 	start_button = UiTheme.button("Start game  [Enter]", _start, 18)
 	start_button.disabled = true
 	bottom.add_child(start_button)
@@ -138,6 +141,16 @@ func _join() -> void:
 	join_button.disabled = true
 
 
+## The host picks what the room plays: their campaign, or an Arena run.
+var arena := false
+var mode_button: Button
+
+
+func _toggle_mode() -> void:
+	arena = not arena
+	mode_button.text = "Mode: Arena" if arena else "Mode: Campaign"
+
+
 func _start() -> void:
 	if session != null and session.is_host() and session.state == "lobby":
 		start_requested.emit(session)
@@ -168,7 +181,7 @@ func _process(delta: float) -> void:
 				names.append(("You" if s == session.seat else "Captain %d" % (s + 1)))
 			lines.append("Aboard: " + ", ".join(names))
 			if session.is_host():
-				lines.append("[color=#8899aa]Start when everyone is in. Your campaign is the one you'll play.[/color]")
+				lines.append("[color=#8899aa]Start when everyone is in. %s[/color]" % ("You'll play an Arena run together." if arena else "Your campaign is the one you'll play."))
 				if OS.has_feature("web"):
 					lines.append("[color=#8899aa]Or send an invite link: press L to copy it.%s[/color]" % ("  [color=#66ff99]Copied![/color]" if copied > 0.0 else ""))
 			else:
@@ -185,6 +198,7 @@ func _process(delta: float) -> void:
 		lines.append("[color=#667788]%s[/color]" % m)
 	status_label.text = "\n".join(lines)
 	start_button.disabled = not (session.state == "lobby" and session.is_host())
+	mode_button.visible = session.state == "lobby" and session.is_host()
 
 
 func _unhandled_key_input(e: InputEvent) -> void:

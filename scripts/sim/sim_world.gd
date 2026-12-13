@@ -78,6 +78,11 @@ var contracts_done: int = 0
 var contract_skips: int = 0
 ## Outposts destroyed for good, by sector (as "x,y" strings so they save as JSON).
 var forts_dead: Array = []
+## Arena mode (see SimArena): waves instead of a campaign.
+var arena := false
+var wave: int = 0
+var wave_next: int = -1
+var lives: int = 0
 ## A freighter under attack, if one is calling for help (see SimDistress); not saved.
 var distress := {}
 ## The tick the next distress call may come in (-1: not scheduled yet).
@@ -217,9 +222,12 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 	_respawns()
 	if tick % 30 == 1:
 		_manage_sectors()
-		SimContracts.check_beacon(self)
-		_boss_phases()
-		SimDistress.step(self)
+		if arena:
+			SimArena.step(self)
+		else:
+			SimContracts.check_beacon(self)
+			_boss_phases()
+			SimDistress.step(self)
 		var flying := false
 		for pl in players:
 			var ps := get_ship(pl.ship_id) if pl.ship_id >= 0 else null
@@ -228,7 +236,7 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 				totals.deepest = maxi(int(totals.deepest), int(ps.pos.length()))
 		if flying:
 			totals.flight_ticks += 30
-	if tick % 600 == 301:
+	if tick % 600 == 301 and not arena:
 		_cargo_hunters()
 
 
@@ -240,6 +248,9 @@ func _apply_action(a: Dictionary) -> void:
 	match a.get("type", ""):
 		"launch":
 			if pl.state != "docked":
+				return
+			if arena and lives <= 0:
+				events.append({"t": "launch_failed", "player": p, "reason": "The run is over."})
 				return
 			var d := ShipDesign.from_array(a.get("design", []))
 			if d.is_empty():
@@ -281,7 +292,7 @@ func _apply_action(a: Dictionary) -> void:
 			# Cosmetic: which colour this captain's ships are painted.
 			pl.paint = clampi(int(a.get("paint", -1)), -1, 15)
 		"skip_contract":
-			if pl.state == "docked":
+			if pl.state == "docked" and not arena:
 				SimContracts.skip(self, p)
 		"dock":
 			var s := player_ship(p)
@@ -912,6 +923,8 @@ func _kill(s: SimShip) -> void:
 			pl.respawn = RESPAWN_TIME
 			pl.deaths += 1
 		events.append({"t": "died", "player": s.owner, "pos": s.pos})
+		if arena:
+			SimArena.on_death(self)
 	_remove_ship(s)
 
 
@@ -1033,7 +1046,10 @@ func _ai(s: SimShip) -> void:
 	var ai := s.ai
 	var tgt := get_ship(ai.get("target", -1))
 	var hunting: bool = ai.get("hunt", false)
-	if tgt != null and (not tgt.alive or (tgt.pos - s.pos).length() > (2600.0 if hunting else 1700.0)):
+	var chase := 2600.0 if hunting else 1700.0
+	if s.sector == SimArena.SECTOR:
+		chase = 1.0e9
+	if tgt != null and (not tgt.alive or (tgt.pos - s.pos).length() > chase):
 		tgt = null
 		ai["target"] = -1
 	if (tick + s.id) % 20 == 0:
@@ -1185,7 +1201,7 @@ func _manage_sectors() -> void:
 	# Forget enemies nobody is near, so the world stays small.
 	var gone: Array[SimShip] = []
 	for s in ships:
-		if s.team != 1:
+		if s.team != 1 or s.sector == SimArena.SECTOR:
 			continue
 		var near := false
 		for a in anchors:
@@ -1216,6 +1232,8 @@ func _ensure_sector(sc: Vector2i) -> void:
 	if not sectors[sc].get("rocks", false):
 		sectors[sc]["rocks"] = true
 		_spawn_rocks(sc, center)
+	if arena:
+		return
 	if not sectors[sc].get("mines", false):
 		sectors[sc]["mines"] = true
 		if has_minefield(sc):
@@ -1568,6 +1586,8 @@ func load_profile(p: Dictionary) -> void:
 	var t: Dictionary = p.get("totals", {})
 	for k in totals:
 		totals[k] = int(t.get(k, 0))
+	if p.get("arena", false):
+		SimArena.setup(self)
 
 
 ## A digest of everything that matters, to compare two runs (or two peers online).
@@ -1584,6 +1604,8 @@ func state_hash() -> String:
 	buf.append(float(forts_dead.size()))
 	buf.append(float(license))
 	buf.append(float(distress_next))
+	buf.append(float(wave * 100 + lives))
+	buf.append(float(wave_next))
 	buf.append(float(contract.get("have", 0)))
 	for s in ships:
 		buf.append(float(s.id))

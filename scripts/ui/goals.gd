@@ -17,6 +17,8 @@ var step: int = 0
 
 ## Advances past every finished step; returns true if any finished just now.
 func update(w: SimWorld, me: int) -> bool:
+	if w.arena:
+		return false
 	var before := step
 	while step < STEPS.size() and _done(step, w, me):
 		step += 1
@@ -25,6 +27,8 @@ func update(w: SimWorld, me: int) -> bool:
 
 ## The current goal. Once the list is done, the world (if given) supplies the next hunt.
 func text(w: SimWorld = null) -> String:
+	if w != null and w.arena:
+		return SimArena.goal_text(w)
 	if step < STEPS.size():
 		return STEPS[step]
 	if w == null:

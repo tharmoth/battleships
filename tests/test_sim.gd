@@ -1002,3 +1002,59 @@ func test_paint_is_a_per_captain_cosmetic_action() -> void:
 	w.step([], [{"type": "paint", "player": 0, "paint": 999}])
 	check(int(w.players[0].paint) <= 15, "clamped")
 	check(h != "", "hash still computes")
+
+
+func test_arena_waves_come_for_captains_past_the_ring_and_pay_when_cleared() -> void:
+	var w := SimWorld.new(77)
+	w.add_player("A")
+	SimArena.setup(w)
+	check_eq(w.unlocks.size(), Parts.ORDER.size(), "every part unlocked")
+	check(w.contract.is_empty(), "no station jobs")
+	check_eq(w.bank, SimArena.START_BANK)
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	for i in 600:
+		w.step([], [])
+	check_eq(w.wave, 0, "no wave while the captain sits by the station")
+	var me := w.player_ship(0)
+	me.pos = Vector2(0, -2000)
+	for i in 120:
+		w.step([], [])
+		if w.wave > 0:
+			break
+	check_eq(w.wave, 1, "wave one arrives")
+	check_eq(SimArena.left(w), SimArena.count(1))
+	var bank := w.bank
+	for s in w.ships.duplicate():
+		if s.team == 1 and s.sector == SimArena.SECTOR:
+			w._kill(s)
+	var cleared := false
+	for i in 31:
+		w.step([], [])
+		for e in w.events:
+			if e.t == "wave_clear":
+				cleared = true
+	check(cleared, "wave cleared")
+	check_eq(w.bank, bank + SimArena.bonus(1), "the bonus is banked")
+
+
+func test_arena_run_ends_after_three_ships() -> void:
+	var w := SimWorld.new(78)
+	w.add_player("A")
+	SimArena.setup(w)
+	var over := false
+	for k in SimArena.LIVES:
+		while w.players[0].state != "docked":
+			w.step([], [])
+		w.step([], [{"type": "launch", "player": 0, "design": []}])
+		var me := w.player_ship(0)
+		check(me != null, "launch %d" % k)
+		w._kill(me)
+		for e in w.events:
+			if e.t == "arena_over":
+				over = true
+	check(over, "the run ends")
+	check_eq(w.lives, 0)
+	while w.players[0].state != "docked":
+		w.step([], [])
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	check(w.player_ship(0) == null, "no more launches")

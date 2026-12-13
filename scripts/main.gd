@@ -17,6 +17,8 @@ var tank_controls := false
 var muted := false
 var music_on := true
 var shake_on := true
+## Best arena wave reached on this device.
+var arena_best := 0
 ## The captain's chosen paint (index into ShipArt.PAINTS, -1 for the seat's colour).
 var paint := -1
 ## 0 relaxed, 1 normal, 2 hard (applies to every campaign you host).
@@ -83,6 +85,7 @@ func _ready() -> void:
 	ui_root.add_child(menu)
 	menu.continue_pressed.connect(func(): _start(true))
 	menu.new_game_pressed.connect(func(): _start(false))
+	menu.arena_pressed.connect(_start_arena)
 	menu.resume_pressed.connect(_resume)
 	menu.quit_to_title.connect(_quit_to_title)
 	menu.controls_toggled.connect(_toggle_controls)
@@ -185,8 +188,11 @@ func _debug_args() -> void:
 	if "--pad" in args:
 		pad_mode = true
 		_make_focusable(ui_root)
-	if "--autostart" in args:
-		_start(false)
+	if "--autostart" in args or "--arena" in args:
+		if "--arena" in args:
+			_start_arena()
+		else:
+			_start(false)
 		for a in args:
 			if a.begins_with("--bank="):
 				world.bank = int(a.substr(7))
@@ -533,6 +539,20 @@ func _start(resume: bool) -> void:
 	_enter_game(prof, resume)
 
 
+## Arena: a fresh world with every part unlocked and waves instead of a campaign.
+func _start_arena() -> void:
+	var world_seed := int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):
+			world_seed = int(arg.substr(7))
+	world = SimWorld.new(world_seed)
+	me = world.add_player("Captain")
+	SimArena.setup(world)
+	world.difficulty = difficulty
+	net = null
+	_enter_game({}, true)
+
+
 ## Online: the host plays its own campaign (or a fresh one); everyone else follows.
 func _start_online(session: NetSession) -> void:
 	online_panel.session = null
@@ -542,11 +562,14 @@ func _start_online(session: NetSession) -> void:
 	if session.is_host():
 		prof = _read_save()
 		var world_seed := int(prof.get("seed", 0))
-		if world_seed == 0:
+		if world_seed == 0 or online_panel.arena:
 			world_seed = int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
 			prof = {}
 		resume = not prof.is_empty()
 		prof["difficulty"] = difficulty
+		if online_panel.arena:
+			prof["arena"] = true
+			resume = true
 		session.start(world_seed, prof)
 	net = session
 	world = session.world
@@ -583,7 +606,12 @@ func _enter_game(prof: Dictionary, resume: bool) -> void:
 	if paint >= 0:
 		pending_actions.append({"type": "paint", "player": me, "paint": paint})
 	last_state = ""
-	if not resume:
+	if world.arena:
+		hud.help_time = 0.0
+		hud.message("ARENA: every part unlocked and %d scrap to spend. Build, launch, survive." % world.bank, UiTheme.GOLD, 7.0)
+		if arena_best > 0:
+			hud.message("Your best: wave %d." % arena_best, UiTheme.MUTED, 7.0)
+	elif not resume:
 		hud.message("Your first ship is fueled and armed. Launch when ready.", UiTheme.ACCENT, 6.0)
 		_save()
 	shipyard.chosen_paint = paint
@@ -884,6 +912,22 @@ func _handle_events(events: Array) -> void:
 				var lines := ["", "The %s launches fighters from its hangar!", "The %s is breaking up. It throws everything it has left at you!"]
 				hud.message(lines[int(e.phase)] % e.name, Color(1.0, 0.55, 0.2), 5.0)
 				sfx.play("alarm", -10.0, 0.9, 1.0)
+			"wave":
+				var wl: String = "  A Warlord leads them!" if e.warlord else ""
+				hud.message("Wave %d: %d raiders incoming.%s" % [e.wave, e.count, wl], Color(1.0, 0.55, 0.35), 5.0)
+				sfx.play("alarm", -10.0, 1.1, 1.0)
+			"wave_clear":
+				hud.message("Wave %d cleared! +%d scrap bonus banked." % [e.wave, e.bonus], UiTheme.GOLD, 5.0)
+				sfx.play("blueprint", -8.0, 1.1)
+				if int(e.wave) > arena_best:
+					arena_best = int(e.wave)
+					_save_settings()
+			"arena_over":
+				var best_note := "A new best!" if int(e.wave) > arena_best else "Best: wave %d." % arena_best
+				arena_best = maxi(arena_best, int(e.wave))
+				_save_settings()
+				hud.message("Run over. You reached wave %d. %s" % [e.wave, best_note], UiTheme.GOLD, 10.0)
+				shipyard.set_notice("Run over: wave %d. Esc for the menu, then Arena to try again." % e.wave)
 			"distress":
 				var dd: float = (e.pos - my.pos).length() / 1000.0 if my != null else 0.0
 				hud.message("MAYDAY: the freighter %s is under attack %.1f km out. Drive the raiders off!" % [e.name, dd], ShipArt.CIVILIAN_TINT, 7.0)
@@ -961,7 +1005,7 @@ func _handle_events(events: Array) -> void:
 # ---------------------------------------------------------------- saving
 
 func _save() -> void:
-	if world == null or mode != Mode.PLAYING:
+	if world == null or mode != Mode.PLAYING or world.arena:
 		return
 	# In co-op only the host keeps the campaign.
 	if net != null and not net.is_host():
@@ -1010,7 +1054,7 @@ func _read_save() -> Dictionary:
 func _save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "music": music_on, "difficulty": difficulty, "relay": relay_url, "shake": shake_on, "paint": paint}))
+		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "music": music_on, "difficulty": difficulty, "relay": relay_url, "shake": shake_on, "paint": paint, "arena_best": arena_best}))
 
 
 func _load_settings() -> void:
@@ -1025,4 +1069,5 @@ func _load_settings() -> void:
 		difficulty = clampi(int(data.get("difficulty", 1)), 0, 2)
 		shake_on = bool(data.get("shake", true))
 		paint = clampi(int(data.get("paint", -1)), -1, ShipArt.PAINTS.size() - 1)
+		arena_best = int(data.get("arena_best", 0))
 		relay_url = str(data.get("relay", relay_url))

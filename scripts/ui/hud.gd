@@ -101,6 +101,8 @@ func _draw() -> void:
 		draw_rect(Rect2(x - 8, gy, 300, h), Color(0.02, 0.04, 0.08, 0.7).lerp(Color(0.3, 0.25, 0.05, 0.8), glow))
 		draw_rect(Rect2(x - 8, gy, 300, h), Color(1.0, 0.85, 0.35, 0.35 + 0.5 * glow), false, 1.0)
 		var head := "GOAL  %d / %d" % [goals.step + 1, Goals.STEPS.size()] if goals.step < Goals.STEPS.size() else "HUNT  ·  %d DREADNOUGHT%s DOWN" % [world.boss_level, "" if world.boss_level == 1 else "S"]
+		if world.arena:
+			head = "ARENA  ·  WAVE %d  ·  %d SHIP%s LEFT" % [world.wave, world.lives, "" if world.lives == 1 else "S"]
 		draw_string(font, Vector2(x, gy + 17), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.85, 0.35, 0.8))
 		for i in lines.size():
 			draw_string(font, Vector2(x, gy + 35 + i * 17), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.9, 0.95, 1.0))
@@ -113,11 +115,14 @@ func _draw() -> void:
 	var tier := SimWorld.tier_at(pos)
 	var dname: String = SimWorld.DANGER[mini(int(tier), SimWorld.DANGER.size() - 1)]
 	var loc := "%.1f km from home   ·   Danger: %s" % [pos.length() / 1000.0, dname]
+	if world.arena:
+		loc = "Arena   ·   wave %d" % world.wave
+		tier = SimArena.tier(maxi(world.wave, 1))
 	if s == null:
 		loc = "Escape pod   ·   heading home"
 	elif pos.length() < SimWorld.SAFE_RADIUS:
 		loc = "Station space   ·   Safe"
-	elif pos.length() > SimWorld.SAFE_RADIUS + 600.0:
+	elif pos.length() > SimWorld.SAFE_RADIUS + 600.0 and not world.arena:
 		var sc := Vector2i(int(floor(pos.x / SimWorld.SECTOR)), int(floor(pos.y / SimWorld.SECTOR)))
 		loc += "   ·   %s space" % EnemyDesigner.FACTIONS[world.faction_at(sc)].name
 	var lw := font.get_string_size(loc, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x

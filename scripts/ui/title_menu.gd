@@ -13,6 +13,7 @@ signal difficulty_toggled
 signal help_pressed
 signal shake_toggled
 signal records_pressed
+signal arena_pressed
 
 var buttons: VBoxContainer
 var title: Label
@@ -130,6 +131,7 @@ func _rebuild() -> void:
 			buttons.add_child(_big("Continue campaign  [C]", func(): continue_pressed.emit()))
 		buttons.add_child(_big("New campaign  [N]", func(): new_game_pressed.emit()))
 		buttons.add_child(_big("Online co-op  [O]", func(): online_pressed.emit()))
+		buttons.add_child(_big("Arena: survive the waves  [A]", func(): arena_pressed.emit()))
 		if has_save:
 			buttons.add_child(_pair("How to play  [H]", help_pressed, "Records  [R]", records_pressed))
 		else:
@@ -208,6 +210,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				continue_pressed.emit()
 		KEY_O:
 			online_pressed.emit()
+		KEY_A:
+			arena_pressed.emit()
 		KEY_H:
 			help_pressed.emit()
 		KEY_R:

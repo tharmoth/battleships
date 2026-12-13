@@ -135,6 +135,16 @@ The campaign saves itself whenever you dock. The shipyard keeps three design slo
 
 **Records** (on the title screen and pause menu) keeps your campaign stats: time in flight, best single haul, deepest trip, aces collected and Dreadnoughts sunk.
 
+## Arena
+
+**Arena** on the title screen is a quick game beside the campaign. Every part is
+unlocked and you start with 450 scrap. Fly out past the station ring and raiders
+come in waves, harder each time, with a tough Warlord every fifth wave. Clearing a
+wave banks a bonus (40 + 25 per wave), so dock and refit between waves. Each run
+has three ships (two more for each extra captain online); your best wave is kept.
+Arena runs don't touch your campaign save. Online, the host can switch the lobby's
+**Mode** button to Arena to play a run together.
+
 ## Online co-op
 
 All captains share one bank, one set of blueprints and one Dreadnought. Each captain
@@ -205,6 +215,7 @@ Or open `project.godot` in the editor and press F5.
 - `--drones`: with `--launch`, add two drone bays to the starter ship.
 - `--pad`: act as if a gamepad were connected (menus get focus).
 - `--help-page`: open the How to play page.
+- `--arena`: start an Arena run straight away.
 - `--records`: open the Campaign records page.
 - `--paint=N`: start with paint colour N (0-8).
 - `--dock-at=N`: fly home and dock at frame N with 137 scrap aboard (shows the sortie report).
