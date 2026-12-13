@@ -92,6 +92,7 @@ func _draw() -> void:
 	if s != null:
 		_draw_markers(s, size)
 		_draw_radar(s, size)
+		_draw_boss_bar(s, size)
 		if s.pos.length() < SimWorld.DOCK_RADIUS:
 			_center_text(size.y * 0.68, "Press E to dock", 22, Color(0.4, 1.0, 1.0, 0.7 + 0.3 * sin(t * 5.0)))
 		elif s.pos.length() < SimWorld.DOCK_RADIUS * 2.2 and s.scrap > 0:
@@ -124,12 +125,15 @@ func _center_text(y: float, text: String, fs: int, col: Color) -> void:
 func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> void:
 	var sp := _to_screen(target)
 	var rect := Rect2(Vector2(40, 40), size - Vector2(80, 80))
+	var radar := Rect2(size - Vector2(230, 230), Vector2(230, 230))
 	if rect.has_point(sp):
 		return
 	var c := size * 0.5
 	var d := sp - c
 	var k := minf(absf((rect.size.x * 0.5) / maxf(absf(d.x), 0.001)), absf((rect.size.y * 0.5) / maxf(absf(d.y), 0.001)))
 	var p := c + d * k
+	if radar.has_point(p):
+		p.x = minf(p.x, radar.position.x)
 	var dir := d.normalized()
 	var tri := PackedVector2Array([p + dir * 12.0, p - dir * 6.0 + dir.orthogonal() * 8.0, p - dir * 6.0 - dir.orthogonal() * 8.0])
 	draw_colored_polygon(tri, col)
@@ -150,7 +154,7 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 func _draw_radar(s: SimShip, size: Vector2) -> void:
 	var r := 90.0
 	var c := Vector2(size.x - r - 20, size.y - r - 20)
-	draw_circle(c, r, Color(0.02, 0.05, 0.08, 0.75))
+	draw_circle(c, r + 4.0, Color(0.01, 0.02, 0.04, 0.95))
 	draw_arc(c, r, 0, TAU, 48, Color(0.3, 0.9, 1.0, 0.5), 1.5)
 	draw_arc(c, r * 0.5, 0, TAU, 32, Color(0.3, 0.9, 1.0, 0.15), 1.0)
 	var sweep := fmod(t * 1.5, TAU)
@@ -184,3 +188,18 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 	if not world.boss_defeated and world.boss_id == -1:
 		draw_arc(c + b.limit_length(r), 5.0, 0, TAU, 10, Color(1.0, 0.55, 0.2, 0.5 + 0.3 * sin(t * 4.0)), 1.5)
 	draw_string(font, c + Vector2(-r, r + 14), "RADAR 3.2km", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.5, 0.8, 0.9, 0.7))
+
+
+func _draw_boss_bar(s: SimShip, size: Vector2) -> void:
+	var boss := world.get_ship(world.boss_id)
+	if boss == null or (boss.pos - s.pos).length() > 2400.0:
+		return
+	var w := 420.0
+	var p := Vector2(size.x * 0.5 - w * 0.5, 44)
+	var f := boss.hp_fraction() * float(boss.cells.size()) / float(maxi(117, boss.cells.size()))
+	draw_rect(Rect2(p - Vector2(2, 2), Vector2(w + 4, 14)), Color(0, 0, 0, 0.7))
+	draw_rect(Rect2(p, Vector2(w * f, 10)), Color(1.0, 0.45, 0.15))
+	var sm: float = boss.stats.get("shield", 0.0)
+	if sm > 0.0:
+		draw_rect(Rect2(p + Vector2(0, 11), Vector2(w * boss.shield / sm, 2)), Color(0.4, 0.7, 1.0))
+	_center_text(p.y + 30, "DREADNOUGHT", 14, Color(1.0, 0.6, 0.3))

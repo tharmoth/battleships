@@ -9,7 +9,7 @@ var me: int = 0
 var t: float = 0.0
 var camera: Camera2D
 var fx: FxLayer
-var zoom_target := 0.9
+var zoom_target := 1.0
 var shake: float = 0.0
 var flashes: Dictionary = {}
 var aim_world := Vector2.ZERO
@@ -51,7 +51,11 @@ func _process(delta: float) -> void:
 		var look := (aim_world - s.pos).limit_length(900.0) * 0.18
 		target = s.pos + s.vel * 0.25 + look
 	camera.position = target
-	var z := lerpf(camera.zoom.x, zoom_target, minf(1.0, delta * 6.0))
+	# Bigger ships pull the camera back so the fight stays in view.
+	var fit := 1.0
+	if s != null:
+		fit = clampf(190.0 / (s.radius + 110.0), 0.55, 1.15)
+	var z := lerpf(camera.zoom.x, zoom_target * fit, minf(1.0, delta * 4.0))
 	camera.zoom = Vector2(z, z)
 	shake = maxf(0.0, shake - delta * 3.0)
 	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * shake * 14.0
