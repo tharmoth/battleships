@@ -5,6 +5,7 @@ extends Control
 
 signal changed
 signal hovered(cell: Vector2i)
+signal cycle_part(dir: int)
 
 const HALF := ShipDesign.HALF
 
@@ -16,6 +17,12 @@ var painting: int = 0
 var t: float = 0.0
 var undo: Array = []
 var bad_cells: Dictionary = {}
+# Gamepad painting: the right stick walks a cursor, RT places, LT removes,
+# LB and RB pick the part.
+var pad_cell := Vector2i(999, 999)
+var pad_wait := 0.0
+var pad_paint := 0
+var pad_shoulder := 0
 
 
 func _ready() -> void:
@@ -25,7 +32,57 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	if is_visible_in_tree() and not Input.get_connected_joypads().is_empty():
+		_pad(delta)
 	queue_redraw()
+
+
+func _pad(delta: float) -> void:
+	var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+	pad_wait -= delta
+	if stick.length() > 0.5 and pad_wait <= 0.0:
+		if not in_bounds(pad_cell):
+			pad_cell = Vector2i(0, 0)
+		var step := Vector2i(0, 0)
+		if absf(stick.x) > 0.45:
+			step.x = 1 if stick.x > 0 else -1
+		if absf(stick.y) > 0.45:
+			step.y = 1 if stick.y > 0 else -1
+		var nxt := pad_cell + step
+		if in_bounds(nxt):
+			pad_cell = nxt
+		pad_wait = 0.11 if stick.length() > 0.9 else 0.2
+		hover = pad_cell
+		hovered.emit(pad_cell)
+		if pad_paint != 0:
+			painting = pad_paint
+			_paint(pad_cell)
+	elif stick.length() <= 0.5:
+		pad_wait = 0.0
+	var want := 0
+	if Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) > 0.5:
+		want = 1
+	elif Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.5:
+		want = -1
+	if want != pad_paint:
+		pad_paint = want
+		if want != 0:
+			if not in_bounds(pad_cell):
+				pad_cell = Vector2i(0, 0)
+			hover = pad_cell
+			push_undo()
+			painting = want
+			_paint(pad_cell)
+		painting = 0
+	var sh := 0
+	if Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER):
+		sh = 1
+	elif Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_SHOULDER):
+		sh = -1
+	if sh != pad_shoulder:
+		pad_shoulder = sh
+		if sh != 0:
+			cycle_part.emit(sh)
 
 
 func cell_px() -> float:

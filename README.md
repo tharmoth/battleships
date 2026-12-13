@@ -32,9 +32,9 @@ and tablets too. Up to four captains can play together online.
 | Mute | F2 | |
 
 With a gamepad, the menus and shipyard buttons take focus as soon as you press
-anything on the pad. Move with the stick or d-pad and press A. Painting new
-designs on the grid still needs a mouse or a touchscreen, but you can load saved
-designs and launch.
+anything on the pad. Move with the stick or d-pad and press A. In the shipyard the
+right stick walks a cursor over the grid: RT places the part, LT removes it, and LB / RB
+step through the parts you can build.
 
 **On a touchscreen**, the controls appear on your first touch. Put your left thumb
 anywhere on the left half of the screen to fly, and your right thumb on the right

@@ -91,7 +91,8 @@ func _ready() -> void:
 	title_label = UiTheme.label("SHIPYARD", 26, UiTheme.ACCENT)
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mid.add_child(title_label)
-	var sub := UiTheme.label("Click: place · Right click: remove · 1-9: pick part · M: mirror · Ctrl+Z: undo", 12, UiTheme.MUTED)
+	var sub := UiTheme.label(HINT_KEYS, 12, UiTheme.MUTED)
+	hint_label = sub
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.custom_minimum_size = Vector2(200, 0)
@@ -106,6 +107,7 @@ func _ready() -> void:
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.changed.connect(_refresh)
 	grid.hovered.connect(_on_hover_cell)
+	grid.cycle_part.connect(_cycle_part)
 	mid.add_child(grid)
 	var tools := HBoxContainer.new()
 	tools.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -193,6 +195,11 @@ func _show_paint(p: int) -> void:
 	queue_redraw()
 
 
+const HINT_KEYS := "Click: place · Right click: remove · 1-9: pick part · M: mirror · Ctrl+Z: undo"
+const HINT_PAD := "Right stick: move cursor · RT: place · LT: remove · LB / RB: pick part"
+var hint_label: Label
+
+
 func open(w: SimWorld, player: int, saved: Array = []) -> void:
 	world = w
 	me = player
@@ -201,6 +208,7 @@ func open(w: SimWorld, player: int, saved: Array = []) -> void:
 	_build_slots()
 	grid.set_design(w.players[player].design)
 	_build_palette()
+	hint_label.text = HINT_KEYS if Input.get_connected_joypads().is_empty() else HINT_PAD
 	if not (grid.selected in w.unlocks):
 		grid.selected = "hull"
 	_refresh()
@@ -334,6 +342,18 @@ func _select(id: String) -> void:
 	grid.selected = id
 	_mark_selected()
 	_show_part(id)
+
+
+## LB / RB on a gamepad step through the parts you can build.
+func _cycle_part(dir: int) -> void:
+	var have: Array = []
+	for id in Parts.ORDER:
+		if id in world.unlocks:
+			have.append(id)
+	if have.is_empty():
+		return
+	var i := have.find(grid.selected)
+	_select(have[posmod(i + dir, have.size())])
 
 
 func _toggle_mirror() -> void:
