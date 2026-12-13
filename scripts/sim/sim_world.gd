@@ -717,7 +717,7 @@ func _salvage_tow(p: int, s: SimShip) -> void:
 		unlocks.append(part)
 		totals.blueprints += 1
 	totals.tows = int(totals.get("tows", 0)) + 1
-	events.append({"t": "salvage", "player": p, "scrap": value, "part": part, "pos": w.pos})
+	events.append({"t": "salvage", "player": p, "scrap": value, "part": part, "pos": w.pos, "design": ShipDesign.to_array(w.design())})
 	if contract.get("kind", "") == "tow":
 		SimContracts.progress(self, 1)
 	# Its home sector forgets it, as if it had been destroyed there.

@@ -33,6 +33,8 @@ var license_button: Button
 var upgrade_button: Button
 ## Saved designs (Arrays of [x, y, id], or empty).
 var slots: Array = [[], [], []]
+## The layout of the last hulk towed home, as a design array (empty: none yet).
+var hulk: Array = []
 var slot_row: HBoxContainer
 
 
@@ -537,7 +539,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 func _build_slots() -> void:
 	for c in slot_row.get_children():
 		c.queue_free()
-	slot_row.add_child(UiTheme.label("Saved designs:", 13, UiTheme.MUTED))
+	slot_row.add_child(UiTheme.label("Designs:", 13, UiTheme.MUTED))
 	for i in SLOTS:
 		var has: bool = not (slots[i] as Array).is_empty()
 		var save := UiTheme.button("Save %d" % (i + 1), _save_slot.bind(i), 13)
@@ -548,6 +550,27 @@ func _build_slots() -> void:
 			var d := ShipDesign.from_array(slots[i])
 			load.tooltip_text = "%d parts, worth %d scrap" % [d.size(), ShipDesign.cost(d)]
 		slot_row.add_child(load)
+	if not hulk.is_empty():
+		var hb := UiTheme.button("Load hulk", _load_hulk, 13)
+		hb.tooltip_text = "The layout of the last derelict you towed home. Parts you can't build yet become hull."
+		slot_row.add_child(hb)
+
+
+## Loads the last towed hulk's layout: unknown parts become hull, and it gets a bridge.
+func _load_hulk() -> void:
+	var d := ShipDesign.from_array(hulk)
+	if d.is_empty():
+		return
+	for c in d.keys():
+		if not (d[c] in world.unlocks):
+			d[c] = "hull"
+	d[Vector2i.ZERO] = "bridge"
+	grid.push_undo()
+	grid.design = d
+	grid._update_bad()
+	notice = ""
+	_refresh()
+	set_notice("Loaded the hulk's layout. Fix anything marked in red, then launch.")
 
 
 func _save_slot(i: int) -> void:

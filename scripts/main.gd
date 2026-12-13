@@ -221,6 +221,8 @@ func _debug_args() -> void:
 				world.bank = int(a.substr(7))
 			elif a == "--unlock-all":
 				world.unlocks = Parts.ORDER.duplicate()
+			elif a == "--hulk":
+				shipyard.hulk = ShipDesign.to_array(EnemyDesigner.build(world.rng, 260, 1.5, "raider"))
 			elif a.begins_with("--job="):
 				for k in 40:
 					if str(world.contract.kind) == a.substr(6):
@@ -639,6 +641,8 @@ func _enter_game(prof: Dictionary, resume: bool) -> void:
 	var sl = prof.get("slots", [])
 	if sl is Array and sl.size() == 3:
 		design_slots = sl
+	var hk = prof.get("hulk", [])
+	shipyard.hulk = hk if hk is Array else []
 	view.set_world(world, me)
 	hud.world = world
 	hud.view = view
@@ -1061,6 +1065,9 @@ func _handle_events(events: Array) -> void:
 				if e.player == me:
 					var bp_note: String = "  The yard found plans for a %s aboard!" % Parts.display_name(e.part) if str(e.part) != "" else ""
 					salvage_note = "The yard stripped the hulk you towed in for %d scrap.%s" % [int(e.scrap), bp_note]
+					if (e.get("design", []) as Array).size() >= 3:
+						shipyard.hulk = e.design
+						salvage_note += "  Its layout is on file: Load hulk."
 			"escort_start":
 				hud.message("Escort job: the freighter %s is moving out. Stay close; it waits when you stray." % e.name, ShipArt.CIVILIAN_TINT, 7.0)
 				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.ESCORT_START), ShipArt.CIVILIAN_TINT)
@@ -1171,6 +1178,7 @@ func _save() -> void:
 	if f != null:
 		var prof := world.profile()
 		prof["slots"] = design_slots
+		prof["hulk"] = shipyard.hulk
 		if goals != null:
 			prof["goal"] = goals.step
 		f.store_string(JSON.stringify(prof))

@@ -106,7 +106,8 @@ On your first campaign, a **Goal** panel walks you through these steps.
   tow line latches on. The hulk's mass drags on you. Dock with it in tow and the yard
   strips it for 70% of its parts' value (less damage), plus any plans aboard. That's
   far more than shooting it apart. Press **T** (or the CUT button) to cut it loose in a
-  fight.
+  fight. The yard also keeps the hulk's layout: **Load hulk** in the shipyard puts
+  it on the grid (parts you can't build yet become hull).
 - The **Dreadnought** waits 9 km out with two escorts. Its red giant planet rises on
   the horizon as you get close. It's meant to take a big, well-built ship. Bring
   armour, energy and plenty of guns, use rocks for cover, and fall back when you

@@ -1217,6 +1217,11 @@ func test_a_salvage_job_counts_hulks_towed_home() -> void:
 	w.step([], [{"type": "dock", "player": 0}])
 	check_eq(w.contracts_done, 5, "the job is paid")
 	check_eq(w.bank, bank + value + reward, "hulk and job both pay")
+	var laid := false
+	for e in w.events:
+		if e.t == "salvage":
+			laid = (e.design as Array).size() == wr.cells.size()
+	check(laid, "the salvage report carries the hulk's layout")
 
 
 func test_commendations_come_from_the_profile() -> void:
