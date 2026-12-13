@@ -54,6 +54,25 @@ static func side(a: Vector2, b: Vector2) -> float:
 	return a.x * b.y - a.y * b.x
 
 
+## The signed angle from a to b (radians, + clockwise on screen), from plain arithmetic
+## (a polynomial atan2, good to about 1e-5), so every machine gets the same answer.
+static func angle_to(a: Vector2, b: Vector2) -> float:
+	var y := side(a, b)
+	var x := a.dot(b)
+	var ax := absf(x)
+	var ay := absf(y)
+	if ax < 1e-9 and ay < 1e-9:
+		return 0.0
+	var t := minf(ax, ay) / maxf(ax, ay)
+	var t2 := t * t
+	var r := ((-0.0464964749 * t2 + 0.15931422) * t2 - 0.327622764) * t2 * t + t
+	if ay > ax:
+		r = 1.5707963 - r
+	if x < 0.0:
+		r = 3.1415927 - r
+	return r if y >= 0.0 else -r
+
+
 ## The right-hand vector of a heading (forward up on screen gives right = +x).
 static func right_of(f: Vector2) -> Vector2:
 	return Vector2(-f.y, f.x)

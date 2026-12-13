@@ -620,15 +620,7 @@ func _show_part(id: String) -> void:
 
 ## Whether every intake is walled in on all four sides (scrap could never reach it).
 func _intake_buried(d: Dictionary) -> bool:
-	var any := false
-	for c in d:
-		if d[c] != "intake":
-			continue
-		any = true
-		for n in ShipDesign.NEIGHBOURS:
-			if not d.has(c + n):
-				return false
-	return any
+	return ShipDesign.count(d, "intake") > 0 and ShipDesign.open_intakes(d) == 0
 
 
 ## "  +12" in green (or red when worse) for a stat that changed, else "".

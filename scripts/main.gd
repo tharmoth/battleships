@@ -510,6 +510,7 @@ func _setup_input() -> void:
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"boost": [KEY_SHIFT], "dock": [KEY_E], "pause": [KEY_ESCAPE, KEY_P],
 		"fire_key": [KEY_SPACE], "mute": [KEY_F2], "photo": [KEY_F9], "map": [KEY_TAB], "ping": [KEY_Q], "cut_tow": [KEY_T], "autopilot": [KEY_H],
+		"strafe_left": [KEY_Z], "strafe_right": [KEY_C],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -583,6 +584,9 @@ func _local_input() -> Dictionary:
 		"boost": Input.is_action_pressed("boost"),
 	}
 	var mv := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var side := Input.get_axis("strafe_left", "strafe_right")
+	if side != 0.0:
+		inp["strafe"] = side
 	# A gamepad's left stick always flies twin-stick: push where you want to go.
 	var pad := Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
 	if pad.length() > 0.25:
@@ -602,6 +606,10 @@ func _local_input() -> Dictionary:
 ## Flying into an ion storm gets a crackle and, the first few times, a warning.
 var in_storm := false
 var storm_warnings := 0
+
+
+## When the next "a scavenger stole that" note may show (sim ticks).
+var stolen_note := 0
 
 
 ## Which ship last had engines (so "engines gone" is said once per ship).
@@ -1531,6 +1539,10 @@ func _handle_events(events: Array) -> void:
 			"respawn":
 				if e.player == me:
 					hud.message("Back at the station." if world.arena else "Back at the station, in a starter ship.", UiTheme.ACCENT)
+			"stolen":
+				if my != null and (e.pos - my.pos).length() < 900.0 and world.tick > stolen_note:
+					stolen_note = world.tick + 8 * SimWorld.TICK_RATE
+					hud.message("A scavenger snatched %d scrap. Shoot it and it spills the lot." % int(e.value), Color(0.85, 0.78, 0.4), 4.0)
 			"hold_full":
 				if e.player == me:
 					hud.message("Hold full (%d scrap). Dock to bank it, or build more cargo holds." % int(e.hold), Color(1.0, 0.65, 0.3), 4.0)

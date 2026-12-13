@@ -228,7 +228,7 @@ func _draw() -> void:
 	if help_time > 0.0 and s != null:
 		var a := clampf(help_time, 0.0, 1.0) * 0.85
 		var lines := ["Left thumb fly   ·   Right thumb aim and fire   ·   Hold BOOST to sprint" if touch else
-			("W thrust   ·   A/D turn   ·   Mouse aim   ·   Left click fire   ·   Shift boost" if classic else
+			("W thrust   ·   A/D turn (tap the other way to stop spinning)   ·   Z/C strafe   ·   Mouse aim   ·   Click fire" if classic else
 			"WASD fly   ·   Mouse aim   ·   Left click fire   ·   Shift boost"),
 			"Fly your intake (bow) into scrap to scoop it up. Bandits pay far more than rocks."]
 		# A dark band behind the hint so station labels and wreckage don't show through.

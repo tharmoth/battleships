@@ -78,7 +78,7 @@ static func on_launch(world: SimWorld, p: int, lead: SimShip) -> void:
 		var w := Parts.weapon(s.cells[c].id)
 		if w.is_empty() or w.get("auto", false):
 			continue
-		lo = minf(lo, float(w.range))
+		lo = minf(lo, float(w.get("reach", w.range)))
 		hi = maxf(hi, float(w.range))
 	if hi == 0.0:
 		lo = 300.0

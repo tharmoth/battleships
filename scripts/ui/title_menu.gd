@@ -177,7 +177,7 @@ func _rebuild() -> void:
 			buttons.add_child(ab)
 		var leave := "Leave game" if online else ("End the run" if arena else "Save and quit to title")
 		buttons.add_child(_big(leave, func(): quit_to_title.emit()))
-		footer.text = "Classic: W thrusts along the ship's heading, S reverses, A/D turn.\nTwin-stick: WASD moves the way you press, the ship turns to follow.\nEither way: mouse aims, left click fires, Shift boosts, E docks, wheel zooms."
+		footer.text = "Classic: W thrusts along the ship's heading, S reverses, A/D turn (it keeps spinning until you counter-turn, unless a gyro holds it). Z / C strafe.\nTwin-stick: WASD moves the way you press, the ship turns to follow.\nEither way: mouse aims, left click fires, Shift boosts, E docks, wheel zooms."
 	else:
 		if has_save:
 			buttons.add_child(_big("Continue campaign  [C]", func(): continue_pressed.emit()))

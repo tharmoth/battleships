@@ -20,4 +20,16 @@ var speed: float = 0.0
 var alive: bool = true
 ## Parts a slug can still pass through (railguns), and the cells it has already hit.
 var pierce: int = 0
+## Seconds since it was fired.
+var age: float = 0.0
+## Damage as fired, and the share of it lost by the end of its flight (lighter rounds
+## lose punch with distance).
+var base_damage: float = 1.0
+var falloff: float = 0.0
+## Small rounds wander off line in flight: this turn rate (rad/s), applied to the round's
+## own speed (not the gun ship's), so the spread widens the farther it goes.
+var drift: float = 0.0
+var carry := Vector2.ZERO
+## How hard a rocket steers toward its lock (rad/s); 0 for none.
+var homing: float = 0.0
 var hit: Dictionary = {}

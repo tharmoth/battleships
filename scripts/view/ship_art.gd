@@ -58,6 +58,10 @@ static func _plate(ci: CanvasItem, rect: Rect2, base: Color, s: float) -> void:
 const CIVILIAN_TINT := Color(0.96, 0.94, 0.82)
 
 
+## Scavengers: grimy sodium yellow, apart from the factions' colours.
+const SCAVENGER_TINT := Color(0.85, 0.78, 0.4)
+
+
 static func team_tint(team: int, kind: String = "", owner: int = 0, faction := "") -> Color:
 	if kind == "boss":
 		return BOSS_TINT
@@ -67,6 +71,10 @@ static func team_tint(team: int, kind: String = "", owner: int = 0, faction := "
 		return CIVILIAN_TINT
 	if kind == "wingman":
 		return WINGMAN_TINT
+	if kind == "scavenger":
+		return SCAVENGER_TINT
+	if kind == "cache":
+		return Color(0.62, 0.55, 0.38)
 	if team == 0:
 		return captain_tint(owner)
 	if faction != "" and kind != "hauler":
@@ -77,7 +85,7 @@ static func team_tint(team: int, kind: String = "", owner: int = 0, faction := "
 ## Draws one part centred at `c` (local px). `aim` is the turret direction in the
 ## same local frame; `heat` 0..1 lights up engines; `hp` 0..1 shows damage.
 static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: float,
-		aim := Vector2(0, -1), heat := 0.0, hp := 1.0, size := CELL) -> void:
+		aim := Vector2(0, -1), heat := 0.0, hp := 1.0, size := CELL, fill := 0.0) -> void:
 	var d := Parts.get_def(id)
 	# Systems read in muted working colours, not neon.
 	var col: Color = Color(d.get("color", Color.WHITE)).lerp(Color(0.62, 0.6, 0.55), 0.3)
@@ -150,9 +158,21 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 			ci.draw_circle(c, h * 0.25, Color(1.0, 0.25, 0.2, blink))
 		"cargo":
 			_plate(ci, rect, base.lerp(col, 0.3), s)
+			if fill > 0.0:
+				# A heap of scrap that grows up from the bottom of the hold.
+				var inner := rect.grow(-h * 0.18)
+				var top := inner.end.y - inner.size.y * fill
+				ci.draw_rect(Rect2(inner.position.x, top, inner.size.x, inner.end.y - top), Color(0.2, 0.16, 0.1))
+				var n := int(ceil(fill * 6.0))
+				for k in n:
+					var px := inner.position.x + inner.size.x * fmod(0.17 + k * 0.37, 1.0)
+					var py := inner.end.y - inner.size.y * fill * (0.25 + 0.6 * fmod(k * 0.53, 1.0))
+					ci.draw_rect(Rect2(px - 1.5 * s, py - 1.5 * s, 3.0 * s, 3.0 * s), Color(1.0, 0.8, 0.35, 0.9))
+				if fill >= 1.0:
+					ci.draw_rect(inner, Color(1.0, 0.75, 0.3, 0.35 + 0.2 * sin(t * 4.0)), false, 1.0 * s)
 			ci.draw_rect(rect, edge, false, 1.0 * s)
-			ci.draw_line(rect.position, rect.end, Color(col, 0.7), 1.0)
-			ci.draw_line(Vector2(rect.end.x, rect.position.y), Vector2(rect.position.x, rect.end.y), Color(col, 0.7), 1.0)
+			ci.draw_line(rect.position, rect.end, Color(col, 0.7 if fill <= 0.0 else 0.3), 1.0)
+			ci.draw_line(Vector2(rect.end.x, rect.position.y), Vector2(rect.position.x, rect.end.y), Color(col, 0.7 if fill <= 0.0 else 0.3), 1.0)
 		"intake":
 			# A dark maw ringed with hazard stripes; rings slide inward as it draws scrap.
 			_plate(ci, rect, base, s)
@@ -178,6 +198,17 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 				ci.draw_colored_polygon(flame, Color(0.45, 0.65, 1.0, 0.55))
 				var inner := PackedVector2Array([c + Vector2(-h * 0.35, h), c + Vector2(h * 0.35, h), c + Vector2(0, h + len * 0.6)])
 				ci.draw_colored_polygon(inner, Color(0.92, 0.96, 1.0, 0.95))
+		"rcs":
+			# Four little nozzles, one on each face.
+			_plate(ci, rect, base, s)
+			ci.draw_rect(rect.grow(-h * 0.45), Color(col, 0.5), false, 1.0 * s)
+			for k in 4:
+				var a := Vector2(0, -1).rotated(TAU * k / 4.0)
+				var p0 := c + a * h * 0.55
+				var q := Vector2(-a.y, a.x) * h * 0.22
+				ci.draw_colored_polygon(PackedVector2Array([p0 - q, p0 + q, p0 + a * h * 0.42 + q * 1.4, p0 + a * h * 0.42 - q * 1.4]), Color(0.1, 0.1, 0.12))
+				ci.draw_circle(p0 + a * h * 0.2, 1.2 * s, Color(col, 0.8))
+			ci.draw_rect(rect, edge, false, 1.2 * s)
 		"gyro":
 			_plate(ci, rect, base, s)
 			ci.draw_arc(c, h * 0.7, t * 4.0, t * 4.0 + 4.5, 12, col, 2.0 * s)
@@ -316,12 +347,25 @@ static func draw_ship(ci: CanvasItem, s: SimShip, t: float, flash: float = 0.0) 
 	for c in s.cells:
 		var l := (Vector2(c) - s.com) * CELL
 		ci.draw_rect(Rect2(l - Vector2(CELL, CELL) * 0.62, Vector2(CELL, CELL) * 1.24), Color(tint, 0.06))
+	# Scrap aboard fills the holds one after another, front to back.
+	var fills := {}
+	if s.scrap > 0:
+		var holds: Array = []
+		for c in s.cells:
+			if s.cells[c].id == "cargo":
+				holds.append(c)
+		holds.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+		var left := float(s.scrap)
+		var each := float(Parts.get_def("cargo").get("hold", 30))
+		for c in holds:
+			fills[c] = clampf(left / each, 0.0, 1.0)
+			left -= each
 	for c in s.cells:
 		var cell: Dictionary = s.cells[c]
 		var l := (Vector2(c) - s.com) * CELL
 		var aim_w: Vector2 = cell.aim
 		var aim_l := Vector2(aim_w.dot(right), -aim_w.dot(s.f))
-		draw_part(ci, cell.id, l, tint, t, aim_l, heat, float(cell.hp) / float(cell.max))
+		draw_part(ci, cell.id, l, tint, t, aim_l, heat, float(cell.hp) / float(cell.max), CELL, float(fills.get(c, 0.0)))
 	if flash > 0.0:
 		for c in s.cells:
 			var l := (Vector2(c) - s.com) * CELL

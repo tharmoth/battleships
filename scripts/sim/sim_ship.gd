@@ -27,6 +27,8 @@ var vel := Vector2.ZERO
 var f := Vector2(0, -1)
 ## How fast the heading changed last tick (for the view's engine glow and AI).
 var turning: float = 0.0
+## A captain's ship turns with momentum: how fast it is spinning now (rad/s, + clockwise).
+var spin: float = 0.0
 
 ## Vector2i -> {id, hp, max, cd (weapon cooldown), aim (world unit vector)}
 var cells: Dictionary = {}
