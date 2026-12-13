@@ -6,6 +6,7 @@ class_name BotPilot
 extends RefCounted
 
 var player: int = 0
+var idle_since := 0
 var mode := "hunt"
 var chase_id := -1
 var chase_since := 0
@@ -80,6 +81,8 @@ func think(w: SimWorld) -> Array:
 			ignored[pick.id] = true
 	if pick != null and ignored.has(pick.id):
 		pick = null
+	if e != null or pick != null:
+		idle_since = w.tick
 	if e != null and (pick == null or (e.pos - s.pos).length() < 650.0):
 		var to := e.pos - s.pos
 		var d := to.length()
@@ -96,7 +99,11 @@ func think(w: SimWorld) -> Array:
 	elif pick != null:
 		inp["move"] = (pick.pos - s.pos).normalized()
 	else:
-		# Explore outward, but only as far as the ship is strong.
+		# Explore outward, but only as far as the ship is strong. Nothing around for a
+		# while: try another heading.
+		if w.tick - idle_since > 20 * SimWorld.TICK_RATE:
+			explore_dir = VMath.rotate(explore_dir, 1.3)
+			idle_since = w.tick
 		var reach := SimWorld.SAFE_RADIUS + max_tier * SimWorld.TIER_DIST
 		var here := s.pos.length()
 		var out := explore_dir
