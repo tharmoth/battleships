@@ -201,6 +201,7 @@ func _draw() -> void:
 func _draw_world() -> void:
 	var vis := _visible_rect()
 	_draw_dust(vis)
+	_draw_nebula(vis)
 	_draw_station()
 	_draw_beacon(vis)
 	for rk in world.rocks:
@@ -400,6 +401,34 @@ func _draw_shot(sh: SimShot) -> void:
 			draw_circle(sh.pos - dir * 7.0, 2.5, Color(1.0, 0.75, 0.4) if sh.team == 0 else Color(1.0, 0.4, 0.3))
 		_:
 			draw_circle(sh.pos, 2.0, col)
+
+
+## Nebula sectors fill with slow banks of dust and gas.
+func _draw_nebula(vis: Rect2) -> void:
+	var S := SimWorld.SECTOR
+	var x0 := int(floor(vis.position.x / S)) - 1
+	var y0 := int(floor(vis.position.y / S)) - 1
+	var x1 := int(floor(vis.end.x / S)) + 1
+	var y1 := int(floor(vis.end.y / S)) + 1
+	if (x1 - x0) * (y1 - y0) > 64:
+		return
+	for sy in range(y0, y1 + 1):
+		for sx in range(x0, x1 + 1):
+			var sc := Vector2i(sx, sy)
+			if not world.nebula_at(sc):
+				continue
+			var r := SimRng.new(SimRng.hash3(77, sx, sy))
+			# One hue per patch of nebula: cold teal gas or warm rust dust.
+			var hue := Color(0.16, 0.42, 0.48) if SimRng.hash3(78, int(floor(sx / 2.0)), int(floor(sy / 2.0))) % 2 == 0 else Color(0.55, 0.32, 0.2)
+			for i in 8:
+				var p := (Vector2(sc) + Vector2(r.range_f(0.0, 1.0), r.range_f(0.0, 1.0))) * S
+				var rad := r.range_f(380.0, 760.0)
+				var drift := Vector2(sin(t * 0.05 + i), cos(t * 0.04 + i * 1.7)) * 40.0
+				var dark := i >= 6
+				if not vis.grow(rad).has_point(p):
+					continue
+				var col := Color(0.02, 0.02, 0.025, 0.4) if dark else Color(hue * r.range_f(0.7, 1.25), r.range_f(0.22, 0.4))
+				draw_texture_rect(smoke.glow, Rect2(p + drift - Vector2(rad, rad), Vector2(rad, rad) * 2.0), false, col)
 
 
 ## Faint specks fixed in the world, so speed and drift are easy to feel.

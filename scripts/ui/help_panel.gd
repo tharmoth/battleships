@@ -133,6 +133,7 @@ static func page() -> String:
 	out += "The danger shown at the top of the screen rises with distance: Low, Guarded, Moderate, High, Severe, Extreme, Lethal. Richer enemies, richer scrap, better blueprints.\n"
 	out += "[b]Factions:[/b] [color=#ff6650]Scrappers[/color] brawl close to home with cannons and flak. [color=#ff4d9e]Corsairs[/color] are fast and hit and run with lasers. [color=#9e73ff]Bastion[/color] hold the deep in slow, armoured ships with missiles, shields and railguns.\n"
 	out += "[b]Haulers[/b] (yellow on radar) run rather than fight and are full of scrap. [b]Derelicts[/b] are free salvage. [b]Asteroids[/b] block shots and ships; shoot them for scrap, and look for gold-veined fields worth four times as much.\n"
+	out += "[b]Nebulae:[/b] coloured fog out past the Low band. Your radar is short in there, but raiders have to get close to see you too.\n"
 	out += "[b]Distress calls:[/b] a white MAYDAY marker means a freighter is under attack. Kill its raiders while it still flies and the crew pays in scrap, sometimes in blueprints.\n"
 	out += "[b]Minefields:[/b] small red spiked mines lunge at anything that comes close and explode on contact. Shoot them from a distance; point defence picks them off.\n"
 	out += "[b]Outposts:[/b] fixed gun platforms deeper out. They can't chase you, so pick your angle. Each holds a vault of scrap and plans for a new part, and stays destroyed.\n"

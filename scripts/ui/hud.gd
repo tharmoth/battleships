@@ -145,6 +145,8 @@ func _draw() -> void:
 	elif pos.length() > SimWorld.SAFE_RADIUS + 600.0 and not world.arena:
 		var sc := Vector2i(int(floor(pos.x / SimWorld.SECTOR)), int(floor(pos.y / SimWorld.SECTOR)))
 		loc += "   ·   %s space" % EnemyDesigner.FACTIONS[world.faction_at(sc)].name
+		if world.nebula_at(sc):
+			loc += "   ·   NEBULA: sensors degraded"
 	var lw := font.get_string_size(loc, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	var dcol := Color(0.6, 1.0, 0.8).lerp(Color(1.0, 0.35, 0.3), clampf(tier / 5.0, 0.0, 1.0))
 	draw_string(font, Vector2(size.x * 0.5 - lw * 0.5, 26), loc, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, dcol)
@@ -358,6 +360,8 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 	var sweep := fmod(t * 1.5, TAU)
 	draw_line(c, c + Vector2(cos(sweep), sin(sweep)) * r, Color(0.45, 0.8, 0.78, 0.2), 1.0)
 	var radar_r := RADAR_RANGE * (1.0 + 0.35 * float(s.stats.get("sensor", 0.0)))
+	if world.nebula_at_pos(s.pos):
+		radar_r *= 0.5
 	var k := r / radar_r
 	var home := (Vector2.ZERO - s.pos) * k
 	if home.length() < r:

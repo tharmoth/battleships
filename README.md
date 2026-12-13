@@ -84,6 +84,10 @@ On your first campaign, a **Goal** panel walks you through these steps.
 - **Distress calls**: now and then a freighter out past the Low band calls MAYDAY with raiders on its tail
   (a white MAYDAY marker points the way). Kill the raiders while it still flies and the crew drops scrap,
   sometimes a blueprint. Ignore it and the signal goes dead.
+- **Nebulae**: banks of dust and gas a couple of sectors wide, out past the Low band.
+  Inside one your radar reaches half as far, and raiders only spot you at half their
+  usual range. Slip past fights, or get jumped. The top of the screen says when
+  you're in one.
 - **Minefields**: some sectors past the Guarded band are sown with proximity mines
   (small red spiked balls). They lunge at anything that comes close and blow up on
   contact. Shoot them from a distance, or let point defence pick them off.

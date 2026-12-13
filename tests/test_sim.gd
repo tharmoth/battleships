@@ -1102,3 +1102,41 @@ func test_arena_lives_stop_at_zero_and_the_run_ends_once() -> void:
 			overs += 1
 	check_eq(w.lives, 0, "never negative")
 	check_eq(overs, 1, "one end of run")
+
+
+func test_nebulae_lie_out_past_the_calm_band_and_blind_sensors() -> void:
+	var w := SimWorld.new(11)
+	var found := 0
+	for y in range(-7, 8):
+		for x in range(-7, 8):
+			var sc := Vector2i(x, y)
+			if w.nebula_at(sc):
+				found += 1
+				check(SimWorld.tier_at((Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR) >= 1.2, "never in the calm band")
+	check(found > 0, "there are some")
+	check(not w.nebula_at(Vector2i(0, 0)), "not at home")
+	check_eq(SimWorld.new(11).nebula_at(Vector2i(-2, -4)), w.nebula_at(Vector2i(-2, -4)), "fixed by the seed")
+	# A raider that would spot you in clear space misses you in the murk.
+	var spotted := {}
+	for neb in [false, true]:
+		var v := _world()
+		v.step([], [{"type": "launch", "player": 0, "design": []}])
+		var me := v.player_ship(0)
+		var at := Vector2.ZERO
+		for y in range(-7, 8):
+			for x in range(-7, 8):
+				var c := (Vector2(x, y) + Vector2(0.5, 0.5)) * SimWorld.SECTOR
+				if at == Vector2.ZERO and v.nebula_at(Vector2i(x, y)) == neb and SimWorld.tier_at(c) > 1.5 and SimWorld.tier_at(c) < 3.0:
+					at = c
+		check(at != Vector2.ZERO, "found a test spot (nebula %s)" % neb)
+		me.pos = at
+		_quiet(v, at)
+		var e := v._spawn_enemy(EnemyDesigner.build(v.rng, 120, 1.5, "raider"), at + Vector2(600, 0), "raider", 1.5, Vector2i(999, 999))
+		e.home = e.pos
+		for i in 41:
+			v.step([], [])
+			me.pos = at
+			me.vel = Vector2.ZERO
+		spotted[neb] = int(e.ai.get("target", -1)) == me.id
+	check(spotted[false], "seen in clear space")
+	check(not spotted[true], "unseen in a nebula")

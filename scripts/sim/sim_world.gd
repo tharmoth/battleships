@@ -1059,6 +1059,8 @@ func _ai(s: SimShip) -> void:
 		var aggro: float = 650.0 + s.tier * 60.0 if s.tier >= 1.0 else 320.0
 		if s.kind == "boss":
 			aggro = 1400.0
+		elif nebula_at_pos(s.pos):
+			aggro *= 0.5
 		var best: SimShip = null
 		var bd := aggro * aggro
 		for o in ships:
@@ -1656,6 +1658,23 @@ func faction_at(sc: Vector2i) -> String:
 		return "scrappers"
 	var region := SimRng.hash3(seed_value ^ 0xFAC7, int(floor(sc.x / 3.0)), int(floor(sc.y / 3.0)))
 	return options[region % options.size()]
+
+
+## Nebulae: patches of dust and gas a few sectors wide, out past the calm band.
+## Inside one, sensors are half-blind for everyone: raiders spot you late, and your
+## radar is short. Fixed by the seed, like the factions.
+func nebula_at(sc: Vector2i) -> bool:
+	if arena:
+		return false
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
+	if tier_at(center) < 1.2:
+		return false
+	var region := SimRng.hash3(seed_value ^ 0x9EB, int(floor(sc.x / 2.0)), int(floor(sc.y / 2.0)))
+	return region % 100 < 16
+
+
+func nebula_at_pos(p: Vector2) -> bool:
+	return nebula_at(Vector2i(int(floor(p.x / SECTOR)), int(floor(p.y / SECTOR))))
 
 
 ## Scatters this sector's asteroid field (if it has one). The layout comes from the
