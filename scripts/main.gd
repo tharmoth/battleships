@@ -1554,6 +1554,8 @@ func _save_summary() -> String:
 	var bl := int(p.get("boss_level", 1 if p.get("boss_defeated", false) else 0))
 	if bl > 0:
 		parts.append("%d Dreadnought%s down" % [bl, "" if bl == 1 else "s"])
+	if not SimWorld._arr(p, "perk_offer").is_empty():
+		parts.append("a prize to pick")
 	return "Your campaign: " + "  ·  ".join(parts)
 
 
