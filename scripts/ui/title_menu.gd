@@ -11,6 +11,7 @@ signal online_pressed
 signal sound_toggled
 signal difficulty_toggled
 signal help_pressed
+signal shake_toggled
 
 var buttons: VBoxContainer
 var title: Label
@@ -24,6 +25,7 @@ var has_save := false
 var controls_label := "Controls: Twin-stick"
 var sound_label := "Sound: music and effects"
 var difficulty_label := "Difficulty: Normal"
+var shake_label := "Screen shake: On"
 ## A line about the saved campaign, shown under the buttons.
 var summary := ""
 
@@ -35,7 +37,7 @@ func _ready() -> void:
 	add_child(center)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
-	v.custom_minimum_size = Vector2(420, 0)
+	v.custom_minimum_size = Vector2(520, 0)
 	center.add_child(v)
 	title = UiTheme.label("BATTLESHIPS", 64, UiTheme.ACCENT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -44,7 +46,7 @@ func _ready() -> void:
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(subtitle)
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 130)
+	spacer.custom_minimum_size = Vector2(0, 100)
 	v.add_child(spacer)
 	buttons = VBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 8)
@@ -87,6 +89,12 @@ func set_sound_label(text: String) -> void:
 		_rebuild()
 
 
+func set_shake_label(text: String) -> void:
+	shake_label = text
+	if visible:
+		_rebuild()
+
+
 func set_controls_label(text: String) -> void:
 	controls_label = text
 	if visible:
@@ -99,9 +107,7 @@ func _rebuild() -> void:
 	if paused_mode:
 		buttons.add_child(_big("Resume", func(): resume_pressed.emit()))
 		buttons.add_child(_small("How to play", func(): help_pressed.emit()))
-		buttons.add_child(_small(controls_label, func(): controls_toggled.emit()))
-		buttons.add_child(_small(sound_label, func(): sound_toggled.emit()))
-		buttons.add_child(_small(difficulty_label, func(): difficulty_toggled.emit()))
+		buttons.add_child(_settings_grid())
 		buttons.add_child(_big("Leave game" if online else "Save and quit to title", func(): quit_to_title.emit()))
 		footer.text = "Twin-stick: WASD moves the way you press, the ship turns to follow.\nClassic: W/S thrust, A/D turn.\nEither way: mouse aims, left click fires, Shift boosts, E docks, wheel zooms."
 	else:
@@ -110,10 +116,25 @@ func _rebuild() -> void:
 		buttons.add_child(_big("New campaign  [N]", func(): new_game_pressed.emit()))
 		buttons.add_child(_big("Online co-op  [O]", func(): online_pressed.emit()))
 		buttons.add_child(_small("How to play  [H]", func(): help_pressed.emit()))
-		buttons.add_child(_small(controls_label, func(): controls_toggled.emit()))
-		buttons.add_child(_small(sound_label, func(): sound_toggled.emit()))
-		buttons.add_child(_small(difficulty_label, func(): difficulty_toggled.emit()))
+		buttons.add_child(_settings_grid())
 		footer.text = "WASD fly · Mouse aim · Click fire · Shift boost · E dock · Esc pause\n" + (summary if summary != "" else "A Dreadnought waits in the dark. Build a ship that can kill it.")
+
+
+## The four settings, two to a row.
+func _settings_grid() -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 8)
+	g.add_theme_constant_override("v_separation", 8)
+	for pair in [[controls_label.replace("Controls: ", ""), controls_toggled], [sound_label, sound_toggled],
+			[difficulty_label, difficulty_toggled], [shake_label, shake_toggled]]:
+		var sig: Signal = pair[1]
+		var b := _small(pair[0], func(): sig.emit())
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.clip_text = true
+		b.add_theme_font_size_override("font_size", 13)
+		g.add_child(b)
+	return g
 
 
 ## Settings: quieter than the main actions.

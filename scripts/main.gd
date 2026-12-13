@@ -16,6 +16,7 @@ var pending_actions: Array = []
 var tank_controls := false
 var muted := false
 var music_on := true
+var shake_on := true
 ## 0 relaxed, 1 normal, 2 hard (applies to every campaign you host).
 var difficulty := 1
 
@@ -80,6 +81,11 @@ func _ready() -> void:
 	menu.controls_toggled.connect(_toggle_controls)
 	menu.sound_toggled.connect(_cycle_sound)
 	menu.difficulty_toggled.connect(_cycle_difficulty)
+	menu.shake_toggled.connect(func():
+		shake_on = not shake_on
+		view.shake_scale = 1.0 if shake_on else 0.0
+		menu.set_shake_label(_shake_text())
+		_save_settings())
 	menu.online_pressed.connect(func():
 		menu.hide()
 		online_panel.open(relay_url))
@@ -108,6 +114,8 @@ func _ready() -> void:
 	menu.set_controls_label(_controls_text())
 	menu.set_sound_label(_sound_text())
 	menu.set_difficulty_label(_difficulty_text())
+	menu.set_shake_label(_shake_text())
+	view.shake_scale = 1.0 if shake_on else 0.0
 	_web_params()
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -615,6 +623,10 @@ func _sound_text() -> String:
 	return "Sound: music and effects" if music_on else "Sound: effects only"
 
 
+func _shake_text() -> String:
+	return "Screen shake: On" if shake_on else "Screen shake: Off"
+
+
 func _controls_text() -> String:
 	return "Controls: Classic (W thrust, A/D turn)" if tank_controls else "Controls: Twin-stick (WASD direction)"
 
@@ -909,7 +921,7 @@ func _read_save() -> Dictionary:
 func _save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "music": music_on, "difficulty": difficulty, "relay": relay_url}))
+		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "music": music_on, "difficulty": difficulty, "relay": relay_url, "shake": shake_on}))
 
 
 func _load_settings() -> void:
@@ -922,4 +934,5 @@ func _load_settings() -> void:
 		muted = bool(data.get("muted", false))
 		music_on = bool(data.get("music", true))
 		difficulty = clampi(int(data.get("difficulty", 1)), 0, 2)
+		shake_on = bool(data.get("shake", true))
 		relay_url = str(data.get("relay", relay_url))

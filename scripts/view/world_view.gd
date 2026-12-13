@@ -11,6 +11,8 @@ var camera: Camera2D
 var fx: FxLayer
 var zoom_target := 1.0
 var shake: float = 0.0
+## 0 turns screen shake off (a setting).
+var shake_scale := 1.0
 var flashes: Dictionary = {}
 var aim_world := Vector2.ZERO
 var font: Font
@@ -68,7 +70,7 @@ func _process(delta: float) -> void:
 	var z := lerpf(camera.zoom.x, zoom_target * fit, minf(1.0, delta * 4.0))
 	camera.zoom = Vector2(z, z)
 	shake = maxf(0.0, shake - delta * 3.0)
-	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * shake * 14.0
+	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * shake * 14.0 * shake_scale
 	for k in flashes.keys():
 		flashes[k] -= delta * 5.0
 		if flashes[k] <= 0.0:
