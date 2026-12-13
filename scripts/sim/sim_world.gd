@@ -36,6 +36,8 @@ const DROP_DETACHED := 0.3
 ## Seconds without being hit before the crew starts patching the hull, and how fast.
 const CALM_TIME := 6.0
 const SELF_REPAIR := 3.0
+## Without a repair bay the crew's patching stops at this share of each part's hit points.
+const SELF_REPAIR_CAP := 0.6
 
 var seed_value: int = 1
 var tick: int = 0
@@ -509,9 +511,10 @@ func _step_ship(s: SimShip) -> void:
 			if r < wr:
 				wr = r
 				worst = c
-		if worst != null:
+		var cap := 1.0 if st.repair > 0.0 else SELF_REPAIR_CAP
+		if worst != null and wr < cap:
 			var cell: Dictionary = s.cells[worst]
-			cell.hp = minf(cell.max, cell.hp + rep * 0.25)
+			cell.hp = minf(cell.max * cap, cell.hp + rep * 0.25)
 			s.energy -= rep * 0.25 * 0.5
 	# Turning.
 	var rate := s.turn_rate()

@@ -2114,3 +2114,29 @@ func test_the_next_dreadnought_keeps_clear_of_living_aces() -> void:
 			if (w.ace_pos[i] - w.boss_pos).length() < 4300.0:
 				bad += 1
 	check(bad <= 3, "lairs clear of the new Dreadnought (%d close)" % bad)
+
+
+func test_the_crew_patches_to_sixty_percent_and_a_bay_goes_all_the_way() -> void:
+	for bay in [false, true]:
+		var w := SimWorld.new(12)
+		w.add_player("A")
+		var d := ShipDesign.starter()
+		if bay:
+			d[Vector2i(0, -2)] = "repair"
+			w.unlocks.append("repair")
+			w.bank = 1000
+		w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(d)}])
+		var me := w.player_ship(0)
+		check(me != null, "launched")
+		var c: Vector2i = Vector2i(0, 1) if me.cells.has(Vector2i(0, 1)) else me.cells.keys()[0]
+		me.cells[c].hp = me.cells[c].max * 0.1
+		for i in 60 * 120:
+			me.pos = Vector2(0, -300)
+			me.vel = Vector2.ZERO
+			me.energy = 30.0
+			w.step([], [])
+		var r: float = me.cells[c].hp / me.cells[c].max
+		if bay:
+			check(r > 0.95, "a repair bay mends fully (%.2f)" % r)
+		else:
+			check(r > 0.55 and r <= 0.601, "the crew patches to 60%% (%.2f)" % r)

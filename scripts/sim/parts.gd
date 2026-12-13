@@ -127,7 +127,7 @@ const DEFS := {
 	"repair": {
 		"name": "Repair Bay", "cost": 40, "mass": 2.4, "hp": 16, "repair": 4.0, "drain": 2.0,
 		"color": Color(0.4, 1.0, 0.4), "start": false,
-		"desc": "Slowly repairs nearby parts during a sortie.",
+		"desc": "Slowly repairs parts during a sortie, all the way back. Without one the crew only patches parts to 60%.",
 	},
 	"drone_bay": {
 		"name": "Drone Bay", "cost": 45, "mass": 3.0, "hp": 20, "drones": 1,

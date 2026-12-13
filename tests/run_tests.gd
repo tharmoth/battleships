@@ -31,7 +31,8 @@ func _init() -> void:
 	OS.add_logger(catcher)
 	for f in files:
 		var script: GDScript = load("res://tests/" + f)
-		if script == null:
+		# A test file with a parse error still loads as a script object; it just can't run.
+		if script == null or not script.can_instantiate():
 			print("FAIL could not load ", f)
 			failed += 1
 			continue

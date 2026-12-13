@@ -188,7 +188,7 @@ Ships turn more slowly as they get heavier, so gyros help.
 | PDC | Shoots down incoming missiles on its own. |
 | Shield | A bubble that soaks damage while energy lasts. It stops railgun slugs dead. |
 | Tractor | Pulls scrap in from farther away. |
-| Repair | Slowly repairs damaged parts during a sortie. |
+| Repair | Slowly repairs damaged parts during a sortie, all the way. Without one, the crew only patches parts back to 60% once you're out of the fight for a few seconds. |
 | Antenna | Each one (up to three) lets you zoom out farther and stretches the radar. |
 | Tracker | Every turret turns 40% faster (up to three trackers). |
 | Heavy Plate | Deep-space armour: twice Armor's hit points, blunts most kinetic damage, very heavy. |
