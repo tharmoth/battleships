@@ -259,6 +259,10 @@ func _process(_d: float) -> void:
 		view.camera.position = _debug_pos
 		view.camera.reset_smoothing()
 		_debug_pos = Vector2.INF
+	if frames == 90 and "--ping" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		var pp := world.player_ship(me).pos
+		pending_actions.append({"type": "ping", "player": me, "x": int(pp.x + 250), "y": int(pp.y - 120)})
+		pending_actions.append({"type": "ping", "player": me, "x": int(pp.x - 2500), "y": int(pp.y)})
 	if dock_frame > 0 and frames == dock_frame and world.players[me].state == "flying":
 		world.player_ship(me).pos = Vector2.ZERO
 		world.player_ship(me).scrap = 137
@@ -299,7 +303,7 @@ func _setup_input() -> void:
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"boost": [KEY_SHIFT], "dock": [KEY_E], "pause": [KEY_ESCAPE, KEY_P],
-		"fire_key": [KEY_SPACE], "mute": [KEY_F2], "map": [KEY_TAB],
+		"fire_key": [KEY_SPACE], "mute": [KEY_F2], "map": [KEY_TAB], "ping": [KEY_Q],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -330,6 +334,9 @@ func _setup_input() -> void:
 	var back := InputEventJoypadButton.new()
 	back.button_index = JOY_BUTTON_BACK
 	InputMap.action_add_event("map", back)
+	var rs := InputEventJoypadButton.new()
+	rs.button_index = JOY_BUTTON_RIGHT_STICK
+	InputMap.action_add_event("ping", rs)
 	for pair in [["move_left", JOY_AXIS_LEFT_X, -1.0], ["move_right", JOY_AXIS_LEFT_X, 1.0],
 			["move_up", JOY_AXIS_LEFT_Y, -1.0], ["move_down", JOY_AXIS_LEFT_Y, 1.0]]:
 		var j := InputEventJoypadMotion.new()
@@ -464,6 +471,12 @@ func _unhandled_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	if e.is_action_pressed("dock") and world.players[me].state == "flying":
 		pending_actions.append({"type": "dock", "player": me})
+	if e.is_action_pressed("ping") and world.players[me].state == "flying":
+		var at := view.get_global_mouse_position()
+		var ps := world.player_ship(me)
+		if pad_mode and ps != null:
+			at = ps.pos + ps.f * 400.0
+		pending_actions.append({"type": "ping", "player": me, "x": int(at.x), "y": int(at.y)})
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
 			view.zoom_by(1.1)
@@ -835,6 +848,10 @@ func _handle_events(events: Array) -> void:
 				var lines := ["", "The %s launches fighters from its hangar!", "The %s is breaking up. It throws everything it has left at you!"]
 				hud.message(lines[int(e.phase)] % e.name, Color(1.0, 0.55, 0.2), 5.0)
 				sfx.play("alarm", -10.0, 0.9, 1.0)
+			"ping":
+				var who: String = "You" if e.player == me else str(world.players[e.player].name)
+				hud.add_ping(e.pos, who, ShipArt.team_tint(0, "", e.player))
+				sfx.play("pickup", -6.0, 0.55, 0.2)
 			"fort_kill":
 				hud.message("%s destroyed. Its vault spills open: grab the scrap." % e.name, Color(1.0, 0.7, 0.4), 6.0)
 				_save()

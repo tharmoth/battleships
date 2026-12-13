@@ -16,6 +16,8 @@ var hint := ""
 var goals: Goals = null
 var goal_flash: float = 0.0
 var map: MapView = null
+## Marks captains have pinged: [pos, who, colour, seconds left].
+var pings: Array = []
 ## Where the top-left panels end, so edge markers keep clear of them.
 var panels_bottom := 215.0
 ## Touch controls are in use: hints talk about thumbs, not keys.
@@ -38,6 +40,9 @@ func _process(delta: float) -> void:
 	t += delta
 	help_time -= delta
 	goal_flash -= delta
+	for pg in pings:
+		pg[3] -= delta
+	pings = pings.filter(func(pg): return pg[3] > 0.0)
 	var i := messages.size() - 1
 	while i >= 0:
 		messages[i][2] -= delta
@@ -166,6 +171,12 @@ func _center_text(y: float, text: String, fs: int, col: Color) -> void:
 
 
 ## The station's posted job, under the goal panel.
+func add_ping(at: Vector2, who: String, col: Color) -> void:
+	pings.append([at, who, col, 8.0])
+	if pings.size() > 6:
+		pings.pop_front()
+
+
 func _draw_job(x: float, jy: float) -> void:
 	var c: Dictionary = world.contract
 	if c.is_empty() or (goals != null and goals.step < 1):
@@ -220,6 +231,16 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 	for p in world.pickups:
 		if p.kind == "blueprint" and (p.pos - s.pos).length() < 2500.0:
 			_edge_marker(p.pos, size, Color(0.4, 1.0, 1.0), "BLUEPRINT")
+	for pg in pings:
+		var pp: Vector2 = pg[0]
+		var pc: Color = pg[2]
+		var psp := _to_screen(pp)
+		if Rect2(Vector2.ZERO, size).has_point(psp):
+			var ring := 10.0 + 8.0 * fmod(t * 2.0, 1.0)
+			draw_arc(psp, ring, 0.0, TAU, 20, Color(pc, 0.9), 2.0)
+			draw_string(font, psp + Vector2(-60, -18), "PING · " + str(pg[1]), HORIZONTAL_ALIGNMENT_CENTER, 120, 12, pc)
+		else:
+			_edge_marker(pp, size, Color(pc, 0.9), "PING %.1fkm" % ((pp - s.pos).length() / 1000.0))
 	if map != null and map.waypoint != Vector2.INF:
 		var wd := (map.waypoint - s.pos).length()
 		if wd < 160.0:

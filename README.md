@@ -20,6 +20,7 @@ and tablets too. Up to four captains can play together online.
 | Dock (inside the station ring) | E | A |
 | Pause / menu | Esc or P | Start |
 | Star map (click it to set a waypoint) | Tab | Back |
+| Ping a spot for your crew (co-op) | Q (at the mouse) | Right stick click (ahead) |
 | Zoom | Mouse wheel | |
 | Mute | F2 | |
 
@@ -184,6 +185,7 @@ Or open `project.godot` in the editor and press F5.
 - `--job=kind`: re-roll the station job until it is `kills`, `rocks`, `beacon` or `ace`.
 - `--deep-parts`: with `--launch`, fly a starter ship fitted with a fusion core, ion cannons and heavy plate.
 - `--share`: open the shipyard's Share dialog.
+- `--ping`: send two test pings at frame 90.
 - `--waypoint=x,y`: start with a waypoint set.
 - `--perf`: print the average world draw time and frame rate every 120 frames.
 - `--near-fort`: start next to the nearest outpost.

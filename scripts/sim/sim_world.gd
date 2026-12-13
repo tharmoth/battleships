@@ -250,6 +250,10 @@ func _apply_action(a: Dictionary) -> void:
 				var b = s.bridge_cell()
 				if b != null:
 					_destroy_cell(s, b, -1)
+		"ping":
+			# A marker for every captain (co-op): no effect on the world itself.
+			if pl.state == "flying":
+				events.append({"t": "ping", "player": p, "pos": Vector2(int(a.get("x", 0)), int(a.get("y", 0)))})
 		"buy_license":
 			if pl.state == "docked" and license < LICENSE_CELLS.size() - 1 and bank >= int(LICENSE_COST[license + 1]):
 				license += 1

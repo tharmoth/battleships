@@ -855,3 +855,20 @@ func test_hurt_veterans_break_off_then_return() -> void:
 	check(fled, "it breaks off")
 	if foe.alive:
 		check(foe.face.dot((me.pos - foe.pos).normalized()) < 0.0, "heading away")
+
+
+func test_pings_reach_every_captain_and_change_nothing() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var h := w.state_hash()
+	var w2 := _world()
+	w2.step([], [{"type": "launch", "player": 0, "design": []}])
+	w.step([{}], [{"type": "ping", "player": 0, "x": 400, "y": -300}])
+	w2.step([{}], [])
+	var got := false
+	for e in w.events:
+		if e.t == "ping":
+			got = true
+			check_eq(e.pos, Vector2(400, -300))
+	check(got, "a ping event")
+	check_eq(w.state_hash(), w2.state_hash(), "the world is untouched")
