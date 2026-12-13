@@ -32,6 +32,7 @@ func _ready() -> void:
 	sounds["dock"] = _make(0.6, func(t, i): return (sin(TAU * 440.0 * t) + sin(TAU * 660.0 * t) * 0.6) * 0.25 * _env(t, 0.6, 4.0))
 	sounds["launch"] = _make(0.7, func(t, i): return _noise(i) * 0.25 * sin(PI * t / 0.7) + sin(TAU * (120.0 + 200.0 * t) * t) * 0.3 * _env(t, 0.7, 3.0))
 	sounds["alarm"] = _make(0.8, func(t, i): return _sq(TAU * (440.0 if fmod(t, 0.2) < 0.1 else 330.0) * t) * 0.15 * _env(t, 0.8, 1.5))
+	sounds["radio"] = _make(0.16, func(t, i): return _noise(i) * 0.18 * _env(t, 0.16, 18.0) + (sin(TAU * 1250.0 * t) * 0.14 if t > 0.1 else 0.0))
 	sounds["denied"] = _make(0.25, func(t, i): return _sq(TAU * 140.0 * t) * 0.2 * _env(t, 0.25, 6.0))
 
 

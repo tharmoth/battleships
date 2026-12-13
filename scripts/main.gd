@@ -753,6 +753,11 @@ func _watch_frame_rate(delta: float) -> void:
 		print("Low frame rate: film grade switched off for this session")
 
 
+func _comm(callsign: String, text: String, col: Color) -> void:
+	hud.comm(callsign, text, col)
+	sfx.play("radio", -15.0, randf_range(0.9, 1.1), 0.3)
+
+
 func _apply_fx() -> void:
 	shake_on = fx_level == 0
 	view.shake_scale = 1.0 if shake_on else 0.0
@@ -942,9 +947,9 @@ func _handle_events(events: Array) -> void:
 				if e.player == me:
 					hud.message("Launched. Good hunting.", UiTheme.ACCENT)
 					if world.arena:
-						hud.comm("ARENA CONTROL", "Back in the ring. Crowd's waiting.", UiTheme.ACCENT)
+						_comm("ARENA CONTROL", "Back in the ring. Crowd's waiting.", UiTheme.ACCENT)
 					else:
-						hud.comm(Chatter.STATION, Chatter.pick(Chatter.LAUNCH), UiTheme.ACCENT)
+						_comm(Chatter.STATION, Chatter.pick(Chatter.LAUNCH), UiTheme.ACCENT)
 					sortie = {"tick": world.tick, "kills": int(world.players[me].kills), "blueprints": int(world.totals.blueprints)}
 					_save()
 			"dock":
@@ -954,7 +959,7 @@ func _handle_events(events: Array) -> void:
 					elif int(e.scrap) > 0:
 						hud.message("Banked %d scrap." % e.scrap, UiTheme.GOLD)
 					sortie_report = _sortie_text("Sortie report", int(e.scrap))
-					hud.comm(Chatter.STATION, Chatter.pick(Chatter.DOCK if int(e.scrap) > 0 else Chatter.DOCK_EMPTY), UiTheme.ACCENT)
+					_comm(Chatter.STATION, Chatter.pick(Chatter.DOCK if int(e.scrap) > 0 else Chatter.DOCK_EMPTY), UiTheme.ACCENT)
 					_save()
 			"boss_phase":
 				var lines := ["", "The %s launches fighters from its hangar!", "The %s is breaking up. It throws everything it has left at you!"]
@@ -963,7 +968,7 @@ func _handle_events(events: Array) -> void:
 			"wave":
 				var wl: String = "  A Warlord leads them!" if e.warlord else ("  It's a swarm!" if e.get("swarm", false) else "")
 				hud.message("Wave %d: %d raiders incoming.%s" % [e.wave, e.count, wl], Color(1.0, 0.55, 0.35), 5.0)
-				hud.comm("ARENA CONTROL", Chatter.pick(Chatter.ARENA), UiTheme.ACCENT)
+				_comm("ARENA CONTROL", Chatter.pick(Chatter.ARENA), UiTheme.ACCENT)
 				sfx.play("alarm", -10.0, 1.1, 1.0)
 			"wave_clear":
 				hud.message("Wave %d cleared! +%d scrap bonus banked." % [e.wave, e.bonus], UiTheme.GOLD, 5.0)
@@ -981,7 +986,7 @@ func _handle_events(events: Array) -> void:
 				var dd: float = (e.pos - my.pos).length() / 1000.0 if my != null else 0.0
 				hud.message("MAYDAY: the freighter %s is under attack %.1f km out. Drive the raiders off!" % [e.name, dd], ShipArt.CIVILIAN_TINT, 7.0)
 				sfx.play("alarm", -14.0, 1.3, 1.0)
-				hud.comm(str(e.name).to_upper(), Chatter.pick(Chatter.MAYDAY), ShipArt.CIVILIAN_TINT)
+				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.MAYDAY), ShipArt.CIVILIAN_TINT)
 			"distress_saved":
 				var extra: String = " and the plans for a %s" % Parts.get_def(e.part).name if str(e.part) != "" else ""
 				hud.message("%s: \"Bless you, Captain!\" They drop %d scrap%s." % [e.name, int(e.scrap), extra], ShipArt.CIVILIAN_TINT, 6.0)
@@ -1028,11 +1033,11 @@ func _handle_events(events: Array) -> void:
 					hud.message("Back at the station. Repairs are free.", UiTheme.ACCENT)
 			"boss":
 				hud.message("WARNING: %s detected." % SimWorld.boss_name(int(e.get("level", 0))), Color(1.0, 0.55, 0.2), 6.0)
-				hud.comm(Chatter.STATION, Chatter.pick(Chatter.BOSS), UiTheme.ACCENT)
+				_comm(Chatter.STATION, Chatter.pick(Chatter.BOSS), UiTheme.ACCENT)
 			"hunters":
 				if e.player == me:
 					hud.message("Raiders caught the scent of your cargo. They're coming for it.", Color(1.0, 0.55, 0.3), 6.0)
-					hud.comm("INTERCEPT", Chatter.pick(Chatter.HUNTERS), Color(1.0, 0.55, 0.3))
+					_comm("INTERCEPT", Chatter.pick(Chatter.HUNTERS), Color(1.0, 0.55, 0.3))
 					sfx.play("alarm", -10.0, 1.4, 1.0)
 			"ace_kill":
 				hud.message("%s: \"%s\"" % [e.name, SimWorld.ACES[int(e.ace)].last], Color(1.0, 0.82, 0.3, 0.8), 5.0)
@@ -1056,12 +1061,12 @@ func _handle_events(events: Array) -> void:
 					var al := world.get_ship(int(e.ship))
 					if al != null and Chatter.ALERT.has(al.faction):
 						chatter_quiet = world.tick + 60 * 9
-						hud.comm(Chatter.callsign(al.faction), Chatter.pick(Chatter.ALERT[al.faction]), ShipArt.team_tint(1, al.kind, -1, al.faction))
+						_comm(Chatter.callsign(al.faction), Chatter.pick(Chatter.ALERT[al.faction]), ShipArt.team_tint(1, al.kind, -1, al.faction))
 			"kill":
 				var victim_faction: String = str(e.get("faction", ""))
 				if my != null and int(e.get("by", -1)) == my.id and Chatter.LOSS.has(victim_faction) and world.tick > chatter_quiet and randf() < 0.35:
 					chatter_quiet = world.tick + 60 * 6
-					hud.comm(Chatter.callsign(victim_faction), Chatter.pick(Chatter.LOSS[victim_faction]), ShipArt.team_tint(1, "raider", -1, victim_faction))
+					_comm(Chatter.callsign(victim_faction), Chatter.pick(Chatter.LOSS[victim_faction]), ShipArt.team_tint(1, "raider", -1, victim_faction))
 
 
 # ---------------------------------------------------------------- saving
