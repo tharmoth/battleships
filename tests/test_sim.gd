@@ -1294,3 +1294,32 @@ func test_a_lost_escort_tries_again_on_the_next_launch() -> void:
 	for i in 31:
 		w.step([], [])
 	check(not w.escort.is_empty(), "a new freighter on the next launch")
+
+
+func test_station_upgrades_cost_scrap_pay_off_and_save() -> void:
+	var w := _world()
+	w.bank = 200
+	w.step([], [{"type": "buy_upgrade", "player": 0, "id": "refinery"}])
+	check(w.upgrades.is_empty(), "can't buy what the bank can't pay for")
+	w.bank = 1000
+	w.step([], [{"type": "buy_upgrade", "player": 0, "id": "refinery"}])
+	check_eq(w.upgrades, ["refinery"])
+	check_eq(w.bank, 1000 - int(SimWorld.UPGRADES.refinery.cost))
+	w.step([], [{"type": "buy_upgrade", "player": 0, "id": "refinery"}])
+	check_eq(w.bank, 1000 - int(SimWorld.UPGRADES.refinery.cost), "bought once")
+	w.step([], [{"type": "buy_upgrade", "player": 0, "id": "nonsense"}])
+	check_eq(w.upgrades.size(), 1)
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.scrap = 100
+	me.pos = Vector2.ZERO
+	var bank := w.bank
+	w.step([], [{"type": "dock", "player": 0}])
+	check_eq(w.bank, bank + 120, "the refinery adds a fifth")
+	var wd := EnemyDesigner.build(w.rng, 160, 1.0, "raider")
+	var wr := w._spawn_enemy(wd, Vector2(5000, 5000), "wreck", 1.0, Vector2i(999, 999))
+	check(SimWorld.salvage_value(wr, true) > SimWorld.salvage_value(wr), "the crane gets more from a hulk")
+	var w2 := _world()
+	w2.load_profile(JSON.parse_string(JSON.stringify(w.profile())))
+	check_eq(w2.upgrades, ["refinery"], "upgrades are saved")
+	check_eq(w2.state_hash(), w2.state_hash())

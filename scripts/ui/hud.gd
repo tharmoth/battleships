@@ -113,7 +113,7 @@ func _draw() -> void:
 		var cargo_text := "CARGO  %d scrap" % s.scrap
 		var tw := world.get_ship(s.tow) if s.tow >= 0 else null
 		if tw != null:
-			cargo_text += "  + TOW ~%d" % SimWorld.salvage_value(tw)
+			cargo_text += "  + TOW ~%d" % SimWorld.salvage_value(tw, "crane" in world.upgrades)
 		draw_string(font, Vector2(x, y + 76), cargo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.85, 0.35))
 	draw_string(font, Vector2(x, y + 98), "BANKED %d scrap" % world.bank, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.85, 0.9))
 	if goals != null and goals.text(world) != "":
@@ -368,10 +368,11 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 		if not (i in world.aces_dead) and ad < 2000.0:
 			_edge_marker(ap, size, Color(1.0, 0.82, 0.3, 0.85), "WANTED %.1fkm" % (ad / 1000.0))
 	# Enemies hunting us from off screen, and derelicts worth a look.
+	var scan := 2.0 if "scanner" in world.upgrades else 1.0
 	for o in world.ships:
-		if o.kind == "outpost" and (o.pos - s.pos).length() < 2200.0:
+		if o.kind == "outpost" and (o.pos - s.pos).length() < 2200.0 * scan:
 			_edge_marker(o.pos, size, Color(1.0, 0.5, 0.35, 0.8), "OUTPOST")
-		if o.kind == "wreck" and (o.pos - s.pos).length() < 2200.0:
+		if o.kind == "wreck" and (o.pos - s.pos).length() < 2200.0 * scan:
 			_edge_marker(o.pos, size, Color(0.7, 0.7, 0.75, 0.75), "DERELICT")
 		if o.team == 1 and o.ai.get("target", -1) == s.id and (o.pos - s.pos).length() < 1600.0:
 			_edge_marker(o.pos, size, Color(1.0, 0.35, 0.3, 0.8), "")
@@ -389,7 +390,7 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 	draw_arc(c, r * 0.5, 0, TAU, 32, Color(0.45, 0.8, 0.78, 0.15), 1.0)
 	var sweep := fmod(t * 1.5, TAU)
 	draw_line(c, c + Vector2(cos(sweep), sin(sweep)) * r, Color(0.45, 0.8, 0.78, 0.2), 1.0)
-	var radar_r := RADAR_RANGE * (1.0 + 0.35 * float(s.stats.get("sensor", 0.0)))
+	var radar_r := RADAR_RANGE * (1.0 + 0.35 * float(s.stats.get("sensor", 0.0))) * (1.4 if "scanner" in world.upgrades else 1.0)
 	if world.nebula_at_pos(s.pos):
 		radar_r *= 0.5
 	var k := r / radar_r

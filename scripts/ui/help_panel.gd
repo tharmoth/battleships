@@ -74,6 +74,7 @@ static func records_page(p: Dictionary) -> String:
 		["Aces collected", "%d of %d" % [aces.size(), SimWorld.ACES.size()]],
 		["Dreadnoughts sunk", "%d" % bl],
 		["Hull license", "%d parts" % SimWorld.LICENSE_CELLS[clampi(int(p.get("license", 0)), 0, SimWorld.LICENSE_CELLS.size() - 1)]],
+		["Station upgrades", _upgrade_names(p.get("upgrades", []))],
 	]
 	var s := "[table=2]"
 	for r in rows:
@@ -114,6 +115,14 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.7))
 
 
+static func _upgrade_names(ids: Array) -> String:
+	var names := PackedStringArray()
+	for id in ids:
+		if SimWorld.UPGRADES.has(str(id)):
+			names.append(str(SimWorld.UPGRADES[str(id)].name))
+	return ", ".join(names) if not names.is_empty() else "none yet"
+
+
 static func _h(s: String) -> String:
 	return "\n[font_size=19][color=#73ccc7]%s[/color][/font_size]\n" % s
 
@@ -148,6 +157,7 @@ static func page() -> String:
 	out += "[b]Minefields:[/b] small red spiked mines lunge at anything that comes close and explode on contact. Shoot them from a distance; point defence picks them off.\n"
 	out += "[b]Outposts:[/b] fixed gun platforms deeper out. They can't chase you, so pick your angle. Each holds a vault of scrap and plans for a new part, and stays destroyed.\n"
 	out += "[b]Station jobs:[/b] the station posts one job at a time (destroy raiders, break asteroids, reach a survey beacon, claim a bounty, escort a freighter to its jump point, or tow derelicts home once you own a tractor). An escorted freighter leaves with you and waits whenever you stray more than 750 m. It shows under your goal. Finish it, then dock to get paid. You can ask for a different job in the shipyard before you start one.\n"
+	out += "[b]Station upgrades:[/b] once your bank fills up, the shipyard offers one-off upgrades: a Scanner array (longer radar, far-off derelicts and outposts), a Salvage crane (hulks you tow are worth half again) and a Refinery (every load docked is worth a fifth more).\n"
 	out += "[b]Wanted aces:[/b] six named captains wait in lairs marked on the star map, one per band of danger. Each carries plans for a part you lack and a fat bounty.\n"
 	out += "[b]The Dreadnought[/b] (??? on screen) needs a big, well-built ship: armour, energy, lots of guns. Use rocks for cover and pull back to repair. Wounded, it launches fighters from its hangar. Kill it and a bigger one comes, farther out: a Carrier, then a Lancer, each tougher than the last.\n"
 	out += "[b]Sharing designs:[/b] the shipyard's Share button gives a short code for your ship. Paste a friend's code there to load theirs.\n"

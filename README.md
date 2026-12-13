@@ -98,6 +98,9 @@ On your first campaign, a **Goal** panel walks you through these steps.
   asteroids, reach a survey beacon, claim an ace's bounty, escort a freighter to its
   jump point through two ambushes, or tow derelicts home). Finish it and dock to
   collect the pay. Don't like the job? Ask for another in the shipyard before you start it.
+- **Station upgrades**: one-off purchases in the shipyard once the bank fills up: a
+  Scanner array (radar +40%, derelicts and outposts flagged from twice as far), a
+  Salvage crane (+50% for towed hulks) and a Refinery (+20% on every load docked).
 - **Derelicts** are drifting wrecks with no crew. They're free salvage, and some carry
   blueprints. Shoot them apart for scrap, or, with a **Tractor** aboard, fly close and a
   tow line latches on. The hulk's mass drags on you. Dock with it in tow and the yard

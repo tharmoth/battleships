@@ -93,6 +93,7 @@ func _ready() -> void:
 	shipyard.launch_requested.connect(_on_launch)
 	shipyard.menu_requested.connect(_open_pause)
 	shipyard.license_requested.connect(func(): pending_actions.append({"type": "buy_license", "player": me}))
+	shipyard.upgrade_requested.connect(func(id): pending_actions.append({"type": "buy_upgrade", "player": me, "id": id}))
 	shipyard.paint_requested.connect(func(pn: int):
 		paint = pn
 		_save_settings()
@@ -1001,7 +1002,9 @@ func _handle_events(events: Array) -> void:
 						hud.message("Banked %d scrap. Your best haul yet!" % e.scrap, UiTheme.GOLD)
 					elif int(e.scrap) > 0:
 						hud.message("Banked %d scrap." % e.scrap, UiTheme.GOLD)
-					sortie_report = _sortie_text("Sortie report", int(e.scrap))
+					sortie_report = _sortie_text("Sortie report", int(e.scrap) + int(e.get("refined", 0)))
+					if int(e.get("refined", 0)) > 0:
+						sortie_report += "\nThe refinery squeezed out %d extra scrap." % int(e.refined)
 					if salvage_note != "":
 						sortie_report += "\n" + salvage_note
 						salvage_note = ""
@@ -1081,6 +1084,11 @@ func _handle_events(events: Array) -> void:
 				hud.message(paid, UiTheme.GOLD, 5.0)
 				if e.player == me:
 					sortie_report = (sortie_report + "\n" + paid) if sortie_report != "" else paid
+				_save()
+			"upgrade":
+				shipyard.set_notice("")
+				shipyard.set_report("Station upgrade installed: %s. %s" % [SimWorld.UPGRADES[e.id].name, SimWorld.UPGRADES[e.id].desc])
+				sfx.play("blueprint", -6.0, 1.1)
 				_save()
 			"license":
 				shipyard.set_notice("")

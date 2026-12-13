@@ -95,6 +95,14 @@ var escort := {}
 var license: int = 0
 const LICENSE_CELLS := [64, 80, 100, 124]
 const LICENSE_COST := [0, 300, 650, 1300]
+## Station upgrades: one-off purchases that help every sortie after.
+var upgrades: Array = []
+const UPGRADES := {
+	"scanner": {"name": "Scanner array", "cost": 250, "desc": "Radar reaches 40% farther; derelicts and outposts show from twice as far."},
+	"crane": {"name": "Salvage crane", "cost": 300, "desc": "The yard gets 50% more out of every hulk you tow home."},
+	"refinery": {"name": "Refinery", "cost": 450, "desc": "Every load of scrap you dock is worth 20% more."},
+}
+const UPGRADE_ORDER := ["scanner", "crane", "refinery"]
 var sectors: Dictionary = {}
 var next_id: int = 1
 var station_cd: float = 0.0
@@ -292,6 +300,12 @@ func _apply_action(a: Dictionary) -> void:
 			# A marker for every captain (co-op): no effect on the world itself.
 			if pl.state == "flying":
 				events.append({"t": "ping", "player": p, "pos": Vector2(int(a.get("x", 0)), int(a.get("y", 0)))})
+		"buy_upgrade":
+			var uid := str(a.get("id", ""))
+			if pl.state == "docked" and UPGRADES.has(uid) and not (uid in upgrades) and bank >= int(UPGRADES[uid].cost):
+				bank -= int(UPGRADES[uid].cost)
+				upgrades.append(uid)
+				events.append({"t": "upgrade", "player": p, "id": uid})
 		"buy_license":
 			if pl.state == "docked" and license < LICENSE_CELLS.size() - 1 and bank >= int(LICENSE_COST[license + 1]):
 				license += 1
@@ -316,10 +330,11 @@ func _apply_action(a: Dictionary) -> void:
 			if s.pos.length() > DOCK_RADIUS:
 				return
 			_salvage_tow(p, s)
-			bank += s.scrap
+			var refined := s.scrap * 20 / 100 if "refinery" in upgrades else 0
+			bank += s.scrap + refined
 			var best: bool = s.scrap > int(totals.best_haul) and int(totals.best_haul) > 0
 			totals.best_haul = maxi(int(totals.best_haul), s.scrap)
-			events.append({"t": "dock", "player": p, "scrap": s.scrap, "best": best})
+			events.append({"t": "dock", "player": p, "scrap": s.scrap, "best": best, "refined": refined})
 			SimContracts.pay(self, p)
 			s.scrap = 0
 			_remove_ship(s)
@@ -675,12 +690,12 @@ func towed_by(id: int) -> int:
 
 
 ## What the yard would pay for a hulk: its parts (less damage) and the scrap aboard.
-static func salvage_value(w: SimShip) -> int:
+static func salvage_value(w: SimShip, crane := false) -> int:
 	var v := 0.0
 	for c in w.cells:
 		var cell: Dictionary = w.cells[c]
 		v += float(Parts.get_def(cell.id).cost) * clampf(float(cell.hp) / maxf(1.0, float(cell.max)), 0.0, 1.0)
-	return int(v * TOW_VALUE) + w.scrap
+	return int(v * TOW_VALUE * (1.5 if crane else 1.0)) + w.scrap
 
 
 func _salvage_tow(p: int, s: SimShip) -> void:
@@ -690,7 +705,7 @@ func _salvage_tow(p: int, s: SimShip) -> void:
 	s.tow = -1
 	if w == null or not w.alive:
 		return
-	var value := salvage_value(w)
+	var value := salvage_value(w, "crane" in upgrades)
 	s.scrap += value
 	totals.scrap += value
 	var part := ""
@@ -1667,7 +1682,8 @@ func profile() -> Dictionary:
 		"boss_level": boss_level, "boss_x": boss_pos.x, "boss_y": boss_pos.y,
 		"boss_wait": maxi(boss_return - tick, 0) if boss_return >= 0 else -1,
 		"aces_dead": aces_dead.duplicate(), "contract": contract.duplicate(), "contracts_done": contracts_done,
-		"contract_skips": contract_skips, "forts_dead": forts_dead.duplicate(), "license": license}
+		"contract_skips": contract_skips, "forts_dead": forts_dead.duplicate(), "license": license,
+		"upgrades": upgrades.duplicate()}
 
 
 func load_profile(p: Dictionary) -> void:
@@ -1690,6 +1706,10 @@ func load_profile(p: Dictionary) -> void:
 	contracts_done = int(p.get("contracts_done", 0))
 	contract_skips = int(p.get("contract_skips", 0))
 	license = clampi(int(p.get("license", 0)), 0, LICENSE_CELLS.size() - 1)
+	upgrades.clear()
+	for ug in p.get("upgrades", []):
+		if UPGRADES.has(str(ug)) and not (str(ug) in upgrades):
+			upgrades.append(str(ug))
 	forts_dead.clear()
 	for f in p.get("forts_dead", []):
 		forts_dead.append(str(f))
@@ -1727,6 +1747,7 @@ func state_hash() -> String:
 	buf.append(float(contracts_done + contract_skips * 1000))
 	buf.append(float(forts_dead.size()))
 	buf.append(float(license))
+	buf.append(float(upgrades.size()))
 	buf.append(float(distress_next))
 	buf.append(float(wave * 100 + lives))
 	buf.append(float(wave_next))

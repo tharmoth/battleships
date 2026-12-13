@@ -8,6 +8,7 @@ signal menu_requested
 signal slots_changed(slots: Array)
 signal skip_job_requested
 signal license_requested
+signal upgrade_requested(id: String)
 signal paint_requested(paint: int)
 
 const SLOTS := 3
@@ -29,6 +30,7 @@ var goal_label: Label
 var job_label: RichTextLabel
 var job_button: Button
 var license_button: Button
+var upgrade_button: Button
 ## Saved designs (Arrays of [x, y, id], or empty).
 var slots: Array = [[], [], []]
 var slot_row: HBoxContainer
@@ -144,6 +146,8 @@ func _ready() -> void:
 	rv.add_child(paint_button)
 	license_button = UiTheme.button("", func(): license_requested.emit(), 13)
 	rv.add_child(license_button)
+	upgrade_button = UiTheme.button("", _buy_upgrade, 13)
+	rv.add_child(upgrade_button)
 	job_label = RichTextLabel.new()
 	job_label.bbcode_enabled = true
 	job_label.fit_content = true
@@ -201,6 +205,32 @@ func open(w: SimWorld, player: int, saved: Array = []) -> void:
 
 func set_goal(text: String) -> void:
 	goal_label.text = ("GOAL: " + text) if text != "" else ""
+
+
+## The cheapest station upgrade not yet bought, or "".
+func _next_upgrade() -> String:
+	for id in SimWorld.UPGRADE_ORDER:
+		if not (id in world.upgrades):
+			return id
+	return ""
+
+
+func _buy_upgrade() -> void:
+	var id := _next_upgrade()
+	if id != "":
+		upgrade_requested.emit(id)
+
+
+func _refresh_upgrade() -> void:
+	var id := _next_upgrade()
+	# Shown once the bank could nearly pay for it, so it doesn't clutter the early game.
+	upgrade_button.visible = id != "" and not world.arena and (not world.upgrades.is_empty() or world.bank >= int(SimWorld.UPGRADES[id].cost) * 6 / 10)
+	if not upgrade_button.visible:
+		return
+	var u: Dictionary = SimWorld.UPGRADES[id]
+	upgrade_button.text = "Station: %s  ·  %d scrap" % [u.name, int(u.cost)]
+	upgrade_button.tooltip_text = u.desc
+	upgrade_button.disabled = world.bank < int(u.cost)
 
 
 func _refresh_license() -> void:
@@ -472,6 +502,7 @@ func _refresh() -> void:
 	stats_label.text = "\n".join(lines)
 	_refresh_job()
 	_refresh_license()
+	_refresh_upgrade()
 	launch_button.disabled = not errs.is_empty() or diff > world.bank
 	var label := "LAUNCH  [Space]"
 	if diff > 0 and diff <= world.bank:
