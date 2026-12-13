@@ -34,6 +34,8 @@ func _ready() -> void:
 	sounds["alarm"] = _make(0.8, func(t, i): return _sq(TAU * (440.0 if fmod(t, 0.2) < 0.1 else 330.0) * t) * 0.15 * _env(t, 0.8, 1.5))
 	sounds["radio"] = _make(0.16, func(t, i): return _noise(i) * 0.18 * _env(t, 0.16, 18.0) + (sin(TAU * 1250.0 * t) * 0.14 if t > 0.1 else 0.0))
 	_make_engine()
+	# A hull-on-hull clang: a dull thud with a short metallic ring.
+	sounds["clang"] = _make(0.45, func(t, i): return (_lp_noise(i, 0.3) * 0.7 * _env(t, 0.45, 30.0) + sin(TAU * 170.0 * t) * 0.35 * _env(t, 0.45, 9.0) + sin(TAU * 433.0 * t) * 0.15 * _env(t, 0.45, 12.0)))
 	sounds["denied"] = _make(0.25, func(t, i): return _sq(TAU * 140.0 * t) * 0.2 * _env(t, 0.25, 6.0))
 
 
@@ -186,6 +188,8 @@ func on_event(e: Dictionary, listener: Vector2, my: SimShip) -> void:
 				play("boom", vol - 3.0, 1.3 - minf(size, 1.0) * 0.3, 0.05)
 		"pickup":
 			play("pickup", -10.0, 1.0 + randf() * 0.3, 0.03)
+		"bump":
+			play("clang", vol - (0.0 if mine else 4.0), 0.9, 0.15)
 		"blueprint":
 			play("blueprint", -2.0, 1.0, 0.5)
 		"dock":
