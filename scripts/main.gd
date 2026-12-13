@@ -558,7 +558,7 @@ func _after_step() -> void:
 	if goals != null and goals.update(world, me):
 		hud.goal_flash = 1.5
 		hud.message("Goal complete!", UiTheme.GOLD, 3.0)
-		shipyard.set_goal(goals.text())
+		shipyard.set_goal(goals.text(world))
 		sfx.play("blueprint", -8.0, 1.3)
 		_save()
 	var s := world.player_ship(me)
@@ -567,6 +567,9 @@ func _after_step() -> void:
 		sfx.play("alarm", -6.0, 1.2, 1.0)
 	was_critical = critical
 	music.intensity = _threat(s)
+	# The shipyard's goal line counts down to the next Dreadnought.
+	if frames % 30 == 0 and goals != null and world.players[me].state == "docked":
+		shipyard.set_goal(goals.text(world))
 
 
 ## How hard the music should drive: enemies hunting this ship, more for the boss.
@@ -596,7 +599,7 @@ func _sync_screens(force := false) -> void:
 	if state == "docked":
 		shipyard.open(world, me, design_slots)
 		shipyard.set_notice("")
-		shipyard.set_goal(goals.text() if goals != null else "")
+		shipyard.set_goal(goals.text(world) if goals != null else "")
 		shipyard.show()
 		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	else:
@@ -630,7 +633,11 @@ func _handle_events(events: Array) -> void:
 				if e.player == me:
 					hud.message("Back at the station. Repairs are free.", UiTheme.ACCENT)
 			"boss":
-				hud.message("WARNING: Dreadnought detected.", Color(1.0, 0.55, 0.2), 6.0)
+				hud.message("WARNING: %s detected." % SimWorld.boss_name(int(e.get("level", 0))), Color(1.0, 0.55, 0.2), 6.0)
+			"boss_return":
+				hud.message("A %s has jumped in, %.0f km out. Its escorts are hungry." % [SimWorld.boss_name(int(e.level)), e.pos.length() / 1000.0], Color(1.0, 0.55, 0.2), 8.0)
+				sfx.play("alarm", -8.0, 0.8, 1.0)
+				_save()
 			"victory":
 				hud.victory_time = 0.0
 				_save()

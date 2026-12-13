@@ -77,22 +77,22 @@ func _draw() -> void:
 			draw_string(font, Vector2(x, y + 51), "no shield", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.5, 0.55, 0.65))
 		draw_string(font, Vector2(x, y + 76), "CARGO  %d scrap" % s.scrap, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.85, 0.35))
 	draw_string(font, Vector2(x, y + 98), "BANKED %d scrap" % world.bank, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.85, 0.9))
-	if goals != null and goals.text() != "":
+	if goals != null and goals.text(world) != "":
 		var gy := y + 120.0
-		var gt := goals.text()
+		var gt := goals.text(world)
 		var lines := _wrap(gt, 270.0, 13)
 		var h := 26.0 + lines.size() * 17.0
 		var glow := clampf(goal_flash, 0.0, 1.0)
 		draw_rect(Rect2(x - 8, gy, 300, h), Color(0.02, 0.04, 0.08, 0.7).lerp(Color(0.3, 0.25, 0.05, 0.8), glow))
 		draw_rect(Rect2(x - 8, gy, 300, h), Color(1.0, 0.85, 0.35, 0.35 + 0.5 * glow), false, 1.0)
-		draw_string(font, Vector2(x, gy + 17), "GOAL  %d / %d" % [goals.step + 1, Goals.STEPS.size()], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.85, 0.35, 0.8))
+		var head := "GOAL  %d / %d" % [goals.step + 1, Goals.STEPS.size()] if goals.step < Goals.STEPS.size() else "HUNT  ·  %d DREADNOUGHT%s DOWN" % [world.boss_level, "" if world.boss_level == 1 else "S"]
+		draw_string(font, Vector2(x, gy + 17), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.85, 0.35, 0.8))
 		for i in lines.size():
 			draw_string(font, Vector2(x, gy + 35 + i * 17), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.9, 0.95, 1.0))
 	# Location.
 	var pos := s.pos if s != null else Vector2.ZERO
 	var tier := SimWorld.tier_at(pos)
-	var danger := ["Low", "Guarded", "Moderate", "High", "Severe", "Extreme", "Lethal"]
-	var dname: String = danger[mini(int(tier), danger.size() - 1)]
+	var dname: String = SimWorld.DANGER[mini(int(tier), SimWorld.DANGER.size() - 1)]
 	var loc := "%.1f km from home   ·   Danger: %s" % [pos.length() / 1000.0, dname]
 	if pos.length() < SimWorld.SAFE_RADIUS:
 		loc = "Station space   ·   Safe"
@@ -141,8 +141,8 @@ func _draw() -> void:
 		_center_text(size.y - 40, hint, 14, Color(0.7, 0.8, 0.9, 0.8))
 	if victory_time >= 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.1, 0.08, 0, 0.3))
-		_center_text(size.y * 0.35, "DREADNOUGHT DESTROYED", 46, Color(1.0, 0.85, 0.35))
-		_center_text(size.y * 0.35 + 46, "The sector is yours, Captain. Keep flying: the deep still holds scrap and blueprints.", 17, Color(1, 0.95, 0.8))
+		_center_text(size.y * 0.35, SimWorld.boss_name(world.boss_level - 1).to_upper() + " DESTROYED", 46, Color(1.0, 0.85, 0.35))
+		_center_text(size.y * 0.35 + 46, "The sector is yours, Captain, for now. Something bigger heard that. Bank your scrap and refit.", 17, Color(1, 0.95, 0.8))
 		var tt: Dictionary = world.totals
 		var mins := int(world.tick / 3600)
 		var stats := "%d ships destroyed   ·   %d scrap salvaged   ·   %d blueprints   ·   %d ships lost   ·   %dh %02dm in this session" % [
@@ -253,7 +253,7 @@ func _draw_boss_bar(s: SimShip, size: Vector2) -> void:
 	var sm: float = boss.stats.get("shield", 0.0)
 	if sm > 0.0:
 		draw_rect(Rect2(p + Vector2(0, 11), Vector2(w * boss.shield / sm, 2)), Color(0.4, 0.7, 1.0))
-	_center_text(p.y + 30, "DREADNOUGHT", 14, Color(1.0, 0.6, 0.3))
+	_center_text(p.y + 30, boss.name.to_upper(), 14, Color(1.0, 0.6, 0.3))
 
 
 ## 0 when safe, rising to 1 as the bridge (or the whole ship) nears destruction.

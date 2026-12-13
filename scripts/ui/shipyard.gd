@@ -286,6 +286,13 @@ func _refresh() -> void:
 	if st.shield > 0.0:
 		lines.append("Shield      %.0f" % st.shield)
 	lines.append("Firepower   %.0f dps" % st.dps)
+	var cost := ShipDesign.cost(d)
+	var fit := SimWorld.fit_tier(cost)
+	var fcols := ["88ff99", "b8ff88", "e6f07a", "ffd95a", "ffaa55", "ff7766", "ff5577"]
+	var fit_text := "[color=#%s]%s space[/color]" % [fcols[fit], SimWorld.DANGER[fit]]
+	if cost >= 900:
+		fit_text += "  ·  [color=#ff9a4d]Dreadnought[/color]"
+	lines.append("Fit for     " + fit_text)
 	lines.append("")
 	lines.append("Banked scrap  [color=#ffd95a]%d[/color]" % world.bank)
 	if diff > 0:

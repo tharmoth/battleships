@@ -23,8 +23,18 @@ func update(w: SimWorld, me: int) -> bool:
 	return step != before
 
 
-func text() -> String:
-	return STEPS[step] if step < STEPS.size() else ""
+## The current goal. Once the list is done, the world (if given) supplies the next hunt.
+func text(w: SimWorld = null) -> String:
+	if step < STEPS.size():
+		return STEPS[step]
+	if w == null:
+		return ""
+	if w.boss_defeated and w.boss_return >= 0:
+		var secs := maxi(int((w.boss_return - w.tick) / SimWorld.TICK_RATE), 0)
+		return "A bigger Dreadnought is coming: %d:%02d. Refit while you can." % [secs / 60, secs % 60]
+	if not w.boss_defeated:
+		return "Hunt the %s (???), %.0f km out" % [SimWorld.boss_name(w.boss_level), w.boss_pos.length() / 1000.0]
+	return ""
 
 
 func _done(i: int, w: SimWorld, me: int) -> bool:
@@ -43,5 +53,5 @@ func _done(i: int, w: SimWorld, me: int) -> bool:
 		4:
 			return w.unlocks.size() > Parts.starting_unlocks().size()
 		5:
-			return w.boss_defeated
+			return w.boss_defeated or w.boss_level > 0
 	return true

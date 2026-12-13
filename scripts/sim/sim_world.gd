@@ -16,6 +16,8 @@ const STATION_GUN_RANGE := 820.0
 ## Every TIER_DIST units beyond the safe zone the enemies get one tier tougher.
 const TIER_DIST := 1700.0
 const BOSS_DIST := 9000.0
+## How long after a Dreadnought dies before the next one arrives.
+const BOSS_RETURN_TIME := 150.0
 ## Capital-ship plating on the Dreadnought's parts, and how hard its guns hit
 ## (variables so balance tools can sweep them).
 var boss_plating := 1.3
@@ -60,6 +62,10 @@ var unlocks: Array = []
 var boss_defeated: bool = false
 var boss_id: int = -1
 var boss_pos := Vector2.ZERO
+## Dreadnoughts destroyed so far; each one sends a bigger one, farther out.
+var boss_level: int = 0
+## The tick the next Dreadnought jumps in (-1: none on the way).
+var boss_return: int = -1
 var sectors: Dictionary = {}
 var next_id: int = 1
 var station_cd: float = 0.0
@@ -101,6 +107,22 @@ func get_ship(id: int) -> SimShip:
 ## Danger tier at a point: 0 near home, rising with distance.
 static func tier_at(p: Vector2) -> float:
 	return maxf(0.0, p.length() - SAFE_RADIUS) / TIER_DIST
+
+
+const DANGER := ["Low", "Guarded", "Moderate", "High", "Severe", "Extreme", "Lethal"]
+
+
+## What a typical raider at this tier is built from (in scrap).
+static func enemy_budget(tier: float) -> float:
+	return 25.0 + tier * 35.0 + tier * tier * 6.0
+
+
+## The deepest danger band a ship of this cost can hold its own in (a pair of locals).
+static func fit_tier(cost: int) -> int:
+	var t := 0
+	while t < DANGER.size() - 1 and enemy_budget(float(t + 1)) * 1.4 <= float(cost):
+		t += 1
+	return t
 
 
 # ---------------------------------------------------------------- the step
@@ -624,7 +646,7 @@ func _damage_cell(o: SimShip, c: Vector2i, dmg: float, kind: String, source: int
 	if o.team == 0:
 		dmg *= DIFF_DAMAGE[clampi(difficulty, 0, 2)]
 		if source == boss_id and source != -1:
-			dmg *= boss_damage
+			dmg *= boss_damage * (1.0 + 0.08 * float(boss_level))
 	if o.team == 1 and o.ai.get("target", -1) == -1:
 		var src := get_ship(source)
 		if src != null and src.team == 0:
@@ -730,7 +752,9 @@ func _kill(s: SimShip) -> void:
 		if s.id == boss_id:
 			boss_defeated = true
 			boss_id = -1
-			events.append({"t": "victory", "pos": s.pos})
+			boss_level += 1
+			boss_return = tick + int(BOSS_RETURN_TIME * TICK_RATE)
+			events.append({"t": "victory", "pos": s.pos, "level": boss_level})
 	else:
 		totals.deaths += 1
 		if s.owner >= 0:
@@ -964,6 +988,9 @@ func _manage_sectors() -> void:
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
 				_ensure_sector(sc + Vector2i(dx, dy))
+	# A new Dreadnought jumps in some time after the last one fell.
+	if boss_defeated and boss_return >= 0 and tick >= boss_return:
+		_next_boss()
 	# The boss waits far out.
 	if not boss_defeated and boss_id == -1:
 		for a in anchors:
@@ -1049,7 +1076,7 @@ func _ensure_sector(sc: Vector2i) -> void:
 	var faction := faction_at(sc)
 	for i in n:
 		var role := "hauler" if srng.chance(0.12) else "raider"
-		var budget := int((25.0 + tier * 35.0 + tier * tier * 6.0) * srng.range_f(0.85, 1.15))
+		var budget := int(enemy_budget(tier) * srng.range_f(0.85, 1.15))
 		if role == "hauler":
 			budget = int(budget * 0.8)
 		var design := EnemyDesigner.build(srng, budget, tier, role, faction)
@@ -1101,24 +1128,46 @@ func _pick_blueprint(srng: SimRng, design: Dictionary, tier: float, role: String
 
 
 func _spawn_boss() -> void:
-	var srng := SimRng.new(SimRng.hash3(seed_value, 777, 777))
+	var srng := SimRng.new(SimRng.hash3(seed_value, 777, 777 + boss_level))
 	var s := _spawn_enemy(EnemyDesigner.dreadnought(), boss_pos, "boss", 6.0, Vector2i(999999, 999999))
-	s.name = "Dreadnought"
-	# Capital-ship plating: every part is much tougher than its small-ship version.
+	s.name = boss_name(boss_level)
+	# Capital-ship plating: every part is much tougher than its small-ship version,
+	# and each new Dreadnought is tougher than the last.
+	var plating := boss_plating * (1.0 + 0.25 * float(boss_level))
 	for c in s.cells:
-		s.cells[c].hp = float(s.cells[c].hp) * boss_plating
-		s.cells[c].max = float(s.cells[c].max) * boss_plating
+		s.cells[c].hp = float(s.cells[c].hp) * plating
+		s.cells[c].max = float(s.cells[c].max) * plating
 	s.ai.pref = 420.0
-	s.scrap = 500
-	# Big guns are slow to track: aim like a mid-tier crew.
-	s.tier = 3.0
+	s.scrap = 500 + 300 * boss_level
+	# Big guns are slow to track: aim like a mid-tier crew (sharper every time).
+	s.tier = 3.0 + 0.2 * float(boss_level)
 	boss_id = s.id
-	for i in 2:
-		var ed := EnemyDesigner.build(srng, 110, 3.0, "raider", "bastion")
-		var e := _spawn_enemy(ed, boss_pos + Vector2(-320.0 + 640.0 * i, 260.0), "escort", 4.0, Vector2i(999999, 999999))
+	var escorts := mini(2 + (boss_level + 1) / 2, 4)
+	for i in escorts:
+		var ed := EnemyDesigner.build(srng, 110 + 25 * boss_level, 3.0 + 0.5 * float(boss_level), "raider", "bastion")
+		var at := boss_pos + VMath.rotate(Vector2(0, 300), -0.9 + 1.8 * float(i) / float(maxi(escorts - 1, 1)))
+		var e := _spawn_enemy(ed, at, "escort", 4.0, Vector2i(999999, 999999))
 		e.faction = "bastion"
 		e.home = boss_pos
-	events.append({"t": "boss", "pos": boss_pos})
+	events.append({"t": "boss", "pos": boss_pos, "level": boss_level})
+
+
+## "Dreadnought", then "Dreadnought Mk II", "Mk III"...
+static func boss_name(level: int) -> String:
+	if level <= 0:
+		return "Dreadnought"
+	var numerals := ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+	return "Dreadnought Mk " + (numerals[level] if level < numerals.size() else str(level + 1))
+
+
+## Picks where the next, bigger Dreadnought waits: farther out, somewhere new.
+func _next_boss() -> void:
+	boss_return = -1
+	boss_defeated = false
+	var angle := float(SimRng.hash3(seed_value ^ 0xB055, boss_level, 1) % 6283) / 1000.0
+	var dist := BOSS_DIST * minf(1.0 + 0.22 * float(boss_level), 2.2)
+	boss_pos = VMath.rotate(Vector2(0, -1), angle) * dist
+	events.append({"t": "boss_return", "pos": boss_pos, "level": boss_level})
 
 
 # ---------------------------------------------------------------- saving and checking
@@ -1129,7 +1178,9 @@ func profile() -> Dictionary:
 	for pl in players:
 		designs.append(ShipDesign.to_array(pl.design))
 	return {"seed": seed_value, "bank": bank, "unlocks": unlocks.duplicate(),
-		"boss_defeated": boss_defeated, "designs": designs, "totals": totals.duplicate(), "difficulty": difficulty}
+		"boss_defeated": boss_defeated, "designs": designs, "totals": totals.duplicate(), "difficulty": difficulty,
+		"boss_level": boss_level, "boss_x": boss_pos.x, "boss_y": boss_pos.y,
+		"boss_wait": maxi(boss_return - tick, 0) if boss_return >= 0 else -1}
 
 
 func load_profile(p: Dictionary) -> void:
@@ -1140,6 +1191,11 @@ func load_profile(p: Dictionary) -> void:
 		if Parts.DEFS.has(str(id)) and not (str(id) in unlocks):
 			unlocks.append(str(id))
 	boss_defeated = bool(p.get("boss_defeated", false))
+	boss_level = int(p.get("boss_level", 1 if boss_defeated else 0))
+	if p.has("boss_x"):
+		boss_pos = Vector2(float(p.boss_x), float(p.boss_y))
+	var wait := int(p.get("boss_wait", int(BOSS_RETURN_TIME * TICK_RATE) if boss_defeated else -1))
+	boss_return = tick + wait if wait >= 0 and boss_defeated else -1
 	difficulty = clampi(int(p.get("difficulty", 1)), 0, 2)
 	var designs: Array = p.get("designs", [])
 	for i in mini(designs.size(), players.size()):
@@ -1158,6 +1214,8 @@ func state_hash() -> String:
 	buf.append(float(bank))
 	buf.append(float(next_id))
 	buf.append(float(difficulty))
+	buf.append(float(boss_level))
+	buf.append(float(boss_return))
 	for s in ships:
 		buf.append(float(s.id))
 		buf.append(s.pos.x)

@@ -3,10 +3,11 @@
 Build a warship out of parts, fly it into the dark, and shoot other ships apart one
 part at a time. Every part you knock off is scrap. Haul the scrap home, dock, and
 rebuild a bigger ship. The farther you fly from the station, the tougher (and richer)
-it gets. A Dreadnought waits about 9 km out. Kill it to win the campaign.
+it gets. A Dreadnought waits about 9 km out. Kill it to win the campaign, and then
+the next, bigger one.
 
-Made with Godot 4.7 in GDScript. It runs on the desktop and in the browser. Up to
-four captains can play together online.
+Made with Godot 4.7 in GDScript. It runs on the desktop and in the browser, on phones
+and tablets too. Up to four captains can play together online.
 
 ## Playing
 
@@ -21,6 +22,12 @@ four captains can play together online.
 | Star map | Tab | Back |
 | Zoom | Mouse wheel | |
 | Mute | F2 | |
+
+**On a touchscreen**, the controls appear on your first touch. Put your left thumb
+anywhere on the left half of the screen to fly, and your right thumb on the right
+half to aim and fire. Buttons for boost, map and pause sit at the right edge, and a
+**Dock** button appears inside the station ring. In the shipyard, tap to place a part
+and tap a placed part of the same kind to remove it. Turn the phone sideways.
 
 The title and pause menus also offer:
 
@@ -62,6 +69,10 @@ On your first campaign, a **Goal** panel walks you through these steps.
   the horizon as you get close. It's meant to take a big, well-built ship. Bring
   armour, energy and plenty of guns, use rocks for cover, and fall back when you
   need to.
+- **After the Dreadnought**, a bigger one (Mk II, then Mk III and on) jumps in two
+  and a half minutes later, farther out. Each has thicker plating, harder-hitting
+  guns, more escorts and a bigger payout. The Goal panel counts down to its arrival
+  and then points the way.
 
 **Ship rules.** You need exactly one bridge and at least one engine. Every part must
 connect to the bridge. Each engine needs an empty cell behind it for its exhaust. The
@@ -95,6 +106,11 @@ flies a separate ship.
 3. One player picks **Host a room** and reads out the four-letter code. The others
    type the code and press **Join**.
 4. The host presses **Start game**. The host's saved campaign is the one that gets played.
+
+In the browser, the host can press **L** in the lobby to copy an invite link. Opening
+it joins the room straight away. The link is the page address plus `?room=CODE`, and
+`&relay=wss://...` when the relay isn't the default. When the page is served from a
+real host name, the default relay is port 8765 on that same host.
 
 The game runs in deterministic lockstep: every client simulates the same world from
 the same inputs. Clients check a hash of the world every second and warn if it ever
@@ -134,6 +150,7 @@ Or open `project.godot` in the editor and press F5.
 - `--pos=x,y`: start at a given position.
 - `--seed=N`: use a fixed world seed.
 - `--map`: open the star map after launch.
+- `--near-boss`: start 1 km from the Dreadnought.
 - `--hurt`: start with every part at a quarter of its health.
 - `--shot=file.png --shot-frame=N`: save a screenshot at frame N, then quit.
 
@@ -192,8 +209,11 @@ and 40.
 godot --headless --path . --script res://tools/boss_duel.gd -- battleship 8
 ```
 
-This pits hand-designed ships (`gunboat`, `battleship`, `dreadnought_hunter`) against
-the Dreadnought over several seeds and reports wins and losses.
+This pits hand-designed ships (`gunboat`, `battleship`, `maxed`, `dreadnought_hunter`)
+against the Dreadnought over several seeds. It reports wins, losses, average win time
+and how long each simulation step took. Add `--level=1` to fight the Mk II, or
+`--plating=` and `--damage=` to try other tuning. The current tuning (plating ×1.3,
+damage ×0.8) lets the 1000-scrap `maxed` design win about five fights in six.
 
 ```bash
 godot --headless --path . --script res://tools/net_smoke.gd

@@ -289,6 +289,39 @@ func test_rock_fields_never_stack_on_revisit() -> void:
 		seen[key] = true
 
 
+func test_each_dreadnought_sends_a_bigger_one() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var first_pos := w.boss_pos
+	w._spawn_boss()
+	var boss := w.get_ship(w.boss_id)
+	var hp1: float = boss.cells.values()[0].max
+	w._kill(boss)
+	w._remove_ship(boss)
+	check(w.boss_defeated, "the first one is down")
+	check_eq(w.boss_level, 1)
+	check(w.boss_return > w.tick, "the next one is on its way")
+	# A save taken now keeps the countdown and the tally.
+	var again := SimWorld.new(1234)
+	again.add_player("Tester")
+	again.load_profile(w.profile())
+	check_eq(again.boss_level, 1)
+	check(again.boss_return > 0, "the countdown survives a save")
+	w.tick = w.boss_return
+	w._manage_sectors()
+	check(not w.boss_defeated, "a new Dreadnought is out there")
+	check(w.boss_pos.length() > first_pos.length() + 1000.0, "farther out: %.0f" % w.boss_pos.length())
+	w._spawn_boss()
+	var mk2 := w.get_ship(w.boss_id)
+	check_eq(mk2.name, "Dreadnought Mk II")
+	check(float(mk2.cells.values()[0].max) > hp1 * 1.2, "with thicker plating")
+	var escorts := 0
+	for o in w.ships:
+		if o.kind == "escort" and o.home == w.boss_pos:
+			escorts += 1
+	check_eq(escorts, 3, "and more escorts: %d" % escorts)
+
+
 func test_derelicts_drift_harmlessly() -> void:
 	var w := _world()
 	var found: SimShip = null

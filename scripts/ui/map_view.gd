@@ -3,7 +3,7 @@
 class_name MapView
 extends Control
 
-const DANGER := ["Low", "Guarded", "Moderate", "High", "Severe", "Extreme", "Lethal"]
+const DANGER := SimWorld.DANGER
 
 var world: SimWorld
 var me: int = 0
@@ -66,7 +66,7 @@ func _draw() -> void:
 	var bp := c + world.boss_pos * k
 	if world.boss_defeated:
 		draw_arc(bp, 7.0, 0.0, TAU, 16, Color(0.6, 0.6, 0.6), 1.5)
-		draw_string(font, bp + Vector2(10, 4), "Dreadnought (destroyed)", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.6, 0.6, 0.6))
+		draw_string(font, bp + Vector2(10, 4), SimWorld.boss_name(world.boss_level - 1) + " (destroyed)", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.6, 0.6, 0.6))
 	else:
 		var pulse := 0.6 + 0.4 * sin(t * 4.0)
 		draw_arc(bp, 8.0 + 3.0 * pulse, 0.0, TAU, 20, Color(1.0, 0.55, 0.2, pulse), 2.0)

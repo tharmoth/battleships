@@ -56,6 +56,8 @@ func _init() -> void:
 			plating = float(a.substr(10))
 		elif a.begins_with("--damage="):
 			bdamage = float(a.substr(9))
+		elif a.begins_with("--level="):
+			level = int(a.substr(8))
 	var first := int(args[2]) if args.size() > 2 and args[2].is_valid_int() else 1
 	var design := EnemyDesigner.from_rows(DESIGNS[which])
 	var errs := ShipDesign.errors(design)
@@ -75,14 +77,19 @@ func _init() -> void:
 	for x in win_times:
 		avg += x / win_times.size()
 	print("%s won %d / %d (average win %.0f s)" % [which, wins, seeds, avg])
+	print("sim step: average %.2f ms, worst %.2f ms" % [step_total / 1000.0 / maxf(step_count, 1), step_max / 1000.0])
 	quit()
 
 
 var verbose := false
 var win_times: Array = []
 var plating := -1.0
+var level := 0
 var bdamage := -1.0
 var dmg_by := {}
+var step_total := 0
+var step_count := 0
+var step_max := 0
 
 
 func _duel(design: Dictionary, sd: int) -> String:
@@ -92,6 +99,7 @@ func _duel(design: Dictionary, sd: int) -> String:
 	if bdamage > 0.0:
 		w.boss_damage = bdamage
 	w.add_player("Duelist")
+	w.boss_level = level
 	w.unlocks = Parts.ORDER.duplicate()
 	w.bank = 99999
 	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(design)}])
@@ -103,7 +111,12 @@ func _duel(design: Dictionary, sd: int) -> String:
 		if s == null:
 			var boss := w.get_ship(w.boss_id)
 			return "LOSS at %.0f s, boss %d%% parts" % [i / 60.0, int(100.0 * boss.cells.size() / 169.0) if boss else -1]
+		var t0 := Time.get_ticks_usec()
 		w.step([_pilot(w, s)])
+		var dt := Time.get_ticks_usec() - t0
+		step_total += dt
+		step_count += 1
+		step_max = maxi(step_max, dt)
 		if verbose:
 			for e in w.events:
 				if e.t == "hit" and e.get("ship", -1) == w.boss_id:
