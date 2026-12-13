@@ -153,7 +153,7 @@ func _nearest_pickup(w: SimWorld, s: SimShip, r: float) -> SimPickup:
 # ---------------------------------------------------------------- refitting
 
 const CANDIDATES := ["cannon", "reactor", "engine", "armor", "hull", "laser", "missile", "railgun", "rocket", "tracker",
-	"shield", "flak", "pdc", "battery", "gyro", "repair"]
+	"shield", "flak", "pdc", "battery", "gyro", "repair", "ion", "plate", "fusion"]
 
 
 ## A rough number for how good a design is in a fight.

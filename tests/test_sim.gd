@@ -778,3 +778,30 @@ func test_raider_carriers_launch_drones_in_a_fight() -> void:
 	if foe != null:
 		check_eq(foe.team, 1, "on the raiders' side")
 		check_eq(foe.target_id, me.id, "going for the captain")
+
+
+func test_ion_bolts_strip_shields_and_drain_energy() -> void:
+	var w := _world()
+	var d := EnemyDesigner.build(SimRng.new(3), 60, 1.0, "raider")
+	var foe := w._spawn_enemy(d, Vector2(5000, 0), "raider", 1.0, Vector2i(2, 0))
+	foe.shield = 40.0
+	foe.energy = 30.0
+	var c: Vector2i = foe.cells.keys()[0]
+	var hp0 := float(foe.cells[c].hp)
+	w._damage_cell(foe, c, 7.0, "ion", -1, foe.pos)
+	check_near(foe.shield, 12.0, 0.01, "four times the damage to shields")
+	check(foe.energy < 30.0, "drains energy")
+	check_near(float(foe.cells[c].hp), hp0, 0.01, "the shield took it all")
+	foe.shield = 10.0
+	w._damage_cell(foe, c, 7.0, "ion", -1, foe.pos)
+	check_near(foe.shield, 0.0, 0.01)
+	check(float(foe.cells[c].hp) < hp0, "the rest gets through")
+
+
+func test_deep_parts_are_valid_and_found_deep() -> void:
+	for id in ["plate", "fusion", "ion"]:
+		check(Parts.DEFS.has(id) and id in Parts.ORDER, id)
+		check(id in EnemyDesigner.parts_for_tier(5.0), "%s shows up on deep raiders" % id)
+		check(not (id in EnemyDesigner.parts_for_tier(2.0)), "but not near home")
+	var st := ShipDesign.stats({Vector2i(0, 0): "bridge", Vector2i(0, 1): "fusion"})
+	check(float(st.gen) > 25.0, "a fusion core makes a lot of energy")

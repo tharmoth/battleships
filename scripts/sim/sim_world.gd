@@ -741,6 +741,17 @@ func _damage_cell(o: SimShip, c: Vector2i, dmg: float, kind: String, source: int
 				if m.alive and m.team == 1 and m.sector == o.sector and m.kind != "hauler" and m.ai.get("target", -1) == -1 \
 						and (m.pos - o.pos).length_squared() < 1100.0 * 1100.0:
 					m.ai["target"] = source
+	if kind == "ion":
+		# Ion bolts drain the target's batteries and are four times as hard on shields.
+		o.energy = maxf(0.0, o.energy - dmg * 0.8)
+		if o.shield > 0.0:
+			var hit := minf(o.shield, dmg * 4.0)
+			o.shield -= hit
+			dmg -= hit / 4.0
+			o.shield_wait = 2.5
+			events.append({"t": "shield", "pos": at, "ship": o.id})
+			if dmg <= 0.001:
+				return
 	if o.shield > 0.0:
 		var absorb := minf(o.shield, dmg)
 		o.shield -= absorb

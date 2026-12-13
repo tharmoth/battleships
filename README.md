@@ -108,6 +108,7 @@ Ships turn more slowly as they get heavier, so gyros help.
 | Reactor, Battery | Energy generation and storage. A reactor explodes when destroyed. |
 | Cannon, Flak, Laser | Guns that track your aim. Flak fires a spread; lasers hit instantly. |
 | Rocket Pod | Unguided rockets: slow, hard-hitting, with a small blast. |
+| Ion Cannon | Bolts that do four times the damage to shields and drain the target's energy. Weak against bare hull. |
 | Missile | Homing missiles with splash damage. |
 | Railgun | A slow-turning, energy-hungry gun with the longest reach. Its slug punches through up to three parts in a line. Found deep. |
 | PDC | Shoots down incoming missiles on its own. |
@@ -116,6 +117,8 @@ Ships turn more slowly as they get heavier, so gyros help.
 | Repair | Slowly repairs damaged parts during a sortie. |
 | Antenna | Each one (up to three) lets you zoom out farther and stretches the radar. |
 | Tracker | Every turret turns 40% faster (up to three trackers). |
+| Heavy Plate | Deep-space armour: twice Armor's hit points, blunts most kinetic damage, very heavy. |
+| Fusion Core | Nearly three reactors' worth of energy in one cell, with a much bigger explosion. |
 | Drone Bay | Launches a small escort drone that guards you and attacks nearby raiders. A lost drone is rebuilt after 8 seconds. Up to four bays. Some deep raiders fly carriers too. |
 
 The campaign saves itself whenever you dock. The shipyard keeps three design slots.
@@ -178,6 +181,7 @@ Or open `project.godot` in the editor and press F5.
 - `--near-boss`: start 1 km from the Dreadnought.
 - `--near-ace`: start next to the first wanted ace's lair.
 - `--job=kind`: re-roll the station job until it is `kills`, `rocks`, `beacon` or `ace`.
+- `--deep-parts`: with `--launch`, fly a starter ship fitted with a fusion core, ion cannons and heavy plate.
 - `--near-fort`: start next to the nearest outpost.
 - `--near-job`: start near the survey beacon (with `--job=beacon`).
 - `--drones`: with `--launch`, add two drone bays to the starter ship.

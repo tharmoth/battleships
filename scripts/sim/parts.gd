@@ -144,6 +144,23 @@ const DEFS := {
 		"color": Color(1.0, 0.95, 0.5), "start": false,
 		"desc": "Fire control: every turret on the ship turns 40% faster (up to three trackers).",
 	},
+	"plate": {
+		"name": "Heavy Plate", "cost": 30, "mass": 7.0, "hp": 120, "armor": 0.7,
+		"color": Color(0.85, 0.6, 0.45), "start": false,
+		"desc": "Capital-ship armour: twice the hit points of Armor and blunts most of a cannon round. Very heavy. Found deep.",
+	},
+	"fusion": {
+		"name": "Fusion Core", "cost": 70, "mass": 5.5, "hp": 45, "gen": 24.0, "cap": 30.0, "explode": [80.0, 30.0],
+		"color": Color(0.6, 1.0, 0.95), "start": false,
+		"desc": "Makes as much energy as nearly three reactors. Goes up with a much bigger bang. Found deep.",
+	},
+	"ion": {
+		"name": "Ion Cannon", "cost": 30, "mass": 2.2, "hp": 16,
+		"weapon": {"kind": "ion", "cooldown": 0.7, "damage": 7.0, "speed": 900.0, "ttl": 0.8,
+			"spread": 0.02, "energy": 3.5, "range": 700.0, "turn": 4.0},
+		"color": Color(0.45, 0.75, 1.0), "start": false,
+		"desc": "Charged bolts that tear through shields (four times the damage) and drain the target's energy. Weak against bare hull.",
+	},
 	"cargo": {
 		"name": "Cargo Pod", "cost": 8, "mass": 2.0, "hp": 26,
 		"color": Color(0.6, 0.5, 0.35), "start": false, "hidden": true,
@@ -153,8 +170,8 @@ const DEFS := {
 
 ## The order parts appear in the shipyard palette.
 const ORDER := ["bridge", "hull", "armor", "engine", "gyro", "reactor", "battery",
-	"cannon", "flak", "laser", "rocket", "missile", "railgun", "pdc", "shield", "tractor", "repair",
-	"drone_bay", "antenna", "tracker"]
+	"cannon", "flak", "laser", "rocket", "ion", "missile", "railgun", "pdc", "shield", "tractor", "repair",
+	"drone_bay", "antenna", "tracker", "plate", "fusion"]
 
 ## Parts unlocked at the start of a new campaign.
 static func starting_unlocks() -> Array:

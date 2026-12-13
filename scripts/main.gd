@@ -182,6 +182,16 @@ func _debug_args() -> void:
 				world.unlocks = Parts.ORDER.duplicate()
 				world.bank = maxi(world.bank, 200)
 				ld = ShipDesign.to_array(dd)
+			if "--deep-parts" in args:
+				var dd := ShipDesign.starter()
+				dd[Vector2i(0, -2)] = "fusion"
+				dd[Vector2i(-1, -2)] = "ion"
+				dd[Vector2i(1, -2)] = "ion"
+				dd[Vector2i(-2, 0)] = "plate"
+				dd[Vector2i(2, 0)] = "plate"
+				world.unlocks = Parts.ORDER.duplicate()
+				world.bank = maxi(world.bank, 400)
+				ld = ShipDesign.to_array(dd)
 			pending_actions.append({"type": "launch", "player": me, "design": ld})
 		if "--near-boss" in args:
 			_debug_pos = world.boss_pos - world.boss_pos.normalized() * 1000.0

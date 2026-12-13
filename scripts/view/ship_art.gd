@@ -56,6 +56,20 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 			ci.draw_rect(rect, base.lerp(col, 0.25))
 			ci.draw_rect(rect, col, false, 2.5 * s)
 			ci.draw_rect(rect.grow(-h * 0.45), Color(col, 0.5), false, 1.0)
+		"plate":
+			ci.draw_rect(rect, base.lerp(col, 0.35))
+			ci.draw_rect(rect, col, false, 3.0 * s)
+			ci.draw_rect(rect.grow(-h * 0.3), Color(col, 0.7), false, 1.5 * s)
+			for k in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				ci.draw_circle(c + k * h * 0.62, 1.4 * s, col.lightened(0.3))
+		"fusion":
+			ci.draw_rect(rect, base)
+			var fp := 0.7 + 0.3 * sin(t * 6.0 + c.x * 0.3)
+			ci.draw_circle(c, h * 0.85, Color(col, 0.18 * fp))
+			ci.draw_circle(c, h * 0.4, Color(1.0, 1.0, 1.0, 0.85 * fp))
+			ci.draw_arc(c, h * 0.7, t * 3.0, t * 3.0 + 2.0, 10, col, 2.0 * s)
+			ci.draw_arc(c, h * 0.7, t * 3.0 + PI, t * 3.0 + PI + 2.0, 10, col, 2.0 * s)
+			ci.draw_rect(rect, edge, false, 1.2 * s)
 		"cargo":
 			ci.draw_rect(rect, base.lerp(col, 0.3))
 			ci.draw_rect(rect, col, false, 1.5 * s)
@@ -168,6 +182,10 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 						ci.draw_circle(c + p * h * k + a * h * 0.95, 2.0 * s, col)
 					bx.append(bx[0])
 					ci.draw_polyline(bx, col, 1.5 * s)
+				"ion":
+					# A stubby emitter with a crackling tip.
+					ci.draw_line(c, c + a * h * 1.15, col, 3.5 * s)
+					ci.draw_circle(c + a * h * 1.2, 3.0 * s, Color(0.7, 0.9, 1.0, 0.6 + 0.4 * sin(t * 20.0 + c.x)))
 				"railgun":
 					# Twin rails with a charge coil between them.
 					for k in [-1.0, 1.0]:

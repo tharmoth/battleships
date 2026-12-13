@@ -112,6 +112,8 @@ func on_event(e: Dictionary, listener: Vector2, my: SimShip) -> void:
 					play("missile", vol - 3.0, 1.5, 0.06)
 				"rail":
 					play("rail", vol, 1.0, 0.08)
+				"ion":
+					play("laser", vol - 4.0, 0.6, 0.06)
 				"station":
 					play("station", vol - 6.0, 1.0, 0.1)
 		"laser":
