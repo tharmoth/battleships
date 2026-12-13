@@ -13,6 +13,8 @@ var t: float = 0.0
 var help_time: float = 14.0
 var victory_time: float = -1.0
 var hint := ""
+## The autopilot's status line, or "".
+var autopilot := ""
 var goals: Goals = null
 var goal_flash: float = 0.0
 ## Red at the screen edges when your ship is hit; fades fast.
@@ -193,6 +195,8 @@ func _draw() -> void:
 			_center_text(size.y - 120 + i * 22, lines[i], 15, Color(0.88, 0.86, 0.8, a))
 	if hint != "":
 		_center_text(size.y - 40, hint, 14, Color(0.7, 0.8, 0.9, 0.8))
+	if autopilot != "":
+		_center_text(size.y - 62, autopilot, 14, Color(0.6, 1.0, 0.75, 0.6 + 0.25 * sin(Time.get_ticks_msec() * 0.004)))
 	_draw_comms(size)
 	if victory_time >= 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.1, 0.08, 0, 0.3))

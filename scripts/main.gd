@@ -363,6 +363,8 @@ func _process(_d: float) -> void:
 		rr.faction = "scrappers"
 		rr.ai["target"] = rs.id
 		rr.ai["hunt"] = true
+	if frames == 70 and "--autopilot" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		_toggle_autopilot()
 	if frames == 60 and "--minelayer" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
 		var ms := world.player_ship(me)
 		var ml := world._spawn_enemy(EnemyDesigner.build(world.rng, 220, 2.4, "raider", "bastion"), ms.pos + Vector2(400, -200), "raider", 2.4, Vector2i(999, 999))
@@ -423,7 +425,7 @@ func _setup_input() -> void:
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"boost": [KEY_SHIFT], "dock": [KEY_E], "pause": [KEY_ESCAPE, KEY_P],
-		"fire_key": [KEY_SPACE], "mute": [KEY_F2], "map": [KEY_TAB], "ping": [KEY_Q], "cut_tow": [KEY_T],
+		"fire_key": [KEY_SPACE], "mute": [KEY_F2], "map": [KEY_TAB], "ping": [KEY_Q], "cut_tow": [KEY_T], "autopilot": [KEY_H],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -460,6 +462,9 @@ func _setup_input() -> void:
 	var yb := InputEventJoypadButton.new()
 	yb.button_index = JOY_BUTTON_Y
 	InputMap.action_add_event("cut_tow", yb)
+	var xb := InputEventJoypadButton.new()
+	xb.button_index = JOY_BUTTON_X
+	InputMap.action_add_event("autopilot", xb)
 	for pair in [["move_left", JOY_AXIS_LEFT_X, -1.0], ["move_right", JOY_AXIS_LEFT_X, 1.0],
 			["move_up", JOY_AXIS_LEFT_Y, -1.0], ["move_down", JOY_AXIS_LEFT_Y, 1.0]]:
 		var j := InputEventJoypadMotion.new()
@@ -502,6 +507,73 @@ func _local_input() -> Dictionary:
 	return inp
 
 
+# ---------------------------------------------------------------- autopilot
+
+## Flying itself to the map waypoint, or home (where it docks). It only ever steers
+## through the same inputs a captain would give, so online play is unaffected.
+var autopilot := false
+var auto_target := Vector2.ZERO
+var auto_home := true
+
+
+func _toggle_autopilot() -> void:
+	if autopilot:
+		_stop_autopilot("Autopilot off.")
+		return
+	if world == null or world.players[me].state != "flying" or mode != Mode.PLAYING:
+		return
+	autopilot = true
+	auto_home = map_view.waypoint == Vector2.INF
+	auto_target = Vector2.ZERO if auto_home else map_view.waypoint
+	hud.message("Autopilot engaged: %s. Move to take the helm." % ("heading home to dock" if auto_home else "flying to your waypoint"), UiTheme.ACCENT, 4.0)
+	sfx.play("blueprint", -14.0, 1.6)
+
+
+func _stop_autopilot(note: String) -> void:
+	autopilot = false
+	hud.autopilot = ""
+	if note != "":
+		hud.message(note, UiTheme.MUTED, 3.0)
+
+
+## Replaces the movement part of this frame's input while the autopilot flies.
+func _autopilot(inp: Dictionary) -> void:
+	if not autopilot:
+		return
+	var s := world.player_ship(me)
+	if s == null:
+		_stop_autopilot("")
+		return
+	var mv: Vector2 = inp.get("move", Vector2.ZERO)
+	if mv.length() > 0.25 or absf(float(inp.get("thrust", 0.0))) > 0.25 or absf(float(inp.get("turn", 0.0))) > 0.25:
+		_stop_autopilot("You have the helm.")
+		return
+	var off := auto_target - s.pos
+	var dist := off.length()
+	if auto_home and dist < SimWorld.DOCK_RADIUS * 0.8:
+		pending_actions.append({"type": "dock", "player": me})
+		_stop_autopilot("")
+		return
+	if not auto_home and dist < 160.0 and s.vel.length() < 80.0:
+		_stop_autopilot("Autopilot: arrived at your waypoint.")
+		return
+	# Cruise flat out, then come in at a speed it can still shed by flipping and burning.
+	var st := s.stats
+	var acc := float(st.get("thrust", 1.0)) / maxf(float(st.get("mass", 1.0)), 0.5)
+	var speed := minf(float(st.get("top_speed", 400.0)) * 0.97, sqrt(2.0 * acc * 0.45 * maxf(dist - 60.0, 0.0)))
+	var want := off / maxf(dist, 1.0) * speed
+	var dv := want - s.vel
+	if dv.length() < 8.0:
+		inp["move"] = Vector2.ZERO
+	else:
+		var dir := world.steer_around_rocks(s.pos, s.radius, dv.normalized())
+		inp["move"] = dir * clampf(dv.length() / 60.0, 0.15, 1.0)
+	inp.erase("thrust")
+	inp.erase("turn")
+	inp["boost"] = bool(inp.get("boost", false)) or (dist > 2500.0 and s.energy > float(st.get("cap", 30.0)) * 0.6 and s.f.dot(want.normalized()) > 0.95)
+	hud.autopilot = "AUTOPILOT  ·  %s %.1f km  ·  move to take the helm" % ["HOME" if auto_home else "WAYPOINT", dist / 1000.0]
+
+
 func _on_touch_button(id: String) -> void:
 	match id:
 		"pause":
@@ -514,6 +586,8 @@ func _on_touch_button(id: String) -> void:
 		"cut_tow":
 			if world.players[me].state == "flying":
 				pending_actions.append({"type": "cut_tow", "player": me})
+		"autopilot":
+			_toggle_autopilot()
 
 
 ## The help page was opened from the pause menu (rather than the title).
@@ -602,6 +676,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		pending_actions.append({"type": "dock", "player": me})
 	if e.is_action_pressed("cut_tow") and world.players[me].state == "flying":
 		pending_actions.append({"type": "cut_tow", "player": me})
+	if e.is_action_pressed("autopilot"):
+		_toggle_autopilot()
 	if e.is_action_pressed("ping") and world.players[me].state == "flying":
 		var at := view.get_global_mouse_position()
 		var ps := world.player_ship(me)
@@ -918,6 +994,9 @@ func _physics_process(_delta: float) -> void:
 		inp = _bot_input()
 	elif world.players[me].state == "flying" and not menu_open:
 		inp = _local_input()
+		_autopilot(inp)
+	elif autopilot:
+		_stop_autopilot("")
 	var acts := pending_actions
 	pending_actions = []
 	if net != null:

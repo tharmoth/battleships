@@ -44,6 +44,7 @@ func buttons() -> Dictionary:
 	var out := {
 		"pause": [Vector2(vs.x - r - 14.0, r + 14.0), r * 0.8, "II"],
 		"map": [Vector2(vs.x - r * 3.0 - 22.0, r + 14.0), r * 0.8, "MAP"],
+		"autopilot": [Vector2(vs.x - r * 5.0 - 30.0, r + 14.0), r * 0.8, "AUTO"],
 		# Above the radar, under the right thumb's reach.
 		"boost": [Vector2(vs.x - 100.0, vs.y - 250.0 - r), r, "BOOST"],
 	}

@@ -27,6 +27,7 @@ and tablets too. Up to four captains can play together online.
 | Star map (click it to set a waypoint) | Tab | Back |
 | Ping a spot for your crew (co-op) | Q (at the mouse) | Right stick click (ahead) |
 | Cut a tow line loose | T | Y |
+| Autopilot: to your waypoint, or home to dock (move to take over) | H | X |
 | Zoom | Mouse wheel | |
 | Mute | F2 | |
 
@@ -268,6 +269,7 @@ Or open `project.godot` in the editor and press F5.
 - `--help-page`: open the How to play page.
 - `--arena`: start an Arena run straight away.
 - `--load-hulk`: with `--hulk`, put the hulk's layout on the yard's grid (shows stat changes).
+- `--autopilot`: engage the autopilot just after launch.
 - `--wingman`: with `--autostart`, a wingman is already hired (add `--launch` to fly with them).
 - `--daily`: start today's Daily challenge; `--day=N` picks another day (days since 1970).
 - `--records`: open the Campaign records page.
