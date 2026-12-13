@@ -73,7 +73,7 @@ static func page() -> String:
 	out += "[b]Gamepad:[/b] left stick flies, right stick aims, right trigger fires, left trigger boosts, A docks, Start pauses, Back opens the map. Menus follow the stick and A.\n"
 	out += "[b]Touch:[/b] left thumb anywhere on the left half flies, right thumb on the right half aims and fires. Buttons at the right edge boost, open the map and pause; a Dock button appears in the ring.\n"
 	out += _h("Ship rules")
-	out += "Exactly one [b]bridge[/b]: lose it and the ship is lost, so bury it deep. At least one [b]engine[/b], each with an empty cell behind it for exhaust. Every part must connect to the bridge. Up to 64 parts. Heavier ships turn slower (gyros help) and guns need energy (reactors make it, batteries store it). The shipyard shows speed, energy balance, firepower and which danger band the design is fit for.\n"
+	out += "Exactly one [b]bridge[/b]: lose it and the ship is lost, so bury it deep. At least one [b]engine[/b], each with an empty cell behind it for exhaust. Every part must connect to the bridge. Up to 64 parts, more with a hull license (bought in the shipyard when your ship nears the limit). Heavier ships turn slower (gyros help) and guns need energy (reactors make it, batteries store it). The shipyard shows speed, energy balance, firepower and which danger band the design is fit for.\n"
 	out += _h("Parts")
 	for id in Parts.ORDER:
 		var d: Dictionary = Parts.DEFS[id]

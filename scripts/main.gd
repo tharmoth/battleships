@@ -66,6 +66,7 @@ func _ready() -> void:
 	shipyard.hide()
 	shipyard.launch_requested.connect(_on_launch)
 	shipyard.menu_requested.connect(_open_pause)
+	shipyard.license_requested.connect(func(): pending_actions.append({"type": "buy_license", "player": me}))
 	shipyard.skip_job_requested.connect(func(): pending_actions.append({"type": "skip_contract", "player": me}))
 	shipyard.slots_changed.connect(func(sl: Array):
 		design_slots = sl.duplicate(true)
@@ -798,6 +799,11 @@ func _handle_events(events: Array) -> void:
 				hud.message(paid, UiTheme.GOLD, 5.0)
 				if e.player == me:
 					sortie_report = (sortie_report + "\n" + paid) if sortie_report != "" else paid
+				_save()
+			"license":
+				shipyard.set_notice("")
+				shipyard.set_report("Hull license bought: ships may now have %d parts." % int(e.cells))
+				sfx.play("blueprint", -6.0, 1.1)
 				_save()
 			"contract_new":
 				shipyard._refresh()

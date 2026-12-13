@@ -92,7 +92,7 @@ static func connected(cells: Dictionary, start: Vector2i, corners := false) -> D
 
 ## Problems that stop a design from launching. Empty means it can fly.
 ## `unlocks` limits the parts allowed; pass null to allow every part.
-static func errors(cells: Dictionary, unlocks = null, limit_size := true) -> Array[String]:
+static func errors(cells: Dictionary, unlocks = null, limit_size := true, max_cells := MAX_CELLS) -> Array[String]:
 	var out: Array[String] = []
 	var bridges := count(cells, "bridge")
 	if bridges == 0:
@@ -100,8 +100,8 @@ static func errors(cells: Dictionary, unlocks = null, limit_size := true) -> Arr
 		return out
 	if bridges > 1:
 		out.append("Only one bridge allowed.")
-	if limit_size and cells.size() > MAX_CELLS:
-		out.append("Too many parts (max %d)." % MAX_CELLS)
+	if limit_size and cells.size() > max_cells:
+		out.append("Too many parts (max %d). A hull license allows more." % max_cells)
 	var b: Vector2i = find_bridge(cells)
 	if connected(cells, b).size() != cells.size():
 		out.append("Every part must connect to the bridge.")

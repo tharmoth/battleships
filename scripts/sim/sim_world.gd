@@ -78,6 +78,10 @@ var contracts_done: int = 0
 var contract_skips: int = 0
 ## Outposts destroyed for good, by sector (as "x,y" strings so they save as JSON).
 var forts_dead: Array = []
+## Hull licenses bought at the station: each raises the part limit.
+var license: int = 0
+const LICENSE_CELLS := [64, 80, 100, 124]
+const LICENSE_COST := [0, 300, 650, 1300]
 var sectors: Dictionary = {}
 var next_id: int = 1
 var station_cd: float = 0.0
@@ -127,6 +131,11 @@ func get_ship(id: int) -> SimShip:
 
 
 ## Danger tier at a point: 0 near home, rising with distance.
+## How many parts a ship may have under the crew's hull license.
+func max_cells() -> int:
+	return int(LICENSE_CELLS[license])
+
+
 static func tier_at(p: Vector2) -> float:
 	return maxf(0.0, p.length() - SAFE_RADIUS) / TIER_DIST
 
@@ -216,7 +225,7 @@ func _apply_action(a: Dictionary) -> void:
 			var d := ShipDesign.from_array(a.get("design", []))
 			if d.is_empty():
 				d = pl.design
-			var errs := ShipDesign.errors(d, unlocks)
+			var errs := ShipDesign.errors(d, unlocks, true, max_cells())
 			if not errs.is_empty():
 				events.append({"t": "launch_failed", "player": p, "reason": errs[0]})
 				return
@@ -240,6 +249,11 @@ func _apply_action(a: Dictionary) -> void:
 				var b = s.bridge_cell()
 				if b != null:
 					_destroy_cell(s, b, -1)
+		"buy_license":
+			if pl.state == "docked" and license < LICENSE_CELLS.size() - 1 and bank >= int(LICENSE_COST[license + 1]):
+				license += 1
+				bank -= int(LICENSE_COST[license])
+				events.append({"t": "license", "player": p, "cells": max_cells()})
 		"skip_contract":
 			if pl.state == "docked":
 				_skip_contract(p)
@@ -1607,7 +1621,7 @@ func profile() -> Dictionary:
 		"boss_level": boss_level, "boss_x": boss_pos.x, "boss_y": boss_pos.y,
 		"boss_wait": maxi(boss_return - tick, 0) if boss_return >= 0 else -1,
 		"aces_dead": aces_dead.duplicate(), "contract": contract.duplicate(), "contracts_done": contracts_done,
-		"contract_skips": contract_skips, "forts_dead": forts_dead.duplicate()}
+		"contract_skips": contract_skips, "forts_dead": forts_dead.duplicate(), "license": license}
 
 
 func load_profile(p: Dictionary) -> void:
@@ -1629,6 +1643,7 @@ func load_profile(p: Dictionary) -> void:
 			aces_dead.append(int(a))
 	contracts_done = int(p.get("contracts_done", 0))
 	contract_skips = int(p.get("contract_skips", 0))
+	license = clampi(int(p.get("license", 0)), 0, LICENSE_CELLS.size() - 1)
 	forts_dead.clear()
 	for f in p.get("forts_dead", []):
 		forts_dead.append(str(f))
@@ -1663,6 +1678,7 @@ func state_hash() -> String:
 	buf.append(float(aces_dead.size()))
 	buf.append(float(contracts_done + contract_skips * 1000))
 	buf.append(float(forts_dead.size()))
+	buf.append(float(license))
 	buf.append(float(contract.get("have", 0)))
 	for s in ships:
 		buf.append(float(s.id))

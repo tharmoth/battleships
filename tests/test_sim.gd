@@ -697,3 +697,36 @@ func test_outposts_hold_their_ground_and_stay_dead() -> void:
 	w2.add_player()
 	w2.load_profile(JSON.parse_string(JSON.stringify(w.profile())))
 	check(not w2.has_fort(sc), "and it stays destroyed after a save")
+
+
+func test_hull_licenses_raise_the_part_limit() -> void:
+	var w := _world()
+	w.unlocks = Parts.ORDER.duplicate()
+	var d := ShipDesign.starter()
+	var y := 2
+	var x := -3
+	while d.size() < 70:
+		var c := Vector2i(x, y)
+		if not d.has(c):
+			d[c] = "hull"
+		x += 1
+		if x > 3:
+			x = -3
+			y += 1
+	# Hull everywhere below the engines would block them: build upward instead if needed.
+	w.bank = 5000
+	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(d)}])
+	check_eq(str(w.players[0].state), "docked", "70 parts is over the starting limit")
+	w.step([], [{"type": "buy_license", "player": 0}])
+	check_eq(w.license, 1)
+	check_eq(w.max_cells(), 80)
+	check_eq(w.bank, 5000 - 300, "paid for it")
+	var errs := ShipDesign.errors(d, w.unlocks, true, w.max_cells())
+	check(not ("Too many" in str(errs)), "no longer too big: %s" % [errs])
+	var w2 := SimWorld.new(w.seed_value)
+	w2.add_player()
+	w2.load_profile(JSON.parse_string(JSON.stringify(w.profile())))
+	check_eq(w2.max_cells(), 80, "the license survives a save")
+	w.bank = 10
+	w.step([], [{"type": "buy_license", "player": 0}])
+	check_eq(w.license, 1, "can't buy without the scrap")

@@ -25,6 +25,9 @@ func think(w: SimWorld) -> Array:
 	var pl: Dictionary = w.players[player]
 	var actions: Array = []
 	if pl.state == "docked":
+		if w.license < SimWorld.LICENSE_CELLS.size() - 1 and pl.design.size() >= w.max_cells() - 2 \
+				and w.bank >= int(SimWorld.LICENSE_COST[w.license + 1]) + 150:
+			actions.append({"type": "buy_license", "player": player})
 		var d := refit(w)
 		actions.append({"type": "launch", "player": player, "design": ShipDesign.to_array(d)})
 		mode = "hunt"
@@ -206,7 +209,7 @@ func refit(w: SimWorld) -> Dictionary:
 				nd[c] = part
 				if c.x != 0:
 					nd[ShipDesign.mirrored(c)] = part
-				if nd.size() > ShipDesign.MAX_CELLS or not ShipDesign.errors(nd, w.unlocks).is_empty():
+				if nd.size() > w.max_cells() or not ShipDesign.errors(nd, w.unlocks, true, w.max_cells()).is_empty():
 					continue
 				# Compact ships hold together better than long spines.
 				var gain := (score(nd) - base) / float(cost * n) / (1.0 + 0.25 * Vector2(c).length())
@@ -241,7 +244,7 @@ func refit(w: SimWorld) -> Dictionary:
 				nd[c] = part
 				if c.x != 0:
 					nd[ShipDesign.mirrored(c)] = part
-				if not ShipDesign.errors(nd, w.unlocks).is_empty():
+				if not ShipDesign.errors(nd, w.unlocks, true, w.max_cells()).is_empty():
 					continue
 				var gain := (score(nd) - base) / float(delta)
 				if gain > best_gain:

@@ -7,6 +7,7 @@ signal launch_requested(design: Dictionary)
 signal menu_requested
 signal slots_changed(slots: Array)
 signal skip_job_requested
+signal license_requested
 
 const SLOTS := 3
 
@@ -26,6 +27,7 @@ var report := ""
 var goal_label: Label
 var job_label: RichTextLabel
 var job_button: Button
+var license_button: Button
 ## Saved designs (Arrays of [x, y, id], or empty).
 var slots: Array = [[], [], []]
 var slot_row: HBoxContainer
@@ -132,6 +134,8 @@ func _ready() -> void:
 	info_label.add_theme_font_size_override("normal_font_size", 14)
 	info_label.add_theme_font_size_override("bold_font_size", 15)
 	rv.add_child(info_label)
+	license_button = UiTheme.button("", func(): license_requested.emit(), 13)
+	rv.add_child(license_button)
 	job_label = RichTextLabel.new()
 	job_label.bbcode_enabled = true
 	job_label.fit_content = true
@@ -161,6 +165,17 @@ func open(w: SimWorld, player: int, saved: Array = []) -> void:
 
 func set_goal(text: String) -> void:
 	goal_label.text = ("GOAL: " + text) if text != "" else ""
+
+
+func _refresh_license() -> void:
+	var top := world.license >= SimWorld.LICENSE_CELLS.size() - 1
+	license_button.visible = not top and (world.license > 0 or grid.design.size() >= world.max_cells() - 12)
+	if top:
+		return
+	var cost := int(SimWorld.LICENSE_COST[world.license + 1])
+	var more := int(SimWorld.LICENSE_CELLS[world.license + 1]) - world.max_cells()
+	license_button.text = "Hull license: +%d parts  ·  %d scrap" % [more, cost]
+	license_button.disabled = world.bank < cost
 
 
 func _refresh_job() -> void:
@@ -303,9 +318,9 @@ func _refresh() -> void:
 	var st := ShipDesign.stats(d)
 	var owned: Dictionary = world.players[me].design
 	var diff := ShipDesign.cost(d) - ShipDesign.cost(owned)
-	var errs := ShipDesign.errors(d, world.unlocks)
+	var errs := ShipDesign.errors(d, world.unlocks, true, world.max_cells())
 	var lines: Array[String] = []
-	lines.append("[b][color=#4de6ff]SHIP[/color][/b]   %d / %d parts" % [d.size(), ShipDesign.MAX_CELLS])
+	lines.append("[b][color=#4de6ff]SHIP[/color][/b]   %d / %d parts" % [d.size(), world.max_cells()])
 	lines.append("Top speed   [b]%d[/b]" % int(st.top_speed))
 	lines.append("Turn rate   [b]%d°/s[/b]" % int(rad_to_deg(st.turn)))
 	lines.append("Mass        %.1f" % st.mass)
@@ -352,6 +367,7 @@ func _refresh() -> void:
 		lines.append("[color=#ff7766]%s[/color]" % notice)
 	stats_label.text = "\n".join(lines)
 	_refresh_job()
+	_refresh_license()
 	launch_button.disabled = not errs.is_empty() or diff > world.bank
 	var label := "LAUNCH  [Space]"
 	if diff > 0 and diff <= world.bank:

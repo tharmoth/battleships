@@ -93,7 +93,9 @@ On your first campaign, a **Goal** panel walks you through these steps.
 
 **Ship rules.** You need exactly one bridge and at least one engine. Every part must
 connect to the bridge. Each engine needs an empty cell behind it for its exhaust. The
-grid holds 64 parts. Ships turn more slowly as they get heavier, so gyros help.
+grid holds 64 parts at first. Hull licenses, bought in the shipyard once your ship is
+near the limit, raise it to 80, 100 and then 124 parts (300, 650 and 1300 scrap).
+Ships turn more slowly as they get heavier, so gyros help.
 
 **Parts**
 
