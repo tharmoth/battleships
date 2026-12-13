@@ -13,7 +13,7 @@ for a in "$@"; do
 		--serve) serve=1 ;;
 	esac
 done
-mkdir -p build/web
+mkdir -p build/web && touch build/.gdignore
 "$GODOT" --headless --import >/dev/null 2>&1 || true
 "$GODOT" --headless "$mode" "Web" build/web/index.html
 ls -la build/web

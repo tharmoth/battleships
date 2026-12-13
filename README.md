@@ -1,0 +1,194 @@
+# Battleships
+
+Build a warship out of parts, fly it into the dark, and shoot other ships apart one
+part at a time. Every part you knock off is scrap. Haul the scrap home, dock, and
+rebuild a bigger ship. The farther you fly from the station, the tougher (and richer)
+it gets. A Dreadnought waits about 9 km out. Kill it to win the campaign.
+
+Made with Godot 4.7 in GDScript. It runs on the desktop and in the browser. Up to
+four captains can play together online.
+
+## Playing
+
+| Action | Keyboard and mouse | Gamepad |
+|---|---|---|
+| Fly | WASD or arrow keys (twin-stick: the ship flies the way you push) | Left stick |
+| Aim | Mouse | Right stick |
+| Fire | Left mouse button or Space | Right trigger |
+| Boost (uses energy) | Shift | Left trigger |
+| Dock (inside the station ring) | E | A |
+| Pause / menu | Esc or P | Start |
+| Zoom | Mouse wheel | |
+| Mute | F2 | |
+
+The title menu also offers **Classic** controls instead: W thrusts, A and D turn.
+
+**The loop**
+
+1. Start at the station with the starter ship. Fly out and pick fights.
+2. Shooting a part destroys it. A part cut off from the bridge breaks away. Both
+   drop scrap, which floats toward you.
+3. Scrap is cargo until you bank it. Fly home and press **E** inside the ring.
+   If you die, your cargo is lost. Your banked scrap and blueprints are kept.
+4. In the shipyard, paint parts onto the grid and press **Launch**. A refit costs
+   the difference between the new design and the old one. Removing parts refunds them.
+5. Cyan **?** pickups are blueprints. Each one unlocks a new part type.
+6. The danger level shown at the top of the screen rises with distance from home.
+   It goes Low, Guarded, Moderate, High, Severe, Extreme, Lethal. The **???** marker
+   points to the Dreadnought.
+
+**Ship rules.** You need exactly one bridge and at least one engine. Every part must
+connect to the bridge. Each engine needs an empty cell behind it for its exhaust. The
+grid holds 64 parts. Ships turn more slowly as they get heavier, so gyros help.
+
+**Parts**
+
+| Part | What it does |
+|---|---|
+| Bridge | Your ship. Lose it and you die. It has weak thrusters, so a wreck can still limp home. |
+| Hull, Armor | Structure. Armor cuts kinetic damage in half and blasts and lasers by a quarter. |
+| Engine, Gyro | Thrust and turning. |
+| Reactor, Battery | Energy generation and storage. A reactor explodes when destroyed. |
+| Cannon, Flak, Laser | Guns that track your aim. Flak fires a spread; lasers hit instantly. |
+| Missile | Homing missiles with splash damage. |
+| PDC | Shoots down incoming missiles on its own. |
+| Shield | A bubble that soaks damage while energy lasts. |
+| Tractor | Pulls scrap in from farther away. |
+| Repair | Slowly rebuilds damaged and lost parts. |
+
+The campaign saves itself whenever you dock. The shipyard keeps three design slots.
+
+## Online co-op
+
+All captains share one bank, one set of blueprints and one Dreadnought. Each captain
+flies a separate ship.
+
+1. Someone runs a relay server (see below) that everyone can reach.
+2. In the title menu, choose **Online co-op**. Enter the relay address, for example
+   `ws://my-server:8765`.
+3. One player picks **Host a room** and reads out the four-letter code. The others
+   type the code and press **Join**.
+4. The host presses **Start game**. The host's saved campaign is the one that gets played.
+
+The game runs in deterministic lockstep: every client simulates the same world from
+the same inputs. Clients check a hash of the world every second and warn if it ever
+differs. If a captain leaves, the others keep playing.
+
+**Running the relay**
+
+```bash
+godot --headless --path . --script res://tools/relay/relay.gd -- --port=8765
+```
+
+It is a small headless Godot script. It relays messages between members of a room and
+knows nothing about the game. A browser page served over `https://` can only open
+`wss://`. In that case, either give the relay a certificate with
+`--cert=fullchain.pem --key=privkey.pem`, or put it behind a TLS proxy. The game
+automatically switches a `ws://` address to `wss://` on https pages.
+
+## Running from source
+
+You need [Godot 4.7](https://godotengine.org/download) (the standard build, not .NET).
+
+```bash
+godot --path .
+```
+
+Or open `project.godot` in the editor and press F5.
+
+**Debug flags.** These go after `--` on the command line:
+
+- `--autostart`: skip the title screen.
+- `--launch`: start in flight instead of in the shipyard.
+- `--bot`: let the bot pilot fly.
+- `--bank=N`: start with N scrap banked.
+- `--unlock-all`: unlock every part.
+- `--pos=x,y`: start at a given position.
+- `--shot=file.png --shot-frame=N`: save a screenshot at frame N, then quit.
+
+## Web build
+
+Install the Godot 4.7 web export templates first (Editor → Manage Export Templates).
+The project uses the threads-off build, so it needs no special server headers and runs
+on any static host, itch.io included.
+
+```bash
+tools/build_web.sh --serve
+```
+
+This exports to `build/web/` and serves it at http://localhost:8060.
+
+The engine's `.wasm` file is about 40 MB. The script below makes a copy in
+`build/web_gz/` with the wasm gzipped to about 10 MB. It includes a small loader shim
+for hosts that can't serve pre-compressed files.
+
+```bash
+python3 tools/package_web_compressed.py
+```
+
+## Tests and tools
+
+```bash
+./run_tests.sh
+```
+
+This runs the headless test suite: simulation rules, determinism, enemy design
+validity, and lockstep networking with simulated lag and dropped peers.
+Add a name filter to run a subset, for example `./run_tests.sh net`.
+
+```bash
+tools/check_scripts.sh
+```
+
+This parses every script.
+
+```bash
+godot --headless --path . --script res://tools/sim_bot.gd -- 30 1
+```
+
+This makes a bot play 30 minutes of the campaign with seed 1, far faster than real time.
+It prints deaths, banked scrap, blueprints and ship size as it goes. Use it as a
+balance check.
+
+```bash
+godot --headless --path . --script res://tools/net_smoke.gd
+```
+
+This runs two real WebSocket clients against a running relay and checks that they
+stay in sync.
+
+## How it is built
+
+The design follows a simple rule: **the game is a pure simulation, and everything
+else just watches it.**
+
+- `scripts/sim/` is the whole game: ships, parts, damage, AI, sectors, the boss and
+  the economy. It is plain `RefCounted` GDScript with no nodes, no engine physics and
+  no real time. `SimWorld.step(inputs, actions)` advances one 1/60 s tick and returns
+  a list of events (hit, destroyed, pickup, docked, ...).
+- It is deterministic:
+  - Randomness comes from a seeded xorshift RNG (`SimRng`).
+  - Rotation uses polynomial approximations instead of `sin`/`cos` (`VMath`).
+  - Network inputs are quantised to integers.
+  - `SimWorld.state_hash()` lets tests and online peers prove they agree.
+- Because the simulation is separate from the engine, it runs headless. The tests,
+  the bot playtester, and lockstep multiplayer all depend on this.
+- `scripts/view/` draws the world procedurally (ships are drawn part by part, with
+  neon glow and particles) and turns events into effects. `scripts/ui/` holds the
+  HUD, shipyard, menus and online lobby. `scripts/audio/` synthesises every sound
+  at startup, so there are no audio files.
+- `scripts/net/` holds the lockstep session (`NetSession`), its transports (WebSocket,
+  plus an in-memory loopback for tests) and the room logic shared with the relay.
+- `scripts/main.gd` wires it all together. It reads input, steps the world (locally
+  or through the network session), and saves the campaign.
+
+| Path | Contents |
+|---|---|
+| `scripts/sim/` | Deterministic game simulation |
+| `scripts/view/` | Rendering and effects |
+| `scripts/ui/` | HUD, shipyard, title, lobby |
+| `scripts/net/` | Lockstep co-op |
+| `scripts/audio/` | Synthesised sound |
+| `tests/` | Headless test suite |
+| `tools/` | Relay, bot playtester, web build scripts |
+| `docs/` | Design notes |
