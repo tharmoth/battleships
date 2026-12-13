@@ -92,6 +92,8 @@ On your first campaign, a **Goal** panel walks you through these steps.
 - **Minefields**: some sectors past the Guarded band are sown with proximity mines
   (small red spiked balls). They lunge at anything that comes close and blow up on
   contact. Shoot them from a distance, or let point defence pick them off.
+- **Commendations**: seventeen milestones (first kill, deep trips, tows, aces,
+  dreadnoughts...) called out as you earn them and listed under Records.
 - **Station jobs**: the station always posts one job (destroy raiders, break
   asteroids, reach a survey beacon, claim an ace's bounty, or tow derelicts home). Finish it and dock to
   collect the pay. Don't like the job? Ask for another in the shipyard before you start it.

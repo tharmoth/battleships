@@ -179,6 +179,7 @@ var was_critical := false
 var sortie := {}
 ## Aces that have already taunted this captain (once a session each).
 var taunted: Array = []
+var medals_seen: Array = []
 var sortie_report := ""
 var frames := 0
 
@@ -637,6 +638,7 @@ func _enter_game(prof: Dictionary, resume: bool) -> void:
 	hud.messages.clear()
 	hud.comms.clear()
 	chatter_quiet = 0
+	medals_seen = Medals.earned(world.profile())
 	hud.hint = ""
 	goals = Goals.new()
 	goals.step = int(prof.get("goal", 0))
@@ -1130,6 +1132,16 @@ func _save() -> void:
 		if goals != null:
 			prof["goal"] = goals.step
 		f.store_string(JSON.stringify(prof))
+		_announce_medals(prof)
+
+
+## Calls out commendations earned since the campaign was opened.
+func _announce_medals(prof: Dictionary) -> void:
+	for m in Medals.earned(prof):
+		if not (m in medals_seen):
+			medals_seen.append(m)
+			hud.message("COMMENDATION: %s" % m, UiTheme.GOLD, 7.0)
+			sfx.play("blueprint", -6.0, 1.3)
 
 
 func _show_title(has_save: bool) -> void:

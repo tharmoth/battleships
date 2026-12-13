@@ -86,6 +86,15 @@ static func records_page(p: Dictionary) -> String:
 			if int(i) >= 0 and int(i) < SimWorld.ACES.size():
 				names.append(str(SimWorld.ACES[int(i)].name))
 		s += ", ".join(names) + "\n"
+	var medals := Medals.all(p)
+	s += _h("Commendations  %d / %d" % [Medals.earned(p).size(), medals.size()])
+	s += "[table=2]"
+	for m in medals:
+		if m[2]:
+			s += "[cell][color=#ffd84d]★ %s[/color]      [/cell][cell][color=#8fa3b8]%s[/color][/cell]" % [m[0], m[1]]
+		else:
+			s += "[cell][color=#5a6470]☆ %s[/color]      [/cell][cell][color=#5a6470]%s[/color][/cell]" % [m[0], m[1]]
+	s += "[/table]\n"
 	if bl == 0:
 		s += "\n[color=#ffb060]The Dreadnought still waits in the dark.[/color]"
 	else:

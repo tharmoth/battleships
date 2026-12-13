@@ -1,0 +1,44 @@
+## Commendations: milestones read straight off a saved campaign profile (see
+## SimWorld.profile()). Nothing is stored for them; a profile earns what it earns.
+class_name Medals
+extends RefCounted
+
+## [name, what it takes, test over the profile]
+static func all(p: Dictionary) -> Array:
+	var t: Dictionary = p.get("totals", {})
+	var aces: Array = p.get("aces_dead", [])
+	var unlocks: Array = p.get("unlocks", [])
+	var kills := int(t.get("kills", 0))
+	var scrap := int(t.get("scrap", 0))
+	var deep := float(t.get("deepest", 0)) / 1000.0
+	var tows := int(t.get("tows", 0))
+	var jobs := int(p.get("contracts_done", 0))
+	var bl := int(p.get("boss_level", 0))
+	return [
+		["First Blood", "Destroy a ship", kills >= 1],
+		["Gunner", "Destroy 25 ships", kills >= 25],
+		["Butcher's Bill", "Destroy 100 ships", kills >= 100],
+		["Prospector", "Pick up 1,000 scrap", scrap >= 1000],
+		["Belt Baron", "Pick up 10,000 scrap", scrap >= 10000],
+		["Heavy Hold", "Dock with 400 scrap at once", int(t.get("best_haul", 0)) >= 400],
+		["Long Haul", "Fly 5 km from home", deep >= 5.0],
+		["Black Water", "Fly 12 km from home", deep >= 12.0],
+		["Tug Pilot", "Tow a derelict home", tows >= 1],
+		["Salvage King", "Tow 10 derelicts home", tows >= 10],
+		["Contractor", "Finish 10 station jobs", jobs >= 10],
+		["Bounty Hunter", "Claim an ace's bounty", aces.size() >= 1],
+		["Most Wanted", "Collect every ace", aces.size() >= SimWorld.ACES.size()],
+		["Siegebreaker", "Raze a raider outpost", (p.get("forts_dead", []) as Array).size() >= 1],
+		["Dreadnought Killer", "Sink the Dreadnought", bl >= 1],
+		["Wrecking Crew", "Sink three dreadnoughts", bl >= 3],
+		["Shipwright", "Know every part", unlocks.size() >= Parts.ORDER.size()],
+	]
+
+
+## Names of the commendations a profile has earned.
+static func earned(p: Dictionary) -> Array:
+	var out: Array = []
+	for m in all(p):
+		if m[2]:
+			out.append(m[0])
+	return out

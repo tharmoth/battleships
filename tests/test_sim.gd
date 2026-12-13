@@ -1217,3 +1217,17 @@ func test_a_salvage_job_counts_hulks_towed_home() -> void:
 	w.step([], [{"type": "dock", "player": 0}])
 	check_eq(w.contracts_done, 5, "the job is paid")
 	check_eq(w.bank, bank + value + reward, "hulk and job both pay")
+
+
+func test_commendations_come_from_the_profile() -> void:
+	var w := _world()
+	check(Medals.earned(w.profile()).is_empty(), "a fresh campaign has none")
+	w.totals.kills = 1
+	w.totals.tows = 1
+	var got := Medals.earned(w.profile())
+	check("First Blood" in got and "Tug Pilot" in got, str(got))
+	check(not ("Gunner" in got), "not yet")
+	var names := {}
+	for m in Medals.all(w.profile()):
+		check(not names.has(m[0]), "unique name %s" % m[0])
+		names[m[0]] = true
