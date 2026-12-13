@@ -41,6 +41,9 @@ The title and pause menus also offer:
 - A **Sound** setting: music and effects, effects only, or off.
 - A **Difficulty** setting: Relaxed, Normal or Hard. It changes how hard enemies hit
   and how well they aim, and you can switch it at any time.
+- An **Effects** setting: screen shake and a film grade (grain, vignette, a slight
+  colour fringe), the grade alone, or neither. The grade turns itself off if the
+  frame rate drops.
 
 **The loop**
 
@@ -311,8 +314,13 @@ else just watches it.**
   - `SimWorld.state_hash()` lets tests and online peers prove they agree.
 - Because the simulation is separate from the engine, it runs headless. The tests,
   the bot playtester, and lockstep multiplayer all depend on this.
-- `scripts/view/` draws the world procedurally (ships are drawn part by part, with
-  neon glow and particles) and turns events into effects. `scripts/ui/` holds the
+- `scripts/view/` draws the world procedurally and turns events into effects. The
+  look is worn and industrial: ships are bevelled gunmetal plates with running
+  lights and blue-white drive plumes. Explosions leave drifting smoke. The planets
+  come from a shader (`assets/shaders/planet.gdshader`) and are baked into
+  textures once at startup. A screen grade sits between the world and the HUD
+  (`assets/shaders/post.gdshader`). The UI font is JetBrains Mono
+  (`assets/fonts/`, Apache-2.0). `scripts/ui/` holds the
   HUD, shipyard, star map, menus, the how-to-play page, the goal list, on-screen
   touch controls and the online lobby. `scripts/audio/` synthesises
   every sound effect at startup, and the music a little each frame (an ambient loop
