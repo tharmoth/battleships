@@ -1457,7 +1457,7 @@ func _pick_blueprint(srng: SimRng, design: Dictionary, tier: float, role: String
 
 func _spawn_boss() -> void:
 	var srng := SimRng.new(SimRng.hash3(seed_value, 777, 777 + boss_level))
-	var s := _spawn_enemy(EnemyDesigner.dreadnought(), boss_pos, "boss", 6.0, Vector2i(999999, 999999))
+	var s := _spawn_enemy(EnemyDesigner.dreadnought(boss_level), boss_pos, "boss", 6.0, Vector2i(999999, 999999))
 	s.name = boss_name(boss_level)
 	# Capital-ship plating: every part is much tougher than its small-ship version,
 	# and each new Dreadnought is tougher than the last.
@@ -1513,12 +1513,13 @@ func _boss_phases() -> void:
 	events.append({"t": "boss_phase", "phase": want, "pos": b.pos, "name": b.name})
 
 
-## "Dreadnought", then "Dreadnought Mk II", "Mk III"...
+## "Dreadnought", then "Carrier Mk II", "Lancer Mk III", "Dreadnought Mk IV"...
 static func boss_name(level: int) -> String:
 	if level <= 0:
 		return "Dreadnought"
 	var numerals := ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
-	return "Dreadnought Mk " + (numerals[level] if level < numerals.size() else str(level + 1))
+	var cls: String = EnemyDesigner.DREADNOUGHT_NAMES[level % 3]
+	return cls + " Mk " + (numerals[level] if level < numerals.size() else str(level + 1))
 
 
 ## Picks where the next, bigger Dreadnought waits: farther out, somewhere new.

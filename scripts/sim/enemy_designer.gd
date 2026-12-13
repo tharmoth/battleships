@@ -30,6 +30,41 @@ const DREADNOUGHT := [
 	"..F.HEHEH.F..",
 	"....E.E.E....",
 ]
+## Later Dreadnoughts come in other patterns: a carrier that fills the sky with
+## drones, and a lancer built around railguns and ion cannons.
+const DREADNOUGHT_CARRIER := [
+	".....AFA.....",
+	"....AAHAA....",
+	"...AHDPDHA...",
+	"..AHMHHHMHA..",
+	".AHDHSRSHDHA.",
+	"AHAHRTGTRHAHA",
+	"AHHQRGRGRQHHA",
+	"AHAHHSTSHHAHA",
+	"PHHRHHAHHRHHP",
+	".AHFHABAHFHA.",
+	"..HEHHHHHEH..",
+	"..L.HEHEH.L..",
+	"....E.E.E....",
+]
+const DREADNOUGHT_LANCER := [
+	"......W......",
+	".....AWA.....",
+	"....AHPHA....",
+	"...AHHSHHA...",
+	"..AHIHRHIHA..",
+	".AHAHTGTHAHA.",
+	"AHHQRGRGRQHHA",
+	"AHAHHSTSHHAHA",
+	"PHHRHHAHHRHHP",
+	".AHCHABAHCHA.",
+	"..HEHHHHHEH..",
+	"..F.HEHEH.F..",
+	"....E.E.E....",
+]
+## Balance tools only (tools/boss_duel.gd --layout=N): forces one Dreadnought pattern.
+static var force_layout := -1
+const DREADNOUGHT_NAMES := ["Dreadnought", "Carrier", "Lancer"]
 const GLYPHS := {"A": "armor", "B": "bridge", "H": "hull", "E": "engine", "G": "gyro",
 	"R": "reactor", "T": "battery", "C": "cannon", "L": "laser", "M": "missile",
 	"F": "flak", "P": "pdc", "S": "shield", "X": "tractor", "Q": "repair", "W": "railgun", "K": "rocket", "N": "antenna", "Y": "tracker", "I": "ion", "Z": "plate", "U": "fusion", "D": "drone_bay"}
@@ -140,7 +175,15 @@ static func fort(rng: SimRng, tier: float, faction: String) -> Dictionary:
 	return d
 
 
-static func dreadnought() -> Dictionary:
+## The Dreadnought for a given level: the classic first, then carrier, lancer, classic...
+static func dreadnought(level := 0) -> Dictionary:
+	if force_layout >= 0:
+		level = force_layout
+	match level % 3:
+		1:
+			return from_rows(DREADNOUGHT_CARRIER)
+		2:
+			return from_rows(DREADNOUGHT_LANCER)
 	return from_rows(DREADNOUGHT)
 
 

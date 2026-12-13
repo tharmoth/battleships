@@ -94,9 +94,10 @@ On your first campaign, a **Goal** panel walks you through these steps.
   armour, energy and plenty of guns, use rocks for cover, and fall back when you
   need to. When its plating drops to 60%, and again at 30%, it launches fighters
   from its hangar (one at a time at first, pairs from Mk II on).
-- **After the Dreadnought**, a bigger one (Mk II, then Mk III and on) jumps in two
-  and a half minutes later, farther out. Each has thicker plating, harder-hitting
-  guns, more escorts and a bigger payout. The Goal panel counts down to its arrival
+- **After the Dreadnought**, a bigger one jumps in two and a half minutes later,
+  farther out: the Carrier Mk II (drone bays that keep four drones in the air), then
+  the Lancer Mk III (railguns and ion cannons), then the classic pattern again, and so
+  on. Each has thicker plating, harder-hitting guns, more escorts and a bigger payout. The Goal panel counts down to its arrival
   and then points the way.
 
 **Ship rules.** You need exactly one bridge and at least one engine. Every part must
@@ -277,9 +278,11 @@ and 40.
 godot --headless --path . --script res://tools/boss_duel.gd -- battleship 8
 ```
 
-This pits hand-designed ships (`gunboat`, `battleship`, `maxed`, `dreadnought_hunter`)
-against the Dreadnought over several seeds. It reports wins, losses, average win time
-and how long each simulation step took. Add `--level=1` to fight the Mk II, or
+This pits hand-designed ships (`gunboat`, `battleship`, `maxed`, `dreadnought_hunter`,
+and `late`, a 77-part ship with deep parts) against the Dreadnought over several seeds.
+It reports wins, losses, average win time and how long each simulation step took. Add
+`--level=1` to fight the Mk II, `--layout=0|1|2` to force the classic, carrier or lancer
+pattern, or
 `--plating=` and `--damage=` to try other tuning. The current tuning (plating ×1.3,
 damage ×0.8) lets the 1000-scrap `maxed` design win about five fights in six.
 

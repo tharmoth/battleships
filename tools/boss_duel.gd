@@ -43,6 +43,18 @@ const DESIGNS := {
 		".AMTGTGTMA.",
 		"..EHEHEHE..",
 	],
+	# A late-campaign ship: deep parts and a bigger hull license (for Mk II and later).
+	"late": [
+		"....WWW....",
+		"..ALALALA..",
+		".AZCZCZCZA.",
+		"AZCUSBSUCZA",
+		"AZRTRURTRZA",
+		"APCRTQTRCPA",
+		".AMTGTGTMA.",
+		".AZHHRHHZA.",
+		"..EHEHEHE..",
+	],
 }
 
 
@@ -58,13 +70,15 @@ func _init() -> void:
 			bdamage = float(a.substr(9))
 		elif a.begins_with("--level="):
 			level = int(a.substr(8))
+		elif a.begins_with("--layout="):
+			EnemyDesigner.force_layout = int(a.substr(9))
 	var first := int(args[2]) if args.size() > 2 and args[2].is_valid_int() else 1
 	if not DESIGNS.has(which):
 		print("unknown design '%s'; pick one of %s" % [which, DESIGNS.keys()])
 		quit(1)
 		return
 	var design := EnemyDesigner.from_rows(DESIGNS[which])
-	var errs := ShipDesign.errors(design)
+	var errs := ShipDesign.errors(design, null, true, 124)
 	if not errs.is_empty():
 		print("%s is not a valid design: %s" % [which, errs])
 		quit(1)
@@ -106,6 +120,7 @@ func _duel(design: Dictionary, sd: int) -> String:
 	w.boss_level = level
 	w.unlocks = Parts.ORDER.duplicate()
 	w.bank = 99999
+	w.license = SimWorld.LICENSE_CELLS.size() - 1
 	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(design)}])
 	var s := w.player_ship(0)
 	s.pos = w.boss_pos + (Vector2.ZERO - w.boss_pos).normalized() * 1500.0

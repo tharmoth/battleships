@@ -313,7 +313,8 @@ func test_each_dreadnought_sends_a_bigger_one() -> void:
 	check(w.boss_pos.length() > first_pos.length() + 1000.0, "farther out: %.0f" % w.boss_pos.length())
 	w._spawn_boss()
 	var mk2 := w.get_ship(w.boss_id)
-	check_eq(mk2.name, "Dreadnought Mk II")
+	check_eq(mk2.name, "Carrier Mk II")
+	check(mk2.stats.get("drones", 0) > 0, "Mk II is a carrier")
 	check(float(mk2.cells.values()[0].max) > hp1 * 1.2, "with thicker plating")
 	var escorts := 0
 	for o in w.ships:

@@ -30,11 +30,12 @@ static func step(world: SimWorld) -> void:
 		var want: int = s.stats.get("drones", 0)
 		if want <= 0:
 			continue
-		# Raider carriers launch only once they are in a fight, and keep two up at most.
+		# Raider carriers launch only once they are in a fight, and keep two up at most
+		# (a carrier Dreadnought keeps up to four).
 		if s.team == 1:
 			if int(s.ai.get("target", -1)) == -1:
 				continue
-			want = mini(want, 2)
+			want = mini(want, 4 if s.kind == "boss" else 2)
 		s.drone_wait -= SimWorld.DT
 		if int(count.get(s.id, 0)) < want and s.drone_wait <= 0.0:
 			launch.append(s)
