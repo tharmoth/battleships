@@ -84,6 +84,9 @@ func _ready() -> void:
 	sfx = Sfx.new()
 	add_child(sfx)
 	sfx.muted = muted
+	music = Music.new()
+	add_child(music)
+	music.muted = muted
 	# A quiet world turning behind the title screen.
 	world = SimWorld.new(1)
 	world.add_player("Captain")
@@ -100,6 +103,7 @@ var shot_frame := -1
 var bot := false
 var pilot: BotPilot = null
 var goals: Goals = null
+var music: Music = null
 var was_critical := false
 var frames := 0
 
@@ -243,6 +247,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("mute"):
 		muted = not muted
 		sfx.muted = muted
+		music.muted = muted
 		hud.message("Sound off" if muted else "Sound on")
 	if paused or menu_open:
 		return
@@ -431,6 +436,18 @@ func _after_step() -> void:
 	if critical and not was_critical:
 		sfx.play("alarm", -6.0, 1.2, 1.0)
 	was_critical = critical
+	music.intensity = _threat(s)
+
+
+## How hard the music should drive: enemies hunting this ship, more for the boss.
+func _threat(s: SimShip) -> float:
+	if s == null:
+		return 0.0
+	var k := 0.0
+	for o in world.ships:
+		if o.team == 1 and o.alive and o.target_id == s.id and (o.pos - s.pos).length() < 1300.0:
+			k += 1.0 if o.kind == "boss" else 0.45
+	return clampf(k, 0.0, 1.0)
 
 
 ## Behind the title, the camera drifts through space.

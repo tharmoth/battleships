@@ -81,3 +81,74 @@ func _draw() -> void:
 					if (h >> 25) & 7 == 0:
 						col = Color(1.0, 0.8, 0.6, b * tw)
 					draw_rect(Rect2(sp, Vector2(star_size, star_size)), col)
+
+	_draw_planets(cam, center)
+
+
+# ---------------------------------------------------------------- planets
+
+const PLANET_PARALLAX := 0.06
+const LIGHT := Vector2(-0.6, -0.8)
+
+
+## A few huge, distant bodies: a ringed world over home, a moon, and a red giant
+## that grows on the horizon the closer you get to the Dreadnought.
+func _planets() -> Array:
+	var boss := Vector2(0, -9000)
+	if view != null and view.world != null:
+		boss = view.world.boss_pos
+	return [
+		# [parallax-space position, radius, dark colour, lit colour, rings]
+		[Vector2(380, -190), 105.0, Color(0.02, 0.05, 0.09), Color(0.16, 0.36, 0.45), true],
+		[Vector2(-440, 280), 30.0, Color(0.04, 0.04, 0.05), Color(0.3, 0.29, 0.28), false],
+		[boss * PLANET_PARALLAX * 1.08 + VMath.right_of(boss.normalized()) * 160.0, 240.0, Color(0.07, 0.015, 0.02), Color(0.45, 0.16, 0.1), false],
+	]
+
+
+func _draw_planets(cam: Vector2, center: Vector2) -> void:
+	var off := cam * PLANET_PARALLAX
+	var size := get_viewport_rect().size
+	for pl in _planets():
+		var sp: Vector2 = pl[0] - off + center
+		var r: float = pl[1]
+		if sp.x < -r * 2.5 or sp.y < -r * 2.5 or sp.x > size.x + r * 2.5 or sp.y > size.y + r * 2.5:
+			continue
+		var dark: Color = pl[2]
+		var lit: Color = pl[3]
+		draw_texture_rect(glow, Rect2(sp - Vector2(r, r) * 1.45, Vector2(r, r) * 2.9), false, Color(lit, 0.1))
+		if pl[4]:
+			_ring(sp, r, lit, true)
+		draw_circle(sp, r, dark)
+		draw_colored_polygon(_lens(sp, r, sp + LIGHT * r * 0.55, r), dark.lerp(lit, 0.45))
+		draw_colored_polygon(_lens(sp, r, sp + LIGHT * r * 1.0, r * 0.9), dark.lerp(lit, 0.8))
+		draw_arc(sp, r, 0.0, TAU, 64, Color(lit, 0.25), 1.5, true)
+		if pl[4]:
+			_ring(sp, r, lit, false)
+
+
+## The overlap of two discs, as a polygon (it is convex, so cast rays from inside it).
+func _lens(ca: Vector2, ra: float, cb: Vector2, rb: float) -> PackedVector2Array:
+	var o := (ca + cb) * 0.5
+	var pts := PackedVector2Array()
+	for i in 48:
+		var d := Vector2.from_angle(TAU * float(i) / 48.0)
+		pts.append(o + d * minf(_exit(o, d, ca, ra), _exit(o, d, cb, rb)))
+	return pts
+
+
+static func _exit(o: Vector2, d: Vector2, c: Vector2, r: float) -> float:
+	var b := d.dot(c - o)
+	var q := (o - c).length_squared() - r * r
+	return b + sqrt(maxf(0.0, b * b - q))
+
+
+## Half of a tilted ring: the back half behind the planet, the front half over it.
+func _ring(c: Vector2, r: float, col: Color, back: bool) -> void:
+	for k in 3:
+		var rr := r * (1.45 + 0.13 * k)
+		var pts := PackedVector2Array()
+		for i in 33:
+			var a := PI * float(i) / 32.0 + (PI if back else 0.0)
+			var e := Vector2(cos(a) * rr, sin(a) * rr * 0.28)
+			pts.append(c + e.rotated(-0.35))
+		draw_polyline(pts, Color(col, 0.22 - 0.05 * k), 3.0 - k, true)
