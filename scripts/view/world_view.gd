@@ -153,9 +153,19 @@ func on_events(events: Array) -> void:
 				fx.ring(p, 30.0, 900.0, 2.0, Color(1.0, 0.8, 0.3))
 
 
+## Microseconds the last _draw took (for --perf).
+var draw_us := 0
+
+
 func _draw() -> void:
 	if world == null:
 		return
+	var t0 := Time.get_ticks_usec()
+	_draw_world()
+	draw_us = Time.get_ticks_usec() - t0
+
+
+func _draw_world() -> void:
 	var vis := _visible_rect()
 	_draw_dust(vis)
 	_draw_station()

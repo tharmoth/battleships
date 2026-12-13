@@ -224,6 +224,9 @@ func _debug_args() -> void:
 
 var _debug_pos := Vector2.INF
 var dock_frame := -1
+var perf := "--perf" in OS.get_cmdline_user_args()
+var perf_draw := 0
+var perf_n := 0
 
 
 func _process(_d: float) -> void:
@@ -254,6 +257,16 @@ func _process(_d: float) -> void:
 		world.player_ship(me).pos = Vector2.ZERO
 		world.player_ship(me).scrap = 137
 		pending_actions.append({"type": "dock", "player": me})
+	if perf and world != null:
+		perf_draw += view.draw_us
+		perf_n += 1
+		if perf_n == 120:
+			var cells := 0
+			for o in world.ships:
+				cells += o.cells.size()
+			print("perf: draw %.2f ms avg, fps %d, ships %d, cells %d, shots %d" % [perf_draw / 120000.0, Engine.get_frames_per_second(), world.ships.size(), cells, world.shots.size()])
+			perf_draw = 0
+			perf_n = 0
 	if shot_frame > 0 and frames == shot_frame:
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(shot_path)

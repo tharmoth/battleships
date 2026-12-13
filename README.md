@@ -184,6 +184,7 @@ Or open `project.godot` in the editor and press F5.
 - `--job=kind`: re-roll the station job until it is `kills`, `rocks`, `beacon` or `ace`.
 - `--deep-parts`: with `--launch`, fly a starter ship fitted with a fusion core, ion cannons and heavy plate.
 - `--share`: open the shipyard's Share dialog.
+- `--perf`: print the average world draw time and frame rate every 120 frames.
 - `--near-fort`: start next to the nearest outpost.
 - `--near-job`: start near the survey beacon (with `--job=beacon`).
 - `--drones`: with `--launch`, add two drone bays to the starter ship.
