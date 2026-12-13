@@ -269,12 +269,13 @@ func _draw_job(x: float, jy: float) -> void:
 var _marker_boxes: Array[Rect2] = []
 
 
-func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> void:
+## Returns false when the target is on screen and needs no marker.
+func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> bool:
 	var sp := _to_screen(target)
 	var rect := Rect2(Vector2(40, 40), size - Vector2(80, 80))
 	var radar := Rect2(size - Vector2(230, 230), Vector2(230, 230))
 	if rect.has_point(sp):
-		return
+		return false
 	var c := size * 0.5
 	var d := sp - c
 	var k := minf(absf((rect.size.x * 0.5) / maxf(absf(d.x), 0.001)), absf((rect.size.y * 0.5) / maxf(absf(d.y), 0.001)))
@@ -292,7 +293,7 @@ func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> 
 	var tri := PackedVector2Array([p + dir * 12.0, p - dir * 6.0 + dir.orthogonal() * 8.0, p - dir * 6.0 - dir.orthogonal() * 8.0])
 	draw_colored_polygon(tri, col)
 	if label == "":
-		return
+		return true
 	var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 	var at := p - dir * 22.0 - Vector2(w * 0.5, -4)
 	# Step labels that would land on one another further in from the edge.
@@ -310,6 +311,7 @@ func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> 
 		at += Vector2(0, 16) if dir.y < 0.0 else Vector2(0, -16)
 	_marker_boxes.append(Rect2(at - Vector2(2, 12), Vector2(w + 4, 16)))
 	draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
+	return true
 
 
 func _draw_markers(s: SimShip, size: Vector2) -> void:
@@ -381,11 +383,19 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 			_edge_marker(ap, size, Color(1.0, 0.82, 0.3, 0.85), "WANTED %.1fkm" % (ad / 1000.0))
 	# Enemies hunting us from off screen, and derelicts worth a look.
 	var scan := 2.0 if "scanner" in world.upgrades else 1.0
+	# A graveyard is a handful of hulks: name only the nearest one, mark the rest.
+	var wrecks: Array = []
+	for o in world.ships:
+		if o.kind == "wreck" and (o.pos - s.pos).length() < 2200.0 * scan:
+			wrecks.append(o)
+	wrecks.sort_custom(func(a, b): return (a.pos - s.pos).length_squared() < (b.pos - s.pos).length_squared())
+	var named := false
+	for o in wrecks:
+		if _edge_marker(o.pos, size, Color(0.7, 0.7, 0.75, 0.75), "" if named else "DERELICT"):
+			named = true
 	for o in world.ships:
 		if o.kind == "outpost" and (o.pos - s.pos).length() < 2200.0 * scan:
 			_edge_marker(o.pos, size, Color(1.0, 0.5, 0.35, 0.8), "OUTPOST")
-		if o.kind == "wreck" and (o.pos - s.pos).length() < 2200.0 * scan:
-			_edge_marker(o.pos, size, Color(0.7, 0.7, 0.75, 0.75), "DERELICT")
 		if o.team == 1 and o.ai.get("target", -1) == s.id and (o.pos - s.pos).length() < 1600.0:
 			_edge_marker(o.pos, size, Color(1.0, 0.35, 0.3, 0.8), "")
 	if world.distress.get("state", "") == "active":
