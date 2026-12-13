@@ -611,6 +611,7 @@ func _note_engines(ts: SimShip) -> void:
 	elif engines_ship == ts.id:
 		engines_ship = -1
 		hud.message("All engines gone! Limp home on the bridge's thrusters, or pause (%s) and abandon ship." % ("II" if touch.active else "Esc"), Color(1.0, 0.55, 0.4), 7.0)
+		sfx.play("alarm", -8.0, 1.3, 2.0)
 
 
 func _note_storm(ts: SimShip) -> void:
@@ -1429,6 +1430,7 @@ func _handle_events(events: Array) -> void:
 				if int(e.player) == me and Time.get_ticks_msec() - refused_ms > 4000:
 					refused_ms = Time.get_ticks_msec()
 					hud.message("Clamps locked: clear the wave, then dock to refit.", UiTheme.GOLD, 3.5)
+					sfx.play("denied", -8.0)
 			"mine_laid":
 				if my != null and (e.pos - my.pos).length() < 800.0:
 					sfx.play("clang", -20.0, 0.55)
