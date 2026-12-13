@@ -1118,6 +1118,7 @@ func _kill(s: SimShip) -> void:
 			totals.kills += 1
 		if s.ai.get("raid", false) and s.ai.has("tagged") and not raid.is_empty() and s.id in raid.ids:
 			raid["killed"] = int(raid.get("killed", 0)) + 1
+			raid["last_kill"] = tick
 		if crewed and s.last_hit_kind == "ram" and killer != null and killer.team == 0:
 			totals.rams = int(totals.get("rams", 0)) + 1
 		if crewed and killer != null and killer.team == 0 and storm_at_pos(s.pos):
@@ -1584,7 +1585,7 @@ func _ensure_sector(sc: Vector2i) -> void:
 		var watched := false
 		for i in players.size():
 			var ps := player_ship(i)
-			if ps != null and (ps.pos - center).length() < SECTOR:
+			if ps != null and (ps.pos - center).length() < SECTOR * 2.2:
 				watched = true
 		if not watched:
 			mined.erase(mkey)

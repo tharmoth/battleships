@@ -40,9 +40,14 @@ static func step(world: SimWorld) -> void:
 		var s := world.get_ship(int(id))
 		if s != null and s.alive:
 			left += 1
-	# Every raider down: pay out even if the captain docked the moment the last one died.
+	# Every raider down: pay out even if the captain docked the moment the last one died
+	# (but not for raiders simply forgotten while everyone was far away).
 	if left == 0:
-		_pay(world, r)
+		if _defender(world) != null or world.tick - int(r.get("last_kill", -100000)) < 120:
+			_pay(world, r)
+		else:
+			world.events.append({"t": "raid_gone"})
+			world.raid = {}
 		return
 	if not flying:
 		# Nobody out to stop them: they strip the docking ring and jump away.

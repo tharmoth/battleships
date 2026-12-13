@@ -997,7 +997,9 @@ func _open_pause() -> void:
 	menu_open = true
 	menu.share_text = _daily_share()
 	var ms := world.player_ship(me)
-	menu.can_abandon = ms != null and ShipDesign.count(ms.design(), "engine") == 0
+	# Stranded (no engines), or toothless in an arena wave where the clamps are locked.
+	menu.can_abandon = ms != null and (ShipDesign.count(ms.design(), "engine") == 0 \
+		or (world.arena and SimArena.left(world) > 0 and int(ms.stats.get("weapons", 1)) == 0))
 	menu.show_pause(net != null, world.arena)
 
 
