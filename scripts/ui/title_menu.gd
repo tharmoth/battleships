@@ -25,6 +25,8 @@ var t := 0.0
 var showcase: Dictionary = {}
 var paused_mode := false
 var online := false
+## Paused in an Arena run (nothing to save, no campaign records).
+var arena := false
 var has_save := false
 var controls_label := "Controls: Twin-stick"
 var sound_label := "Sound: music and effects"
@@ -93,9 +95,10 @@ func show_title(save_exists: bool) -> void:
 	show()
 
 
-func show_pause(is_online := false) -> void:
+func show_pause(is_online := false, is_arena := false) -> void:
 	paused_mode = true
 	online = is_online
+	arena = is_arena
 	title.text = "MENU" if is_online else "PAUSED"
 	subtitle.visible = false
 	_rebuild()
@@ -131,9 +134,13 @@ func _rebuild() -> void:
 		c.queue_free()
 	if paused_mode:
 		buttons.add_child(_big("Resume", func(): resume_pressed.emit()))
-		buttons.add_child(_pair("How to play", help_pressed, "Records", records_pressed))
+		if arena:
+			buttons.add_child(_small("How to play", func(): help_pressed.emit()))
+		else:
+			buttons.add_child(_pair("How to play", help_pressed, "Records", records_pressed))
 		buttons.add_child(_settings_grid())
-		buttons.add_child(_big("Leave game" if online else "Save and quit to title", func(): quit_to_title.emit()))
+		var leave := "Leave game" if online else ("End the run" if arena else "Save and quit to title")
+		buttons.add_child(_big(leave, func(): quit_to_title.emit()))
 		footer.text = "Twin-stick: WASD moves the way you press, the ship turns to follow.\nClassic: W/S thrust, A/D turn.\nEither way: mouse aims, left click fires, Shift boosts, E docks, wheel zooms."
 	else:
 		if has_save:

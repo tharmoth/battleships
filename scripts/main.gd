@@ -111,7 +111,7 @@ func _ready() -> void:
 	help_panel.closed.connect(func():
 		help_panel.hide()
 		if paused_mode_menu():
-			menu.show_pause(net != null)
+			menu.show_pause(net != null, world.arena)
 		else:
 			_show_title(FileAccess.file_exists(SAVE_PATH)))
 	online_panel = OnlinePanel.new()
@@ -627,7 +627,7 @@ func _open_pause() -> void:
 	# Online the world keeps turning: the menu just covers the screen.
 	paused = net == null
 	menu_open = true
-	menu.show_pause(net != null)
+	menu.show_pause(net != null, world.arena)
 
 
 func _resume() -> void:
