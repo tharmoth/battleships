@@ -357,6 +357,10 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 	var esc := world.get_ship(int(world.escort.get("civ", -1)))
 	if esc != null:
 		_edge_marker(esc.pos, size, ShipArt.CIVILIAN_TINT, "ESCORT %.1fkm" % ((esc.pos - s.pos).length() / 1000.0))
+	# Your hired merc, when they've strayed off screen.
+	for o in world.ships:
+		if o.kind == "wingman" and int(o.ai.get("leader", -1)) == me:
+			_edge_marker(o.pos, size, Color(ShipArt.WINGMAN_TINT, 0.85), "%s %.1fkm" % [o.name.to_upper(), (o.pos - s.pos).length() / 1000.0])
 	# Cargo you lost: one marker for the pile.
 	for p in world.pickups:
 		if p.lost:

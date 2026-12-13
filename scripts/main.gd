@@ -1163,6 +1163,8 @@ func _handle_events(events: Array) -> void:
 				hud.message("Escort job: the freighter %s is moving out. Stay close; it waits when you stray." % e.name, ShipArt.CIVILIAN_TINT, 7.0)
 				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.ESCORT_START), ShipArt.CIVILIAN_TINT)
 			"mine_laid":
+				if my != null and (e.pos - my.pos).length() < 800.0:
+					sfx.play("clang", -20.0, 0.55)
 				if my != null and int(e.target) == my.id and not mine_warned:
 					mine_warned = true
 					hud.message("Minelayer! It's sowing mines astern. Don't chase it straight.", Color(1.0, 0.55, 0.3), 6.0)
