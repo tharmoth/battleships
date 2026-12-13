@@ -20,6 +20,7 @@ var title: Label
 var subtitle: Label
 var footer: Label
 var card: PanelContainer
+var showcase_scale := 0.75
 var t := 0.0
 var showcase: Dictionary = {}
 var paused_mode := false
@@ -73,6 +74,14 @@ func _ready() -> void:
 	inner.add_child(footer)
 	var r := SimRng.new(Time.get_ticks_usec())
 	showcase = EnemyDesigner.build(r, 260, 3.0, "raider")
+	# Fit the ship in the gap above the menu card (about 110 px tall, drawn sideways).
+	var com := ShipDesign.center_of_mass(showcase)
+	var across := 1.0
+	var along := 1.0
+	for cell in showcase:
+		across = maxf(across, absf(float(cell.x) - com.x) + 0.5)
+		along = maxf(along, absf(float(cell.y) - com.y) + 0.5)
+	showcase_scale = clampf(minf(50.0 / (across * Parts.CELL), 190.0 / (along * Parts.CELL)), 0.35, 1.0)
 
 
 func show_title(save_exists: bool) -> void:
@@ -193,7 +202,7 @@ func _draw() -> void:
 		return
 	# Float the showcase ship in the gap between the subtitle and the menu card.
 	var c := Vector2(size.x * 0.5, card.get_global_rect().position.y - 62.0)
-	draw_set_transform(c, PI * 0.5 + sin(t * 0.4) * 0.12, Vector2.ONE * 0.75)
+	draw_set_transform(c, PI * 0.5 + sin(t * 0.4) * 0.12, Vector2.ONE * showcase_scale)
 	ShipArt.draw_design(self, showcase, Vector2.ZERO, 1.0, t, 1)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
