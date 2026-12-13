@@ -1179,6 +1179,7 @@ func _ai(s: SimShip) -> void:
 			if atk != null and atk.alive and atk.kind == "player" and (atk.pos - s.pos).length() < 900.0:
 				ai["target"] = atk.id
 				tgt = atk
+				events.append({"t": "alert", "ship": s.id, "pos": s.pos, "ace": s.ace, "target": atk.id})
 		if best != null and tgt == null:
 			ai["target"] = best.id
 			tgt = best
