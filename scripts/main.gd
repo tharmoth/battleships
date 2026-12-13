@@ -243,6 +243,8 @@ func _debug_args() -> void:
 		if "--wingman" in args:
 			world.players[me]["wing"] = SimWingman.budget(world, me)
 		_sync_screens(true)
+		if "--load-hulk" in args and not shipyard.hulk.is_empty():
+			shipyard._load_hulk.call_deferred()
 		if "--share" in args:
 			shipyard._open_share.call_deferred()
 		if "--launch" in args:

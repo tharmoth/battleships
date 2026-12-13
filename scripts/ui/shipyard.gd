@@ -471,6 +471,19 @@ func _show_part(id: String) -> void:
 	info_label.text = "\n".join(lines)
 
 
+## "  +12" in green (or red when worse) for a stat that changed, else "".
+## lower_better flips the colours (mass).
+func _delta(st: Dictionary, was: Dictionary, key: String, scale := 1.0, lower_better := false) -> String:
+	if was.is_empty():
+		return ""
+	var dv := (float(st[key]) - float(was[key])) * scale
+	if absf(dv) < 0.5:
+		return ""
+	var good := (dv > 0.0) != lower_better
+	var txt := ("%+.1f" if key == "mass" else "%+.0f") % dv
+	return "  [color=#%s]%s[/color]" % ["88ff99" if good else "ff7766", txt]
+
+
 func _refresh() -> void:
 	if world == null:
 		return
@@ -481,17 +494,19 @@ func _refresh() -> void:
 	var errs := ShipDesign.errors(d, world.unlocks, true, world.max_cells())
 	var lines: Array[String] = []
 	lines.append("[b][color=#73ccc7]SHIP[/color][/b]   %d / %d parts" % [d.size(), world.max_cells()])
-	lines.append("Top speed   [b]%d[/b]" % int(st.top_speed))
-	lines.append("Turn rate   [b]%d°/s[/b]" % int(rad_to_deg(st.turn)))
-	lines.append("Mass        %.1f" % st.mass)
-	lines.append("Hull points %d" % int(st.hp))
+	# Against the ship you own now: a small green or red change after each stat.
+	var was := ShipDesign.stats(owned) if not owned.is_empty() and owned != d else {}
+	lines.append("Top speed   [b]%d[/b]%s" % [int(st.top_speed), _delta(st, was, "top_speed")])
+	lines.append("Turn rate   [b]%d°/s[/b]%s" % [int(rad_to_deg(st.turn)), _delta(st, was, "turn", rad_to_deg(1.0))])
+	lines.append("Mass        %.1f%s" % [st.mass, _delta(st, was, "mass", 1.0, true)])
+	lines.append("Hull points %d%s" % [int(st.hp), _delta(st, was, "hp")])
 	var use: float = st.upkeep + st.engine_drain
 	var ecol := "88ff99" if st.gen >= use else ("ffd95a" if st.gen >= use * 0.6 else "ff7766")
 	lines.append("Energy      [color=#%s]+%.0f / -%.0f per s[/color]" % [ecol, st.gen, use])
 	lines.append("Storage     %.0f" % st.cap)
 	if st.shield > 0.0:
 		lines.append("Shield      %.0f" % st.shield)
-	lines.append("Firepower   %.0f dps" % st.dps)
+	lines.append("Firepower   %.0f dps%s" % [st.dps, _delta(st, was, "dps")])
 	if st.track > 0.0:
 		lines.append("Turrets     +%d%% turn speed" % int(st.track * 100.0))
 	if st.drones > 0:
