@@ -1974,3 +1974,45 @@ func test_a_save_code_round_trips_a_campaign() -> void:
 	check(SaveCode.decode("BS1:abc").is_empty(), "a ship code isn't a save")
 	check(SaveCode.decode(SaveCode.TAG + "not base64!!").is_empty(), "junk refused")
 	check(SaveCode.decode(SaveCode.encode("[1, 2]")).is_empty(), "not a campaign")
+
+
+func test_two_dreadnoughts_before_choosing_owe_two_prizes() -> void:
+	var w := SimWorld.new(8)
+	w.add_player("A")
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	for k in 2:
+		w._spawn_boss()
+		w._kill(w.get_ship(w.boss_id))
+	check_eq(w.perk_credits, 2, "two owed")
+	var first: Array = w.perk_offer.duplicate()
+	w.step([], [{"type": "pick_perk", "player": 0, "id": first[0]}])
+	check_eq(w.perks.size(), 1)
+	check_eq(w.perk_offer.size(), 3, "the second prize is on offer")
+	check(not (first[0] in w.perk_offer), "without the one just taken")
+	var v := SimWorld.new(8)
+	v.add_player("A")
+	v.load_profile(JSON.parse_string(JSON.stringify(w.profile())))
+	check_eq(v.perk_credits, 1, "owed prize survives a save")
+	check_eq(v.perk_offer, w.perk_offer)
+	w.step([], [{"type": "pick_perk", "player": 0, "id": w.perk_offer[0]}])
+	check_eq(w.perk_credits, 0)
+	check(w.perk_offer.is_empty(), "all paid")
+
+
+func test_salvage_bonus_skips_a_recovered_lost_hold() -> void:
+	var w := SimWorld.new(6)
+	w.add_player("A")
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	w.perks = ["salvage"]
+	var me := w.player_ship(0)
+	var p := SimPickup.new()
+	p.id = w.next_id
+	w.next_id += 1
+	p.kind = "scrap"
+	p.value = 20
+	p.lost = true
+	p.pos = me.pos
+	p.ttl = 30.0
+	w.pickups.append(p)
+	w.step([], [])
+	check_eq(me.scrap, 20, "no second bonus")

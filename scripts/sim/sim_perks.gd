@@ -23,6 +23,13 @@ const SALVAGE := 1.15
 const MAGNET := 1.5
 
 
+## A Dreadnought died: one more prize to pick. Rolls an offer unless one is waiting.
+static func earn(world: SimWorld) -> void:
+	world.perk_credits += 1
+	if world.perk_offer.is_empty():
+		offer(world)
+
+
 ## Rolls three perks the crew doesn't have yet (fewer if fewer are left).
 static func offer(world: SimWorld) -> void:
 	var left: Array = []
@@ -43,6 +50,12 @@ static func pick(world: SimWorld, id: String) -> bool:
 		return false
 	world.perks.append(id)
 	world.perk_offer = []
+	world.perk_credits = maxi(world.perk_credits - 1, 0)
+	# Another prize still owed (two kills before choosing): roll the next offer.
+	if world.perk_credits > 0:
+		offer(world)
+	if world.perk_offer.is_empty():
+		world.perk_credits = 0
 	world.events.append({"t": "perk", "id": id})
 	return true
 

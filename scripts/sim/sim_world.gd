@@ -109,6 +109,8 @@ var upgrades: Array = []
 ## Dreadnought prizes the crew has kept, and the three on offer (see SimPerks).
 var perks: Array = []
 var perk_offer: Array = []
+## Prizes earned but not yet picked (a second kill before choosing keeps both).
+var perk_credits := 0
 const UPGRADES := {
 	"scanner": {"name": "Scanner array", "cost": 250, "desc": "Radar reaches 40% farther; derelicts and outposts show from twice as far."},
 	"crane": {"name": "Salvage crane", "cost": 300, "desc": "The yard gets 50% more out of every hulk you tow home."},
@@ -1126,7 +1128,7 @@ func _kill(s: SimShip) -> void:
 			boss_id = -1
 			boss_level += 1
 			boss_return = tick + int(BOSS_RETURN_TIME * TICK_RATE)
-			SimPerks.offer(self)
+			SimPerks.earn(self)
 			events.append({"t": "victory", "pos": s.pos, "level": boss_level})
 	elif s.kind == "wingman":
 		events.append({"t": "wing_lost", "player": int(s.ai.get("leader", -1)), "name": s.name, "pos": s.pos})
@@ -1256,7 +1258,8 @@ func _step_pickups() -> void:
 				p.alive = false
 				if p.kind == "scrap":
 					var got: int = p.value
-					if salvage_perk and s.kind == "player":
+					# A captain's own lost hold was counted when first picked up.
+					if salvage_perk and s.kind == "player" and not p.lost:
 						got = int(round(float(p.value) * SimPerks.SALVAGE))
 					s.scrap += got
 					totals.scrap += got
@@ -1904,7 +1907,7 @@ func profile() -> Dictionary:
 		"boss_wait": maxi(boss_return - tick, 0) if boss_return >= 0 else -1,
 		"aces_dead": aces_dead.duplicate(), "contract": contract.duplicate(), "contracts_done": contracts_done,
 		"contract_skips": contract_skips, "forts_dead": forts_dead.duplicate(), "license": license,
-		"upgrades": upgrades.duplicate(), "wings": wings, "perks": perks.duplicate(), "perk_offer": perk_offer.duplicate()}
+		"upgrades": upgrades.duplicate(), "wings": wings, "perks": perks.duplicate(), "perk_offer": perk_offer.duplicate(), "perk_credits": perk_credits}
 
 
 func load_profile(p: Dictionary) -> void:
@@ -1939,6 +1942,9 @@ func load_profile(p: Dictionary) -> void:
 	for pk in _arr(p, "perk_offer"):
 		if SimPerks.ALL.has(str(pk)) and not (str(pk) in perks) and not (str(pk) in perk_offer):
 			perk_offer.append(str(pk))
+	perk_credits = maxi(int(p.get("perk_credits", 0)), 1 if not perk_offer.is_empty() else 0)
+	if perk_credits > 0 and perk_offer.is_empty():
+		SimPerks.offer(self)
 	forts_dead.clear()
 	for f in _arr(p, "forts_dead"):
 		forts_dead.append(str(f))
@@ -1992,7 +1998,12 @@ func state_hash() -> String:
 	buf.append(float(forts_dead.size()))
 	buf.append(float(license))
 	buf.append(float(upgrades.size()))
-	buf.append(float(perks.size() * 10 + perk_offer.size()))
+	var ph := perk_credits
+	for pk in perks:
+		ph = ph * 7 + SimPerks.ORDER.find(pk) + 1
+	for pk in perk_offer:
+		ph = ph * 7 + SimPerks.ORDER.find(pk) + 11
+	buf.append(float(ph))
 	buf.append(float(distress_next))
 	buf.append(float(raid_next))
 	buf.append(float(wave * 100 + lives))

@@ -446,6 +446,7 @@ func refresh_prize() -> void:
 		prize_box.add_theme_constant_override("separation", 10)
 		prize_panel.add_child(prize_box)
 	for c in prize_box.get_children():
+		prize_box.remove_child(c)
 		c.queue_free()
 	prize_box.add_child(UiTheme.label("DREADNOUGHT PRIZE", 22, UiTheme.GOLD))
 	var sub := UiTheme.label("Kestrel-9's yard will refit every captain's ship, for good. Pick one.", 14, UiTheme.MUTED)
@@ -471,8 +472,29 @@ func refresh_prize() -> void:
 		refresh_prize()
 	, 13))
 	prize_panel.show()
+	_center_prize()
+	# With a gamepad, start on the first prize rather than the Launch button underneath.
+	if not Input.get_connected_joypads().is_empty():
+		var first := prize_box.get_child(2) as Button
+		if first != null:
+			first.focus_mode = Control.FOCUS_ALL
+			first.grab_focus()
+
+
+func prize_open() -> bool:
+	return prize_panel != null and prize_panel.visible
+
+
+func _center_prize() -> void:
+	if prize_panel == null:
+		return
 	prize_panel.reset_size()
-	prize_panel.position = (get_viewport_rect().size - prize_panel.get_combined_minimum_size()) * 0.5
+	prize_panel.position = ((get_viewport_rect().size - prize_panel.get_combined_minimum_size()) * 0.5).floor()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED and prize_open():
+		_center_prize()
 
 
 func _load_code() -> void:
@@ -651,7 +673,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			share_panel.hide()
 			get_viewport().set_input_as_handled()
 		return
-	if k.keycode == KEY_SPACE or k.keycode == KEY_ENTER:
+	if (k.keycode == KEY_SPACE or k.keycode == KEY_ENTER) and not prize_open():
 		_launch()
 		get_viewport().set_input_as_handled()
 	elif k.keycode == KEY_M:

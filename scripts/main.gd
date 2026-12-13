@@ -327,7 +327,7 @@ func _process(_d: float) -> void:
 		for i in world.players.size():
 			ShipArt.paints[i] = int(world.players[i].get("paint", -1))
 	_pad_focus()
-	shipyard.grid.pad_enabled = not menu_open and not help_panel.visible and not online_panel.visible
+	shipyard.grid.pad_enabled = not menu_open and not help_panel.visible and not online_panel.visible and not shipyard.prize_open()
 	var flying: bool = mode == Mode.PLAYING and not menu_open and world.players[me].state == "flying"
 	if touch.visible != flying:
 		touch.visible = flying
@@ -395,7 +395,7 @@ func _process(_d: float) -> void:
 		wr.ai = {"spin": 0.1}
 		wr.blueprint = "laser"
 	if frames == 30 and net == null and "--prize" in OS.get_cmdline_user_args() and world != null:
-		SimPerks.offer(world)
+		SimPerks.earn(world)
 		shipyard.refresh_prize()
 	if frames == 100 and "--kill-boss" in OS.get_cmdline_user_args() and world.get_ship(world.boss_id) != null:
 		# Debug only (it bypasses the step, so it would desync a co-op game): show its events too.
@@ -1443,6 +1443,10 @@ func _handle_events(events: Array) -> void:
 				hud.victory_time = 0.0
 				if not world.perk_offer.is_empty():
 					hud.message("Kestrel-9's yard has a prize for the crew. Dock to pick a refit.", UiTheme.GOLD, 9.0)
+					# A captain already in the yard (co-op) sees the offer straight away.
+					if shipyard.visible:
+						shipyard.prize_later = false
+						shipyard.refresh_prize()
 				_save()
 				get_tree().create_timer(14.0).timeout.connect(func(): hud.victory_time = -1.0)
 			"alert":
