@@ -146,6 +146,8 @@ func _debug_args() -> void:
 			pending_actions.append({"type": "launch", "player": me, "design": []})
 		if "--near-boss" in args:
 			_debug_pos = world.boss_pos - world.boss_pos.normalized() * 1000.0
+		if "--near-ace" in args:
+			_debug_pos = world.ace_pos[0] - world.ace_pos[0].normalized() * 500.0
 		for a in args:
 			if a.begins_with("--pos="):
 				var xy := a.substr(6).split(",")
@@ -634,6 +636,10 @@ func _handle_events(events: Array) -> void:
 					hud.message("Back at the station. Repairs are free.", UiTheme.ACCENT)
 			"boss":
 				hud.message("WARNING: %s detected." % SimWorld.boss_name(int(e.get("level", 0))), Color(1.0, 0.55, 0.2), 6.0)
+			"ace_kill":
+				hud.message("Bounty claimed: %s is dead. Grab the plans and the scrap." % e.name, Color(1.0, 0.82, 0.3), 7.0)
+				sfx.play("blueprint", -4.0, 0.8)
+				_save()
 			"boss_return":
 				hud.message("A %s has jumped in, %.0f km out. Its escorts are hungry." % [SimWorld.boss_name(int(e.level)), e.pos.length() / 1000.0], Color(1.0, 0.55, 0.2), 8.0)
 				sfx.play("alarm", -8.0, 0.8, 1.0)

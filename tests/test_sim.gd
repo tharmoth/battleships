@@ -322,6 +322,37 @@ func test_each_dreadnought_sends_a_bigger_one() -> void:
 	check_eq(escorts, 3, "and more escorts: %d" % escorts)
 
 
+func test_wanted_aces_wait_in_their_lairs() -> void:
+	var w := _world()
+	check_eq(w.ace_pos.size(), SimWorld.ACES.size())
+	for i in w.ace_pos.size():
+		check(w.ace_pos[i].length() > SimWorld.SAFE_RADIUS + 1500.0, "lair %d is out in the dark" % i)
+		check((w.ace_pos[i] - w.boss_pos).length() > 3000.0, "lair %d is clear of the Dreadnought" % i)
+	# Visiting the first lair's sector brings out the ace, bigger than the locals.
+	var p := w.ace_pos[0]
+	w._ensure_sector(Vector2i(int(floor(p.x / SimWorld.SECTOR)), int(floor(p.y / SimWorld.SECTOR))))
+	var ace: SimShip = null
+	for o in w.ships:
+		if o.ace == 0:
+			ace = o
+	check(ace != null, "the ace is home")
+	if ace == null:
+		return
+	check_eq(ace.name, "Rusty Kell")
+	check(ace.blueprint != "", "it carries plans")
+	check(ShipDesign.cost(ace.design()) > int(SimWorld.enemy_budget(1.2) * 1.4), "it flies a big ship")
+	w._kill(ace)
+	var claimed := false
+	for e in w.events:
+		if e.t == "ace_kill" and e.ace == 0:
+			claimed = true
+	check(claimed, "killing it claims the bounty")
+	check(0 in w.aces_dead)
+	var again := SimWorld.new(1234)
+	again.load_profile(w.profile())
+	check(0 in again.aces_dead, "the kill is saved")
+
+
 func test_derelicts_drift_harmlessly() -> void:
 	var w := _world()
 	var found: SimShip = null

@@ -62,6 +62,21 @@ func _draw() -> void:
 	for p in world.pickups:
 		if p.kind == "blueprint":
 			draw_rect(Rect2(c + p.pos * k - Vector2(3, 3), Vector2(6, 6)), Color(0.4, 1.0, 1.0))
+	# Wanted aces' lairs.
+	for i in world.ace_pos.size():
+		var ap: Vector2 = c + world.ace_pos[i] * k
+		var nm: String = SimWorld.ACES[i].name
+		if i in world.aces_dead:
+			draw_line(ap - Vector2(5, 5), ap + Vector2(5, 5), Color(0.6, 0.6, 0.6), 1.5)
+			draw_line(ap - Vector2(5, -5), ap + Vector2(5, -5), Color(0.6, 0.6, 0.6), 1.5)
+			draw_string(font, ap + Vector2(9, 4), nm + " (bounty claimed)", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.6, 0.6, 0.6))
+		else:
+			var star := PackedVector2Array()
+			for j in 10:
+				var rr := 7.0 if j % 2 == 0 else 3.0
+				star.append(ap + VMath.rotate(Vector2(0, -rr), TAU * j / 10.0))
+			draw_colored_polygon(star, Color(1.0, 0.82, 0.3))
+			draw_string(font, ap + Vector2(10, 4), "WANTED: " + nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.82, 0.3))
 	# The Dreadnought.
 	var bp := c + world.boss_pos * k
 	if world.boss_defeated:
@@ -86,6 +101,9 @@ func _draw() -> void:
 	var x := 24.0
 	draw_string(font, Vector2(x, 34), "STAR MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UiTheme.ACCENT)
 	draw_string(font, Vector2(x, 54), "Tab to close", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTheme.MUTED)
+	var at_large := SimWorld.ACES.size() - world.aces_dead.size()
+	var wanted := "Wanted aces at large: %d of %d. Each carries plans and a bounty." % [at_large, SimWorld.ACES.size()] if at_large > 0 else "Every wanted ace is dead."
+	draw_string(font, Vector2(x, 76), wanted, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.82, 0.3, 0.9))
 	for f in ["scrappers", "corsairs", "bastion"]:
 		var fd: Dictionary = EnemyDesigner.FACTIONS[f]
 		draw_rect(Rect2(x, y - 10, 12, 12), Color(fd.tint, 0.6))

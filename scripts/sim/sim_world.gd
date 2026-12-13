@@ -66,6 +66,9 @@ var boss_pos := Vector2.ZERO
 var boss_level: int = 0
 ## The tick the next Dreadnought jumps in (-1: none on the way).
 var boss_return: int = -1
+## Where each wanted ace keeps its lair (fixed by the seed), and which are dead.
+var ace_pos: Array[Vector2] = []
+var aces_dead: Array[int] = []
 var sectors: Dictionary = {}
 var next_id: int = 1
 var station_cd: float = 0.0
@@ -83,6 +86,15 @@ func _init(world_seed: int = 1) -> void:
 	unlocks = Parts.starting_unlocks()
 	var angle := float(SimRng.mix(world_seed ^ 0xB055) % 6283) / 1000.0
 	boss_pos = VMath.rotate(Vector2(0, -1), angle) * BOSS_DIST
+	for i in ACES.size():
+		var a := float(SimRng.hash3(world_seed ^ 0xACE5, i, 3) % 6283) / 1000.0
+		var at := VMath.rotate(Vector2(0, -1), a) * (SAFE_RADIUS + TIER_DIST * float(ACES[i].tier))
+		# Keep lairs out of the Dreadnought's waters.
+		var tries := 0
+		while (at - boss_pos).length() < 4300.0 and tries < 6:
+			at = VMath.rotate(at, 1.0)
+			tries += 1
+		ace_pos.append(at)
 
 
 ## Adds a player (docked at the station). Returns their index.
@@ -110,6 +122,17 @@ static func tier_at(p: Vector2) -> float:
 
 
 const DANGER := ["Low", "Guarded", "Moderate", "High", "Severe", "Extreme", "Lethal"]
+
+## Wanted captains, one per band of danger. Each flies a ship twice the local size,
+## sharper and tougher, and carries plans for a part you lack plus a fat bounty.
+const ACES := [
+	{"name": "Rusty Kell", "tier": 1.2},
+	{"name": "Mags Ortega", "tier": 1.9},
+	{"name": "Hollow Jack", "tier": 2.6},
+	{"name": "Sister Vane", "tier": 3.3},
+	{"name": "The Countess", "tier": 4.1},
+	{"name": "Old Iron", "tier": 5.0},
+]
 
 
 ## What a typical raider at this tier is built from (in scrap).
@@ -743,6 +766,9 @@ func _kill(s: SimShip) -> void:
 			bp.ttl = 120.0
 			pickups.append(bp)
 		events.append({"t": "kill", "ship": s.id, "kind": s.kind, "pos": s.pos, "by": s.last_hit_by})
+		if s.ace >= 0 and not (s.ace in aces_dead):
+			aces_dead.append(s.ace)
+			events.append({"t": "ace_kill", "ace": s.ace, "name": s.name, "pos": s.pos})
 		var sec: Dictionary = sectors.get(s.sector, {})
 		if sec.has("ids"):
 			sec.ids.erase(s.id)
@@ -1074,6 +1100,11 @@ func _ensure_sector(sc: Vector2i) -> void:
 		n = 0
 	sec.ids = []
 	var faction := faction_at(sc)
+	var ace := _ace_lair(sc)
+	if ace >= 0:
+		n = mini(n, 1)
+		_spawn_ace(ace, srng, faction, sc)
+		sec.ids.append(ships[ships.size() - 1].id)
 	for i in n:
 		var role := "hauler" if srng.chance(0.12) else "raider"
 		var budget := int(enemy_budget(tier) * srng.range_f(0.85, 1.15))
@@ -1104,8 +1135,44 @@ func _ensure_sector(sc: Vector2i) -> void:
 			wr.blueprint = _pick_blueprint(srng, wd, tier + 0.5, "hauler")
 			sec.ids.append(wr.id)
 			n += 1
-	sec.state = "active" if n > 0 else "cleared"
+	sec.state = "active" if not sec.ids.is_empty() else "cleared"
 	sec.until = tick + int(SECTOR_RESPAWN * TICK_RATE)
+
+
+## The living ace whose lair is in this sector, or -1.
+func _ace_lair(sc: Vector2i) -> int:
+	for i in ace_pos.size():
+		if i in aces_dead:
+			continue
+		var p := ace_pos[i]
+		if Vector2i(int(floor(p.x / SECTOR)), int(floor(p.y / SECTOR))) == sc:
+			for o in ships:
+				if o.ace == i:
+					return -1
+			return i
+	return -1
+
+
+func _spawn_ace(i: int, srng: SimRng, faction: String, sc: Vector2i) -> void:
+	var tier: float = ACES[i].tier
+	var design := EnemyDesigner.build(srng, int(enemy_budget(tier) * 2.0), tier + 0.5, "raider", faction)
+	var s := _spawn_enemy(design, ace_pos[i], "raider", tier + 0.8, sc)
+	s.faction = faction
+	s.ace = i
+	s.name = ACES[i].name
+	s.ai.pref = float(s.ai.pref) * float(EnemyDesigner.FACTIONS[faction].pref)
+	for c in s.cells:
+		s.cells[c].hp = float(s.cells[c].hp) * 1.25
+		s.cells[c].max = float(s.cells[c].max) * 1.25
+	s.scrap = int(60.0 + 45.0 * tier)
+	var options: Array = []
+	for id in EnemyDesigner.parts_for_tier(tier + 1.0):
+		if id in Parts.ORDER and not (id in unlocks):
+			options.append(id)
+	if options.is_empty():
+		s.scrap = int(s.scrap * 1.5)
+	else:
+		s.blueprint = srng.pick(options)
 
 
 ## A part the crew hasn't unlocked yet that this ship could carry plans for.
@@ -1180,7 +1247,8 @@ func profile() -> Dictionary:
 	return {"seed": seed_value, "bank": bank, "unlocks": unlocks.duplicate(),
 		"boss_defeated": boss_defeated, "designs": designs, "totals": totals.duplicate(), "difficulty": difficulty,
 		"boss_level": boss_level, "boss_x": boss_pos.x, "boss_y": boss_pos.y,
-		"boss_wait": maxi(boss_return - tick, 0) if boss_return >= 0 else -1}
+		"boss_wait": maxi(boss_return - tick, 0) if boss_return >= 0 else -1,
+		"aces_dead": aces_dead.duplicate()}
 
 
 func load_profile(p: Dictionary) -> void:
@@ -1196,6 +1264,10 @@ func load_profile(p: Dictionary) -> void:
 		boss_pos = Vector2(float(p.boss_x), float(p.boss_y))
 	var wait := int(p.get("boss_wait", int(BOSS_RETURN_TIME * TICK_RATE) if boss_defeated else -1))
 	boss_return = tick + wait if wait >= 0 and boss_defeated else -1
+	aces_dead.clear()
+	for a in p.get("aces_dead", []):
+		if int(a) >= 0 and int(a) < ACES.size() and not (int(a) in aces_dead):
+			aces_dead.append(int(a))
 	difficulty = clampi(int(p.get("difficulty", 1)), 0, 2)
 	var designs: Array = p.get("designs", [])
 	for i in mini(designs.size(), players.size()):
@@ -1216,6 +1288,7 @@ func state_hash() -> String:
 	buf.append(float(difficulty))
 	buf.append(float(boss_level))
 	buf.append(float(boss_return))
+	buf.append(float(aces_dead.size()))
 	for s in ships:
 		buf.append(float(s.id))
 		buf.append(s.pos.x)

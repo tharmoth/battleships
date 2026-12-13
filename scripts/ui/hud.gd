@@ -190,6 +190,15 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 	for p in world.pickups:
 		if p.kind == "blueprint" and (p.pos - s.pos).length() < 2500.0:
 			_edge_marker(p.pos, size, Color(0.4, 1.0, 1.0), "BLUEPRINT")
+	# Wanted aces whose lairs are near.
+	for i in world.ace_pos.size():
+		var ap: Vector2 = world.ace_pos[i]
+		for o in world.ships:
+			if o.ace == i:
+				ap = o.pos
+		var ad := (ap - s.pos).length()
+		if not (i in world.aces_dead) and ad < 3000.0:
+			_edge_marker(ap, size, Color(1.0, 0.82, 0.3, 0.85), "WANTED %.1fkm" % (ad / 1000.0))
 	# Enemies hunting us from off screen, and derelicts worth a look.
 	for o in world.ships:
 		if o.kind == "wreck" and (o.pos - s.pos).length() < 2200.0:
@@ -235,6 +244,8 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 		if o.kind == "hauler":
 			col = Color(1.0, 0.85, 0.3)
 		draw_circle(c + d, dot, col)
+		if o.ace >= 0:
+			draw_arc(c + d, dot + 3.0, 0.0, TAU, 12, Color(1.0, 0.82, 0.3, 0.9), 1.5)
 	var b := (world.boss_pos - s.pos) * k
 	if not world.boss_defeated and world.boss_id == -1:
 		draw_arc(c + b.limit_length(r), 5.0, 0, TAU, 10, Color(1.0, 0.55, 0.2, 0.5 + 0.3 * sin(t * 4.0)), 1.5)

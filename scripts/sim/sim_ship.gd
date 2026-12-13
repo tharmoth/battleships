@@ -15,6 +15,8 @@ var owner: int = -1
 var name: String = ""
 ## Enemy faction (see EnemyDesigner.FACTIONS); empty for players.
 var faction: String = ""
+## Which wanted ace this is (index into SimWorld.ACES), or -1.
+var ace: int = -1
 
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
