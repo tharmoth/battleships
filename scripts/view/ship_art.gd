@@ -137,6 +137,11 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 				"pdc":
 					for k in [-1.0, 1.0]:
 						ci.draw_line(c + p * k * 2.0 * s, c + p * k * 2.0 * s + a * h * 1.2, col, 1.5 * s)
+				"railgun":
+					# Twin rails with a charge coil between them.
+					for k in [-1.0, 1.0]:
+						ci.draw_line(c + p * k * 2.6 * s, c + p * k * 2.6 * s + a * h * 1.9, col, 1.8 * s)
+					ci.draw_line(c + a * h * 0.5, c + a * h * 1.2, col.lightened(0.4), 1.2 * s)
 				_:
 					ci.draw_line(c, c + a * h, col, 3.0 * s)
 			ci.draw_circle(c, 2.5 * s, col.lightened(0.3))

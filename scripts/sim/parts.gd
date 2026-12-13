@@ -18,9 +18,9 @@
 ##   explode   [radius, damage] when destroyed
 ##   start     unlocked at the start of a campaign (others are blueprints found on enemies)
 ##
-## WEAPON fields: kind (cannon, laser, missile, pdc, flak), cooldown (s), damage,
+## WEAPON fields: kind (cannon, laser, missile, pdc, flak, rail), cooldown (s), damage,
 ##   speed (shot speed), ttl (s), spread (rad), energy (per shot), range, turn (turret rad/s),
-##   splash (radius), auto (fires on its own at nearby threats).
+##   splash (radius), auto (fires on its own at nearby threats), pierce (parts a shot passes through).
 class_name Parts
 extends RefCounted
 
@@ -90,6 +90,13 @@ const DEFS := {
 		"color": Color(1.0, 0.85, 0.55), "start": false,
 		"desc": "A short-range shotgun burst. Shreds hulls up close.",
 	},
+	"railgun": {
+		"name": "Railgun", "cost": 48, "mass": 3.2, "hp": 18,
+		"weapon": {"kind": "rail", "cooldown": 1.8, "damage": 30.0, "speed": 2300.0, "ttl": 0.46,
+			"spread": 0.004, "energy": 10.0, "range": 1000.0, "turn": 1.6, "pierce": 3},
+		"color": Color(0.55, 0.85, 1.0), "start": false,
+		"desc": "A magnetic slug that punches through up to three parts in a line. Longest reach of any gun, but slow to turn and hungry for energy.",
+	},
 	"pdc": {
 		"name": "Point Defence", "cost": 24, "mass": 1.4, "hp": 12,
 		"weapon": {"kind": "pdc", "cooldown": 0.09, "damage": 1.5, "speed": 900.0, "ttl": 0.32,
@@ -121,7 +128,7 @@ const DEFS := {
 
 ## The order parts appear in the shipyard palette.
 const ORDER := ["bridge", "hull", "armor", "engine", "gyro", "reactor", "battery",
-	"cannon", "flak", "laser", "missile", "pdc", "shield", "tractor", "repair"]
+	"cannon", "flak", "laser", "missile", "railgun", "pdc", "shield", "tractor", "repair"]
 
 ## Parts unlocked at the start of a new campaign.
 static func starting_unlocks() -> Array:

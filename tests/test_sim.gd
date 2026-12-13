@@ -353,6 +353,36 @@ func test_wanted_aces_wait_in_their_lairs() -> void:
 	check(0 in again.aces_dead, "the kill is saved")
 
 
+func test_railgun_slugs_pass_through_parts() -> void:
+	var w := _world()
+	_quiet(w, Vector2(5000, 5000))
+	w.rocks.clear()
+	# A tall column of hull with the bridge at the far end.
+	var design := EnemyDesigner.from_rows([".H.", ".H.", ".H.", ".H.", ".B.", ".E.", "..."])
+	var target := w._spawn_ship(design, Vector2(5000, 5000), Vector2(0, -1), 1, "raider")
+	target.ai = {"spin": 0.0}
+	target.kind = "wreck"
+	var sh := SimShot.new()
+	sh.id = w.next_id
+	w.next_id += 1
+	sh.team = 0
+	sh.kind = "rail"
+	sh.pos = target.pos + Vector2(0, -260)
+	sh.vel = Vector2(0, 2300)
+	sh.speed = 2300.0
+	sh.ttl = 0.46
+	sh.damage = 30.0
+	sh.pierce = 3
+	w.shots.append(sh)
+	var hits := 0
+	for i in 20:
+		w.step([])
+		for e in w.events:
+			if e.t == "hit" and e.kind == "rail":
+				hits += 1
+	check_eq(hits, 3, "a slug hits three parts in a line")
+
+
 func test_derelicts_drift_harmlessly() -> void:
 	var w := _world()
 	var found: SimShip = null

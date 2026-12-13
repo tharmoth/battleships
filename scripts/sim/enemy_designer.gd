@@ -10,7 +10,7 @@ const TIER_PARTS := [
 	["flak", "laser"],
 	["missile", "tractor"],
 	["pdc", "shield"],
-	["repair"],
+	["repair", "railgun"],
 ]
 
 
@@ -32,7 +32,7 @@ const DREADNOUGHT := [
 ]
 const GLYPHS := {"A": "armor", "B": "bridge", "H": "hull", "E": "engine", "G": "gyro",
 	"R": "reactor", "T": "battery", "C": "cannon", "L": "laser", "M": "missile",
-	"F": "flak", "P": "pdc", "S": "shield", "X": "tractor", "Q": "repair"}
+	"F": "flak", "P": "pdc", "S": "shield", "X": "tractor", "Q": "repair", "W": "railgun"}
 
 
 ## Who flies out here. Each sector belongs to one faction; each builds and fights its own way.
@@ -41,7 +41,7 @@ const FACTIONS := {
 		"tint": Color(1.0, 0.4, 0.3), "pref": 0.9, "tiers": [0.0, 2.6]},
 	"corsairs": {"name": "Corsairs", "weapons": ["laser", "cannon", "missile"], "speed": 390.0, "armor": 0.15,
 		"tint": Color(1.0, 0.3, 0.62), "pref": 1.25, "tiers": [0.8, 99.0]},
-	"bastion": {"name": "Bastion", "weapons": ["missile", "laser", "flak"], "speed": 230.0, "armor": 0.75,
+	"bastion": {"name": "Bastion", "weapons": ["missile", "laser", "flak", "railgun"], "speed": 230.0, "armor": 0.75,
 		"tint": Color(0.62, 0.45, 1.0), "pref": 1.0, "tiers": [2.4, 99.0]},
 }
 
@@ -105,7 +105,7 @@ static func build(rng: SimRng, budget: int, tier: float, role: String, faction :
 		want_speed = float(fdef.speed) + rng.range_f(-30.0, 30.0)
 	# Each ship gets a personality: which weapon it favours.
 	var weapons: Array = []
-	for w in ["cannon", "flak", "laser", "missile"]:
+	for w in ["cannon", "flak", "laser", "missile", "railgun"]:
 		if w in allowed:
 			weapons.append(w)
 	var fav: String = rng.pick(weapons)
@@ -174,7 +174,7 @@ static func _choose(rng: SimRng, st: Dictionary, allowed: Array, role: String, f
 		if rng.chance(0.7):
 			return fav
 		var weapons: Array = []
-		for w in ["cannon", "flak", "laser", "missile", "pdc"]:
+		for w in ["cannon", "flak", "laser", "missile", "railgun", "pdc"]:
 			if w in allowed:
 				weapons.append(w)
 		return rng.pick(weapons)
@@ -222,7 +222,7 @@ static func _place(rng: SimRng, cells: Dictionary, part: String, half: int) -> V
 			match part:
 				"engine":
 					s += float(m.y) * 1.5
-				"cannon", "laser", "flak", "missile", "pdc":
+				"cannon", "laser", "flak", "missile", "railgun", "pdc":
 					s += -float(m.y) * 1.0 + float(m.x) * 0.6
 				"armor":
 					s += -float(m.y) * 0.8 + float(m.x) * 0.8

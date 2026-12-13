@@ -149,7 +149,7 @@ func _nearest_pickup(w: SimWorld, s: SimShip, r: float) -> SimPickup:
 
 # ---------------------------------------------------------------- refitting
 
-const CANDIDATES := ["cannon", "reactor", "engine", "armor", "hull", "laser", "missile",
+const CANDIDATES := ["cannon", "reactor", "engine", "armor", "hull", "laser", "missile", "railgun",
 	"shield", "flak", "pdc", "battery", "gyro", "repair"]
 
 
@@ -177,6 +177,8 @@ static func score(d: Dictionary) -> float:
 		var raw: float = float(wpn.get("damage", 0.0)) * float(wpn.get("pellets", 1)) / float(wpn.get("cooldown", 1.0))
 		if int(wpn.get("pellets", 1)) > 1:
 			raw *= 0.5
+		if int(wpn.get("pierce", 0)) > 1:
+			raw *= 2.0
 		dps += raw * clampf(float(wpn.range) / 620.0, 0.3, 1.0)
 	return dps * eff * sqrt(hp) * mob * maxf(0.3, 1.0 - exposed * 0.03)
 

@@ -20,6 +20,7 @@ func _ready() -> void:
 	sounds["cannon"] = _make(0.12, func(t, i): return _noise(i) * 0.35 * _env(t, 0.12, 30.0) + sin(TAU * (220.0 - 900.0 * t) * t) * 0.5 * _env(t, 0.12, 25.0))
 	sounds["flak"] = _make(0.18, func(t, i): return _noise(i) * 0.6 * _env(t, 0.18, 20.0))
 	sounds["laser"] = _make(0.25, func(t, i): return _sq(TAU * (1400.0 - 4200.0 * t) * t) * 0.22 * _env(t, 0.25, 9.0))
+	sounds["rail"] = _make(0.35, func(t, i): return (sin(TAU * (90.0 + 60.0 * t) * t) * 0.6 + _noise(i) * 0.25) * _env(t, 0.35, 10.0) + _sq(TAU * (2600.0 - 5000.0 * t) * t) * 0.08 * _env(t, 0.1, 40.0))
 	sounds["missile"] = _make(0.4, func(t, i): return _noise(i) * 0.3 * sin(PI * t / 0.4) + sin(TAU * (300.0 + 300.0 * t) * t) * 0.15 * _env(t, 0.4, 5.0))
 	sounds["station"] = _make(0.1, func(t, i): return sin(TAU * (660.0 - 1500.0 * t) * t) * 0.35 * _env(t, 0.1, 30.0))
 	sounds["hit"] = _make(0.06, func(t, i): return _noise(i) * 0.4 * _env(t, 0.06, 60.0))
@@ -107,6 +108,8 @@ func on_event(e: Dictionary, listener: Vector2, my: SimShip) -> void:
 					play("flak", vol - 2.0)
 				"missile":
 					play("missile", vol - 2.0)
+				"rail":
+					play("rail", vol, 1.0, 0.08)
 				"station":
 					play("station", vol - 6.0, 1.0, 0.1)
 		"laser":

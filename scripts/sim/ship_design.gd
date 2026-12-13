@@ -158,7 +158,11 @@ static func stats(cells: Dictionary) -> Dictionary:
 			s.upkeep += float(w.get("energy", 0.0)) / cd
 			# A spread of pellets rarely all lands: count about half.
 			var pellets := float(w.get("pellets", 1))
-			s.dps += float(w.get("damage", 0.0)) * (pellets * 0.5 if pellets > 1.0 else 1.0) / cd
+			# Flak pellets rarely all land; a railgun slug usually goes through two parts.
+			var mult := pellets * 0.5 if pellets > 1.0 else 1.0
+			if int(w.get("pierce", 0)) > 1:
+				mult = 2.0
+			s.dps += float(w.get("damage", 0.0)) * mult / cd
 	s.top_speed = top_speed(s.thrust, s.mass)
 	s.turn = turn_rate(s.torque, s.mass)
 	return s

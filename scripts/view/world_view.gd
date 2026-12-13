@@ -259,6 +259,10 @@ func _draw_shot(sh: SimShot) -> void:
 			draw_circle(sh.pos, 2.5, col)
 		"pdc":
 			draw_line(sh.pos - dir * 6.0, sh.pos, Color(col, 0.8), 1.5)
+		"rail":
+			var rc := Color(0.6, 0.9, 1.0) if sh.team == 0 else Color(1.0, 0.6, 0.9)
+			draw_line(sh.pos - dir * 70.0, sh.pos, Color(rc, 0.35), 5.0)
+			draw_line(sh.pos - dir * 40.0, sh.pos, rc, 2.5)
 		"missile":
 			var p := dir.orthogonal()
 			var tri := PackedVector2Array([sh.pos + dir * 8.0, sh.pos - dir * 6.0 + p * 4.0, sh.pos - dir * 6.0 - p * 4.0])

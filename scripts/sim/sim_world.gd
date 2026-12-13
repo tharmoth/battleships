@@ -457,6 +457,7 @@ func _fire(s: SimShip, wp: Vector2, dir: Vector2, w: Dictionary, target: SimShip
 		sh.ttl = float(w.ttl)
 		sh.damage = float(w.damage)
 		sh.splash = float(w.get("splash", 0.0))
+		sh.pierce = int(w.get("pierce", 0))
 		if kind == "missile":
 			sh.vel = d * speed * 0.45 + s.vel
 			sh.target_id = target.id if target != null else s.target_id
@@ -617,16 +618,30 @@ func _shot_hits(sh: SimShot, prev: Vector2) -> void:
 		var r := o.radius + 20.0
 		if (o.pos - sh.pos).length_squared() > r * r:
 			continue
-		for k in 3:
-			var p := prev.lerp(sh.pos, float(k + 1) / 3.0)
+		# Fast slugs are sampled finely enough not to skip a cell.
+		var samples := 3 if sh.pierce == 0 else 6
+		for k in samples:
+			var p := prev.lerp(sh.pos, float(k + 1) / float(samples))
 			var c := o.cell_at(p)
-			if o.cells.has(c):
-				sh.alive = false
-				if sh.splash > 0.0:
-					_blast(p, sh.splash, sh.damage, sh.team, sh.owner_id)
-				else:
-					_damage_cell(o, c, sh.damage, sh.kind, sh.owner_id, p)
-				return
+			if not o.cells.has(c):
+				continue
+			if sh.pierce > 0:
+				var key := Vector3i(o.id, c.x, c.y)
+				if sh.hit.has(key):
+					continue
+				sh.hit[key] = true
+				_damage_cell(o, c, sh.damage, sh.kind, sh.owner_id, p)
+				sh.pierce -= 1
+				if sh.pierce <= 0:
+					sh.alive = false
+					return
+				continue
+			sh.alive = false
+			if sh.splash > 0.0:
+				_blast(p, sh.splash, sh.damage, sh.team, sh.owner_id)
+			else:
+				_damage_cell(o, c, sh.damage, sh.kind, sh.owner_id, p)
+			return
 
 
 ## Queues an explosion; applied after the projectile pass so chains don't recurse.

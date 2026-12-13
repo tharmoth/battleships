@@ -5,7 +5,7 @@ extends RefCounted
 var id: int = 0
 var team: int = 0
 var owner_id: int = -1
-## "cannon", "flak", "pdc", "missile".
+## "cannon", "flak", "pdc", "missile", "rail".
 var kind: String = "cannon"
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
@@ -16,3 +16,6 @@ var splash: float = 0.0
 var target_id: int = -1
 var speed: float = 0.0
 var alive: bool = true
+## Parts a slug can still pass through (railguns), and the cells it has already hit.
+var pierce: int = 0
+var hit: Dictionary = {}

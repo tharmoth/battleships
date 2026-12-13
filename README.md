@@ -88,6 +88,7 @@ grid holds 64 parts. Ships turn more slowly as they get heavier, so gyros help.
 | Reactor, Battery | Energy generation and storage. A reactor explodes when destroyed. |
 | Cannon, Flak, Laser | Guns that track your aim. Flak fires a spread; lasers hit instantly. |
 | Missile | Homing missiles with splash damage. |
+| Railgun | A slow-turning, energy-hungry gun with the longest reach. Its slug punches through up to three parts in a line. Found deep. |
 | PDC | Shoots down incoming missiles on its own. |
 | Shield | A bubble that soaks damage while energy lasts. |
 | Tractor | Pulls scrap in from farther away. |
