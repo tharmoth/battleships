@@ -32,6 +32,12 @@ static func captain_tint(owner: int) -> Color:
 
 ## Plating and seams for every part.
 const METAL := Color(0.19, 0.195, 0.2)
+## Each faction builds in its own metal: rusty scrap, black corsair hulls,
+## pale Bastion steel.
+const FACTION_METAL := {"scrappers": Color(0.23, 0.18, 0.14), "corsairs": Color(0.13, 0.115, 0.125),
+	"bastion": Color(0.27, 0.28, 0.3)}
+## The metal draw_part plates with; draw_ship sets it per ship.
+static var hull_metal := METAL
 const SEAM := Color(0.07, 0.07, 0.075)
 
 
@@ -74,7 +80,7 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 	var dmg := 1.0 - clampf(hp, 0.0, 1.0)
 	# Gunmetal plating that scorches as it takes damage; the crew's colour only
 	# shows in the seams.
-	var base := METAL.lerp(Color(0.13, 0.08, 0.06), dmg * 0.85)
+	var base := hull_metal.lerp(Color(0.13, 0.08, 0.06), dmg * 0.85)
 	var edge := SEAM.lerp(tint, 0.5)
 	if dmg > 0.5 and fmod(t * 9.0 + c.x * 0.1, 1.0) < dmg * 0.4:
 		edge = edge.lerp(Color(1, 0.4, 0.1), 0.7)
@@ -271,6 +277,15 @@ static func draw_ship(ci: CanvasItem, s: SimShip, t: float, flash: float = 0.0) 
 	var heat := clampf(s.thrust, 0.0, 1.0) if s.burning else 0.0
 	if s.boost and heat > 0.0:
 		heat = 1.5
+	hull_metal = METAL
+	if s.team != 0 and s.faction != "" and FACTION_METAL.has(s.faction):
+		hull_metal = FACTION_METAL[s.faction]
+	elif s.kind == "boss":
+		hull_metal = Color(0.15, 0.14, 0.14)
+	elif s.kind == "civilian":
+		hull_metal = Color(0.28, 0.27, 0.24)
+	elif s.kind == "wreck":
+		hull_metal = Color(0.12, 0.115, 0.11)
 	# A soft glow under the hull.
 	for c in s.cells:
 		var l := (Vector2(c) - s.com) * CELL
@@ -286,6 +301,7 @@ static func draw_ship(ci: CanvasItem, s: SimShip, t: float, flash: float = 0.0) 
 			var l := (Vector2(c) - s.com) * CELL
 			ci.draw_rect(Rect2(l - Vector2(CELL, CELL) * 0.5, Vector2(CELL, CELL)), Color(1, 1, 1, flash * 0.5))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	hull_metal = METAL
 	var smax: float = s.stats.get("shield", 0.0)
 	if smax > 0.0 and s.shield > 0.5:
 		var a := 0.08 + 0.25 * s.shield / smax

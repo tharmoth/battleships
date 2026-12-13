@@ -145,6 +145,8 @@ func _make_planets() -> void:
 		var pm := CanvasItemMaterial.new()
 		pm.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
 		sp.material = pm
+		# The ringed giant is the nearest body: it passes in front of the others.
+		sp.z_index = 1 if body.get("rings", 0.0) > 0.5 else 0
 		add_child(sp)
 		_sprites.append(sp)
 
