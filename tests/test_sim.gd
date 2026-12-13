@@ -1389,3 +1389,21 @@ func test_no_skipping_a_job_while_a_freighter_is_out() -> void:
 	w.step([], [{"type": "skip_contract", "player": 1}])
 	check_eq(str(w.contract.kind), "escort", "the docked captain can't pull the job")
 	check(not w.escort.is_empty(), "the freighter flies on")
+
+
+func test_late_upgrades_discount_refits_and_raise_job_pay() -> void:
+	var w := _world()
+	var big := ShipDesign.starter()
+	big[Vector2i(0, -2)] = "hull"
+	big[Vector2i(0, -3)] = "hull"
+	var plain := w.refit_cost(ShipDesign.starter(), big)
+	w.upgrades.append("drydock")
+	check_eq(w.refit_cost(ShipDesign.starter(), big), int(plain * 0.85), "drydock discount")
+	check_eq(w.refit_cost(big, ShipDesign.starter()), -int(plain * 0.85), "and refunds match, so there's nothing to farm")
+	w.contract.have = w.contract.need
+	var base := int(w.contract.reward)
+	w.upgrades.append("bounty")
+	check_eq(SimContracts.payout(w), base * 3 / 2)
+	var bank := w.bank
+	SimContracts.pay(w, 0)
+	check_eq(w.bank, bank + base * 3 / 2, "the bounty office pays out")

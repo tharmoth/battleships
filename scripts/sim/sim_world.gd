@@ -103,8 +103,18 @@ const UPGRADES := {
 	"scanner": {"name": "Scanner array", "cost": 250, "desc": "Radar reaches 40% farther; derelicts and outposts show from twice as far."},
 	"crane": {"name": "Salvage crane", "cost": 300, "desc": "The yard gets 50% more out of every hulk you tow home."},
 	"refinery": {"name": "Refinery", "cost": 450, "desc": "Every load of scrap you dock is worth 20% more."},
+	"bounty": {"name": "Bounty office", "cost": 700, "desc": "Station jobs pay 50% more."},
+	"drydock": {"name": "Drydock", "cost": 900, "desc": "Refits cost 15% less (and removed parts refund 15% less)."},
 }
-const UPGRADE_ORDER := ["scanner", "crane", "refinery"]
+const UPGRADE_ORDER := ["scanner", "crane", "refinery", "bounty", "drydock"]
+
+
+## What turning one design into another costs (negative: a refund).
+func refit_cost(from: Dictionary, to: Dictionary) -> int:
+	var diff := ShipDesign.cost(to) - ShipDesign.cost(from)
+	if "drydock" in upgrades:
+		diff = int(float(diff) * 0.85)
+	return diff
 var sectors: Dictionary = {}
 var next_id: int = 1
 var station_cd: float = 0.0
@@ -278,7 +288,7 @@ func _apply_action(a: Dictionary) -> void:
 			if not errs.is_empty():
 				events.append({"t": "launch_failed", "player": p, "reason": errs[0]})
 				return
-			var diff := ShipDesign.cost(d) - ShipDesign.cost(pl.design)
+			var diff := refit_cost(pl.design, d)
 			if diff > bank:
 				events.append({"t": "launch_failed", "player": p, "reason": "Not enough scrap (%d more needed)." % (diff - bank)})
 				return

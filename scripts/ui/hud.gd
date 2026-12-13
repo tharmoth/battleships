@@ -255,7 +255,7 @@ func _draw_job(x: float, jy: float) -> void:
 	var edge := Color(0.62, 0.78, 0.8)
 	draw_rect(Rect2(x - 8, jy, 300, h), Color(0.02, 0.04, 0.08, 0.7) if not done else Color(0.12, 0.1, 0.02, 0.8))
 	draw_rect(Rect2(x - 8, jy, 300, h), (gold if done else edge) * Color(1, 1, 1, 0.4), false, 1.0)
-	draw_string(font, Vector2(x, jy + 16), "STATION JOB  ·  PAYS %d SCRAP" % int(c.reward), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, (gold if done else edge) * Color(1, 1, 1, 0.85))
+	draw_string(font, Vector2(x, jy + 16), "STATION JOB  ·  PAYS %d SCRAP" % SimContracts.payout(world), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, (gold if done else edge) * Color(1, 1, 1, 0.85))
 	draw_string(font, Vector2(x, jy + 34), body, HORIZONTAL_ALIGNMENT_LEFT, 285, 13, gold if done else Color(0.9, 0.88, 0.82))
 	panels_bottom = jy + h
 

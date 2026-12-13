@@ -77,10 +77,17 @@ static func check_beacon(world: SimWorld) -> void:
 static func pay(world: SimWorld, p: int) -> void:
 	if world.contract.is_empty() or int(world.contract.have) < int(world.contract.need):
 		return
-	world.bank += int(world.contract.reward)
+	var reward := payout(world)
+	world.bank += reward
 	world.contracts_done += 1
-	world.events.append({"t": "contract_paid", "player": p, "reward": world.contract.reward, "kind": world.contract.kind})
+	world.events.append({"t": "contract_paid", "player": p, "reward": reward, "kind": world.contract.kind})
 	post(world)
+
+
+## What the posted job pays, with the bounty office's cut.
+static func payout(world: SimWorld) -> int:
+	var reward := int(world.contract.get("reward", 0))
+	return reward * 3 / 2 if "bounty" in world.upgrades else reward
 
 
 ## Turns down the posted job for another (only before any progress is made).

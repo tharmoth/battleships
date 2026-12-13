@@ -252,7 +252,7 @@ func _refresh_job() -> void:
 	job_button.visible = not c.is_empty() and int(c.have) == 0 and world.escort.is_empty()
 	if c.is_empty():
 		return
-	var head := "[color=#9fc9c6][b]STATION JOB[/b][/color]   pays [color=#ffd95a]%d[/color] scrap" % int(c.reward)
+	var head := "[color=#9fc9c6][b]STATION JOB[/b][/color]   pays [color=#ffd95a]%d[/color] scrap" % SimContracts.payout(world)
 	var body := SimWorld.contract_text(c)
 	if int(c.need) > 1:
 		body += "   (%d / %d)" % [int(c.have), int(c.need)]
@@ -453,7 +453,7 @@ func _refresh() -> void:
 	var d := grid.design
 	var st := ShipDesign.stats(d)
 	var owned: Dictionary = world.players[me].design
-	var diff := ShipDesign.cost(d) - ShipDesign.cost(owned)
+	var diff := world.refit_cost(owned, d)
 	var errs := ShipDesign.errors(d, world.unlocks, true, world.max_cells())
 	var lines: Array[String] = []
 	lines.append("[b][color=#73ccc7]SHIP[/color][/b]   %d / %d parts" % [d.size(), world.max_cells()])
