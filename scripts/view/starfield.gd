@@ -91,6 +91,7 @@ func _draw() -> void:
 					draw_rect(Rect2(sp, Vector2(star_size, star_size)), col)
 
 	_draw_planets(cam, center)
+	_draw_traffic(cam, center, size)
 
 
 # ---------------------------------------------------------------- planets
@@ -174,3 +175,26 @@ func _draw_planets(cam: Vector2, center: Vector2) -> void:
 		_sprites[i].position = sp
 		if on:
 			draw_texture_rect(glow, Rect2(sp - Vector2(r, r) * 1.5, Vector2(r, r) * 3.0), false, Color(body.glow, 0.07))
+
+
+## Far-off traffic: haulers crawling across the background on long burns, each a
+## pair of running lights and a faint drive plume. Deterministic from the clock.
+func _draw_traffic(cam: Vector2, center: Vector2, size: Vector2) -> void:
+	var secs := Time.get_ticks_msec() / 1000.0
+	var off := cam * 0.03
+	for i in 5:
+		var h := _h(i, 7, 31)
+		var period := 70.0 + float(h & 63)
+		var phase := fmod(secs / period + float((h >> 6) & 255) / 255.0, 1.0)
+		var ang := float((h >> 14) & 1023) / 1023.0 * TAU
+		var dir := Vector2.from_angle(ang)
+		var span := size.length() * 0.75
+		var lane := dir.orthogonal() * (float((h >> 24) & 127) - 64.0) / 64.0 * size.y * 0.45
+		var p := center + lane + dir * lerpf(-span, span, phase) - off
+		if not Rect2(Vector2.ZERO, size).grow(40).has_point(p):
+			continue
+		draw_texture_rect(glow, Rect2(p - dir * 26.0 - Vector2(10, 10), Vector2(20, 20)), false, Color(0.55, 0.7, 1.0, 0.18))
+		draw_line(p - dir * 22.0, p - dir * 6.0, Color(0.6, 0.75, 1.0, 0.18), 1.5)
+		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color(0.8, 0.8, 0.75, 0.6))
+		var blink := 0.9 if fmod(secs * 0.7 + float(i) * 0.37, 1.0) < 0.1 else 0.15
+		draw_rect(Rect2(p + dir * 3.0 - Vector2(1, 1), Vector2(2, 2)), Color(1.0, 0.3, 0.25, blink))

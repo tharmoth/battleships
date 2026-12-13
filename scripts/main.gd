@@ -316,6 +316,8 @@ func _process(_d: float) -> void:
 		var pp := world.player_ship(me).pos
 		pending_actions.append({"type": "ping", "player": me, "x": int(pp.x + 250), "y": int(pp.y - 120)})
 		pending_actions.append({"type": "ping", "player": me, "x": int(pp.x - 2500), "y": int(pp.y)})
+	if frames == 100 and "--kill-boss" in OS.get_cmdline_user_args() and world.get_ship(world.boss_id) != null:
+		world._kill(world.get_ship(world.boss_id))
 	if dock_frame > 0 and frames == dock_frame and world.players[me].state == "flying":
 		world.player_ship(me).pos = Vector2.ZERO
 		world.player_ship(me).scrap = 137

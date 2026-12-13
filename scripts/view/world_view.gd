@@ -10,6 +10,8 @@ var t: float = 0.0
 var camera: Camera2D
 var fx: FxLayer
 var smoke: SmokeLayer
+## Delayed secondary explosions: [when, pos, size].
+var booms: Array = []
 var zoom_target := 1.0
 var shake: float = 0.0
 ## 0 turns screen shake off (a setting).
@@ -44,6 +46,7 @@ func set_world(w: SimWorld, player: int) -> void:
 	flashes.clear()
 	fx.clear()
 	smoke.clear()
+	booms.clear()
 	var s := w.player_ship(player)
 	camera.position = s.pos if s != null else Vector2.ZERO
 	camera.reset_smoothing()
@@ -86,6 +89,7 @@ func _process(delta: float) -> void:
 		if rock_flash[k] <= 0.0:
 			rock_flash.erase(k)
 	queue_redraw()
+	_fire_booms()
 	fx.step(delta)
 	smoke.step(delta)
 	smoke.queue_redraw()
@@ -96,6 +100,20 @@ func zoom_by(factor: float) -> void:
 	var s := world.player_ship(me) if world != null else null
 	var far := 0.3 / (1.0 + 0.25 * float(s.stats.get("sensor", 0.0))) if s != null else 0.3
 	zoom_target = clampf(zoom_target * factor, far, 1.8)
+
+
+func _fire_booms() -> void:
+	var i := booms.size() - 1
+	while i >= 0:
+		var b: Array = booms[i]
+		if t >= float(b[0]):
+			fx.explosion(b[1], b[2], 1)
+			smoke.explosion(b[1], b[2])
+			var my := world.player_ship(me) if world != null else null
+			if my != null and (b[1] - my.pos).length() < 900.0:
+				shake = minf(1.0, shake + 0.06 * float(b[2]))
+			booms.remove_at(i)
+		i -= 1
 
 
 ## Turns this tick's simulation events into effects.
@@ -154,6 +172,12 @@ func on_events(events: Array) -> void:
 					shake = minf(1.0, shake + 0.3)
 			"kill":
 				fx.ring(p, 20.0, 220.0, 0.6, Color(1.0, 0.6, 0.3))
+				# Capital ships go up in a chain of secondary blasts, not all at once.
+				if e.get("kind", "") in ["boss", "outpost"] and near:
+					var big := 3.0 if e.kind == "boss" else 1.8
+					for k in int(8 * big):
+						booms.append([t + randf_range(0.1, 1.2 * big), p + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 90.0 * big, randf_range(1.2, 2.6)])
+					booms.append([t + 1.3 * big, p, 5.0 * big])
 			"died":
 				pods.append([p, t, int(e.player)])
 				if e.player == me:
