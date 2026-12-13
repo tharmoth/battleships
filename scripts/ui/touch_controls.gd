@@ -138,6 +138,11 @@ func _draw() -> void:
 	if not active:
 		return
 	var font := ThemeDB.fallback_font
+	if size.y > size.x * 1.15:
+		# Portrait: the sticks crowd the view. Suggest landscape.
+		var msg := "Turn your phone sideways for a better view"
+		draw_rect(Rect2(0, size.y * 0.3 - 34, size.x, 52), Color(0.02, 0.04, 0.08, 0.75))
+		draw_string(font, Vector2(0, size.y * 0.3), msg, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, Color(0.8, 0.95, 1.0, 0.9))
 	var line := Color(0.3, 0.9, 1.0, 0.35)
 	var fill := Color(0.3, 0.9, 1.0, 0.08)
 	if _move_touch != -1:
