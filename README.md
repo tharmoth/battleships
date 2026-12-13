@@ -171,6 +171,7 @@ Or open `project.godot` in the editor and press F5.
 - `--drones`: with `--launch`, add two drone bays to the starter ship.
 - `--pad`: act as if a gamepad were connected (menus get focus).
 - `--help-page`: open the How to play page.
+- `--dock-at=N`: fly home and dock at frame N with 137 scrap aboard (shows the sortie report).
 - `--hurt`: start with every part at a quarter of its health.
 - `--shot=file.png --shot-frame=N`: save a screenshot at frame N, then quit.
 

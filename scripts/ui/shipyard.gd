@@ -20,6 +20,8 @@ var mirror_button: Button
 var title_label: Label
 var part_buttons: Dictionary = {}
 var notice := ""
+## How the last sortie went, shown in a calm colour until the next launch.
+var report := ""
 var goal_label: Label
 ## Saved designs (Arrays of [x, y, id], or empty).
 var slots: Array = [[], [], []]
@@ -148,6 +150,11 @@ func open(w: SimWorld, player: int, saved: Array = []) -> void:
 
 func set_goal(text: String) -> void:
 	goal_label.text = ("GOAL: " + text) if text != "" else ""
+
+
+func set_report(text: String) -> void:
+	report = text
+	_refresh()
 
 
 func set_notice(text: String) -> void:
@@ -314,6 +321,9 @@ func _refresh() -> void:
 		lines.append("[color=#ff7766]• Not enough scrap: remove parts or go salvage.[/color]")
 	if st.gen < use * 0.6 and errs.is_empty():
 		lines.append("[color=#ffd95a]• Weapons and engines use more energy than you make. Add a reactor or battery.[/color]")
+	if report != "":
+		lines.append("")
+		lines.append("[color=#9fd8ff]%s[/color]" % report)
 	if notice != "":
 		lines.append("[color=#ff7766]%s[/color]" % notice)
 	stats_label.text = "\n".join(lines)

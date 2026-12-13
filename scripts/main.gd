@@ -134,6 +134,9 @@ var map_view: MapView = null
 var touch: TouchControls = null
 var help_panel: HelpPanel = null
 var was_critical := false
+## The sortie in flight: when it left, kills and blueprints at launch. Shown as a report on docking.
+var sortie := {}
+var sortie_report := ""
 var frames := 0
 
 
@@ -146,6 +149,8 @@ func _debug_args() -> void:
 			shot_path = a.substr(7)
 		elif a.begins_with("--shot-frame="):
 			shot_frame = int(a.substr(13))
+		elif a.begins_with("--dock-at="):
+			dock_frame = int(a.substr(10))
 	bot = "--bot" in args
 	if "--help-page" in args:
 		menu.hide()
@@ -182,6 +187,7 @@ func _debug_args() -> void:
 
 
 var _debug_pos := Vector2.INF
+var dock_frame := -1
 
 
 func _process(_d: float) -> void:
@@ -208,6 +214,10 @@ func _process(_d: float) -> void:
 		view.camera.position = _debug_pos
 		view.camera.reset_smoothing()
 		_debug_pos = Vector2.INF
+	if dock_frame > 0 and frames == dock_frame and world.players[me].state == "flying":
+		world.player_ship(me).pos = Vector2.ZERO
+		world.player_ship(me).scrap = 137
+		pending_actions.append({"type": "dock", "player": me})
 	if shot_frame > 0 and frames == shot_frame:
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(shot_path)
@@ -680,6 +690,8 @@ func _sync_screens(force := false) -> void:
 		map_view.hide()
 	if state == "docked":
 		shipyard.open(world, me, design_slots)
+		shipyard.set_report(sortie_report)
+		sortie_report = ""
 		shipyard.set_notice(_lost_cargo_note())
 		shipyard.set_goal(goals.text(world) if goals != null else "")
 		shipyard.show()
@@ -703,6 +715,24 @@ func _lost_cargo_note() -> String:
 	return "Your lost cargo (%d scrap) floats %.1f km out for another %d:%02d." % [total, at.length() / 1000.0, int(ttl) / 60, int(ttl) % 60]
 
 
+## One line about the sortie that just ended. banked < 0: the ship was lost with its hold.
+func _sortie_text(head: String, banked: int) -> String:
+	if sortie.is_empty():
+		return ""
+	var secs := int(float(world.tick - int(sortie.tick)) * SimWorld.DT)
+	var kills := int(world.players[me].kills) - int(sortie.kills)
+	var bps := int(world.totals.blueprints) - int(sortie.blueprints)
+	var parts := PackedStringArray()
+	parts.append("%d:%02d out" % [secs / 60, secs % 60])
+	parts.append("%d kill%s" % [kills, "" if kills == 1 else "s"])
+	if bps > 0:
+		parts.append("%d blueprint%s" % [bps, "" if bps == 1 else "s"])
+	if banked >= 0:
+		parts.append("%d scrap banked" % banked)
+	sortie = {}
+	return head + ": " + " · ".join(parts) + "."
+
+
 func _handle_events(events: Array) -> void:
 	var my := world.player_ship(me)
 	for e in events:
@@ -714,11 +744,13 @@ func _handle_events(events: Array) -> void:
 			"launch":
 				if e.player == me:
 					hud.message("Launched. Good hunting.", UiTheme.ACCENT)
+					sortie = {"tick": world.tick, "kills": int(world.players[me].kills), "blueprints": int(world.totals.blueprints)}
 					_save()
 			"dock":
 				if e.player == me:
 					if int(e.scrap) > 0:
 						hud.message("Banked %d scrap." % e.scrap, UiTheme.GOLD)
+					sortie_report = _sortie_text("Sortie report", int(e.scrap))
 					_save()
 			"blueprint":
 				hud.message("Blueprint recovered: %s. Dock to build it." % Parts.display_name(e.part), Color(0.4, 1.0, 1.0), 6.0)
@@ -726,6 +758,7 @@ func _handle_events(events: Array) -> void:
 			"died":
 				if e.player == me:
 					hud.message("Ship destroyed. Escape pod launched.", UiTheme.BAD, 5.0)
+					sortie_report = _sortie_text("Ship lost", -1)
 			"respawn":
 				if e.player == me:
 					hud.message("Back at the station. Repairs are free.", UiTheme.ACCENT)
