@@ -108,6 +108,12 @@ On your first campaign, a **Goal** panel walks you through these steps.
   Scanner array (radar +40%, derelicts and outposts flagged from twice as far), a
   Salvage crane (+50% for towed hulks), a Refinery (+20% on every load docked), a
   Bounty office (jobs pay 50% more) and a Drydock (refits 15% cheaper).
+- **Wingmen**: after your first few kills the shipyard's merc board will hire you a
+  wingman for one sortie (the fee scales with your ship). The merc launches beside
+  you in an olive corsair-built ship sized to about 60% of yours, holds off your
+  right wing, joins any fight near you (whatever your missiles are locked on first)
+  and flies home when you dock. If they die it costs you nothing more; their kills
+  count toward kill jobs.
 - **Ship graveyards**: about one sector in eleven past the Low band holds the hulks
   of an old battle: three to five derelicts, picked over by a scavenger at most. They
   show on the star map once explored (a grey cross) and on the status line when
@@ -257,6 +263,7 @@ Or open `project.godot` in the editor and press F5.
 - `--pad`: act as if a gamepad were connected (menus get focus).
 - `--help-page`: open the How to play page.
 - `--arena`: start an Arena run straight away.
+- `--wingman`: with `--autostart`, a wingman is already hired (add `--launch` to fly with them).
 - `--daily`: start today's Daily challenge; `--day=N` picks another day (days since 1970).
 - `--records`: open the Campaign records page.
 - `--paint=N`: start with paint colour N (0-8).

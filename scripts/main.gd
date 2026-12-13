@@ -98,6 +98,7 @@ func _ready() -> void:
 	shipyard.launch_requested.connect(_on_launch)
 	shipyard.menu_requested.connect(_open_pause)
 	shipyard.license_requested.connect(func(): pending_actions.append({"type": "buy_license", "player": me}))
+	shipyard.wingman_requested.connect(func(): pending_actions.append({"type": "hire_wingman", "player": me}))
 	shipyard.upgrade_requested.connect(func(id): pending_actions.append({"type": "buy_upgrade", "player": me, "id": id}))
 	shipyard.paint_requested.connect(func(pn: int):
 		paint = pn
@@ -236,6 +237,8 @@ func _debug_args() -> void:
 					if str(world.contract.kind) == a.substr(6):
 						break
 					SimContracts.skip(world, me)
+		if "--wingman" in args:
+			world.players[me]["wing"] = true
 		_sync_screens(true)
 		if "--share" in args:
 			shipyard._open_share.call_deferred()
@@ -1148,6 +1151,22 @@ func _handle_events(events: Array) -> void:
 			"escort_start":
 				hud.message("Escort job: the freighter %s is moving out. Stay close; it waits when you stray." % e.name, ShipArt.CIVILIAN_TINT, 7.0)
 				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.ESCORT_START), ShipArt.CIVILIAN_TINT)
+			"wing_hired":
+				if int(e.player) == me:
+					hud.message("Wingman hired for %d scrap. They launch with you." % int(e.fee), UiTheme.ACCENT, 5.0)
+					sfx.play("blueprint", -10.0, 1.0)
+					shipyard._refresh()
+					_save()
+			"wing_launch":
+				if int(e.player) == me:
+					_comm(str(e.name).to_upper(), Chatter.pick(Chatter.WING_LAUNCH), ShipArt.WINGMAN_TINT)
+			"wing_lost":
+				if int(e.player) == me:
+					hud.message("Your wingman %s is down." % e.name, Color(1.0, 0.5, 0.4), 5.0)
+					_comm(str(e.name).to_upper(), Chatter.pick(Chatter.WING_LOST), ShipArt.WINGMAN_TINT)
+			"wing_home":
+				if int(e.player) == me and world.players[me].state != "docked":
+					hud.message("%s heads home." % e.name, UiTheme.MUTED, 4.0)
 			"escort_ambush":
 				hud.message("Ambush! Raiders are closing on the %s." % e.name, Color(1.0, 0.55, 0.3), 5.0)
 				_comm(str(e.name).to_upper(), Chatter.pick(Chatter.ESCORT_AMBUSH), ShipArt.CIVILIAN_TINT)

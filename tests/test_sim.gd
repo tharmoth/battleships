@@ -1585,3 +1585,64 @@ func test_a_damaged_save_loads_what_it_can() -> void:
 	check_eq(w.unlocks, Parts.starting_unlocks(), "starting unlocks")
 	check(str(w.contract.get("kind", "")) != "ace", "a bad ace job is replaced")
 	check(ShipDesign.errors(w.players[0].design, w.unlocks).is_empty(), "the starter ship")
+
+
+func test_a_hired_wingman_flies_fights_and_goes_home() -> void:
+	var w := SimWorld.new(21)
+	w.add_player("A")
+	w.bank = 500
+	w.step([], [{"type": "hire_wingman", "player": 0}])
+	var fee := SimWingman.fee(w, 0)
+	check_eq(w.bank, 500 - fee, "fee paid")
+	check(w.players[0].wing, "hired")
+	w.step([], [{"type": "hire_wingman", "player": 0}])
+	check_eq(w.bank, 500 - fee, "no double hire")
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	check(not w.players[0].wing, "used up on launch")
+	var wing: SimShip = null
+	for s in w.ships:
+		if s.kind == "wingman":
+			wing = s
+	check(wing != null, "the merc launched")
+	if wing == null:
+		return
+	check(int(ShipDesign.stats(wing.design()).weapons) > 0, "armed")
+	var me := w.player_ship(0)
+	# Fly out together: the merc keeps up.
+	_quiet(w, Vector2(0, -2000))
+	for i in 600:
+		w.step([{"move": Vector2(0, -1), "aim": me.pos + Vector2(0, -300)}], [])
+	check((wing.pos - me.pos).length() < 500.0, "kept formation (%.0f)" % (wing.pos - me.pos).length())
+	# A raider turns up: the merc engages and does damage.
+	var r := w._spawn_enemy(EnemyDesigner.build(w.rng, 120, 1.0, "raider"), me.pos + Vector2(500, 0), "raider", 1.0, Vector2i(999, 999))
+	var hp0 := 0.0
+	for c in r.cells:
+		hp0 += float(r.cells[c].hp)
+	for i in 600:
+		w.step([{"aim": me.pos + Vector2(0, -300)}], [])
+	var hp1 := 0.0
+	if r.alive:
+		for c in r.cells:
+			hp1 += float(r.cells[c].hp)
+	check(hp1 < hp0, "the merc shot the raider")
+	# Home: dock, and the merc stands down.
+	me.pos = Vector2(0, -100)
+	me.vel = Vector2.ZERO
+	w.step([], [{"type": "dock", "player": 0}])
+	var gone := false
+	for i in 60:
+		w.step([], [])
+		for e in w.events:
+			if e.t == "wing_home":
+				gone = true
+	check(gone, "the merc went home")
+	for s in w.ships:
+		check(s.kind != "wingman", "no merc left")
+	# A wingman's loss isn't a captain's death.
+	w.step([], [{"type": "hire_wingman", "player": 0}])
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	for s in w.ships:
+		if s.kind == "wingman":
+			w._kill(s)
+	check_eq(int(w.totals.deaths), 0, "no death counted")
+	check_eq(str(w.players[0].state), "flying")

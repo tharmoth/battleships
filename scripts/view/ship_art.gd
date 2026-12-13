@@ -24,6 +24,10 @@ static var paints: Array = []
 static var local_player := 0
 
 
+## Hired mercs: a drab olive, friendly but not one of the captains' paints.
+const WINGMAN_TINT := Color(0.62, 0.78, 0.45)
+
+
 static func captain_tint(owner: int) -> Color:
 	if owner >= 0 and owner < paints.size() and int(paints[owner]) >= 0:
 		return PAINTS[clampi(int(paints[owner]), 0, PAINTS.size() - 1)]
@@ -61,6 +65,8 @@ static func team_tint(team: int, kind: String = "", owner: int = 0, faction := "
 		return Color(0.45, 0.45, 0.5)
 	if kind == "civilian":
 		return CIVILIAN_TINT
+	if kind == "wingman":
+		return WINGMAN_TINT
 	if team == 0:
 		return captain_tint(owner)
 	if faction != "" and kind != "hauler":

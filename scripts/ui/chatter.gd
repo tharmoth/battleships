@@ -100,3 +100,7 @@ static func pick(lines: Array) -> String:
 static func callsign(faction: String) -> String:
 	var tag: String = {"scrappers": "SCRAPPER", "corsairs": "CORSAIR", "bastion": "BASTION"}.get(faction, "RAIDER")
 	return "%s-%d" % [tag, 1 + randi() % 9]
+
+
+const WING_LAUNCH := ["On your wing, Captain.", "Contract's live. I'll cover you.", "Merc board says you pay on time. Let's go.", "Right side, as usual. Lead on.", "Weapons warm. Point me at something."]
+const WING_LOST := ["Hull's gone, punching out!", "I'm hit bad, I'm out.", "That's me done. Good hunting.", "Losing her... sorry, Captain."]

@@ -222,6 +222,8 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 			continue
 		if s.kind == "drone":
 			SimDrones.think(self, s)
+		elif s.kind == "wingman":
+			SimWingman.think(self, s)
 		elif s.kind == "outpost":
 			SimOutposts.think(self, s)
 			continue
@@ -261,6 +263,7 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 			_boss_phases()
 			SimDistress.step(self)
 			SimEscort.step(self)
+			SimWingman.step(self)
 		var flying := false
 		for pl in players:
 			var ps := get_ship(pl.ship_id) if pl.ship_id >= 0 else null
@@ -306,6 +309,9 @@ func _apply_action(a: Dictionary) -> void:
 			pl.state = "flying"
 			events.append({"t": "launch", "player": p, "ship": s.id, "spent": diff})
 			escort_ready = SimEscort.job_active(self) and escort.is_empty()
+			SimWingman.on_launch(self, p, s)
+		"hire_wingman":
+			SimWingman.hire(self, p)
 		"eject":
 			# Abandon ship: the escape pod flies home, the wreck stays behind.
 			var s := player_ship(p)
@@ -491,7 +497,7 @@ func _step_ship(s: SimShip) -> void:
 			s.energy = 0.0
 	s.burning = power > 0.05
 	var mass: float = maxf(float(st.mass), 0.5)
-	var acc := (s.f * t + VMath.right_of(s.f) * s.strafe * 0.5) * float(st.thrust) * mult / mass
+	var acc := (s.f * t + VMath.right_of(s.f) * s.strafe * 0.5) * float(st.thrust) * mult * s.drive / mass
 	s.vel += acc * DT
 	s.vel -= s.vel * ShipDesign.DRAG * DT
 	s.pos += s.vel * DT
@@ -1078,6 +1084,8 @@ func _kill(s: SimShip) -> void:
 			boss_level += 1
 			boss_return = tick + int(BOSS_RETURN_TIME * TICK_RATE)
 			events.append({"t": "victory", "pos": s.pos, "level": boss_level})
+	elif s.kind == "wingman":
+		events.append({"t": "wing_lost", "player": int(s.ai.get("leader", -1)), "name": s.name, "pos": s.pos})
 	else:
 		totals.deaths += 1
 		if s.owner >= 0:
@@ -1768,15 +1776,17 @@ func _next_boss() -> void:
 ## The parts of the world that outlive a sortie (saved to disk between sessions).
 func profile() -> Dictionary:
 	var designs: Array = []
+	var wings: Array = []
 	for pl in players:
 		designs.append(ShipDesign.to_array(pl.design))
+		wings.append(bool(pl.get("wing", false)))
 	return {"seed": seed_value, "bank": bank, "unlocks": unlocks.duplicate(),
 		"boss_defeated": boss_defeated, "designs": designs, "totals": totals.duplicate(), "difficulty": difficulty,
 		"boss_level": boss_level, "boss_x": boss_pos.x, "boss_y": boss_pos.y,
 		"boss_wait": maxi(boss_return - tick, 0) if boss_return >= 0 else -1,
 		"aces_dead": aces_dead.duplicate(), "contract": contract.duplicate(), "contracts_done": contracts_done,
 		"contract_skips": contract_skips, "forts_dead": forts_dead.duplicate(), "license": license,
-		"upgrades": upgrades.duplicate()}
+		"upgrades": upgrades.duplicate(), "wings": wings}
 
 
 func load_profile(p: Dictionary) -> void:
@@ -1821,6 +1831,9 @@ func load_profile(p: Dictionary) -> void:
 		var d := ShipDesign.from_array(designs[i] if designs[i] is Array else [])
 		if not d.is_empty():
 			players[i].design = d
+	var wings := _arr(p, "wings")
+	for i in mini(wings.size(), players.size()):
+		players[i]["wing"] = bool(wings[i]) and not arena
 	var t := _dict(p, "totals")
 	for k in totals:
 		totals[k] = int(t.get(k, 0))

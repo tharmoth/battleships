@@ -73,6 +73,8 @@ var last_hit_kind := ""
 
 ## AI memory.
 var ai: Dictionary = {}
+## Thrust multiplier: hired mercs get a tuned drive so they can keep up with their captain.
+var drive := 1.0
 ## Sector that spawned this ship (enemies), for cleanup.
 var sector := Vector2i.ZERO
 var home := Vector2.ZERO

@@ -9,6 +9,7 @@ signal slots_changed(slots: Array)
 signal skip_job_requested
 signal license_requested
 signal upgrade_requested(id: String)
+signal wingman_requested
 signal paint_requested(paint: int)
 
 const SLOTS := 3
@@ -31,6 +32,7 @@ var job_label: RichTextLabel
 var job_button: Button
 var license_button: Button
 var upgrade_button: Button
+var wing_button: Button
 ## Saved designs (Arrays of [x, y, id], or empty).
 var slots: Array = [[], [], []]
 ## The layout of the last hulk towed home, as a design array (empty: none yet).
@@ -150,6 +152,8 @@ func _ready() -> void:
 	rv.add_child(license_button)
 	upgrade_button = UiTheme.button("", _buy_upgrade, 13)
 	rv.add_child(upgrade_button)
+	wing_button = UiTheme.button("", func(): wingman_requested.emit(), 13)
+	rv.add_child(wing_button)
 	job_label = RichTextLabel.new()
 	job_label.bbcode_enabled = true
 	job_label.fit_content = true
@@ -221,6 +225,22 @@ func _buy_upgrade() -> void:
 	var id := _next_upgrade()
 	if id != "":
 		upgrade_requested.emit(id)
+
+
+## The merc board: shown once the captain has a few kills to their name.
+func _refresh_wing() -> void:
+	var hired: bool = world.players[me].get("wing", false)
+	wing_button.visible = not world.arena and (hired or int(world.totals.get("kills", 0)) >= 5)
+	if not wing_button.visible:
+		return
+	if hired:
+		wing_button.text = "Wingman hired: flies with you on launch"
+		wing_button.disabled = true
+		return
+	var f := SimWingman.fee(world, me)
+	wing_button.text = "Hire a wingman for one sortie  ·  %d scrap" % f
+	wing_button.tooltip_text = "A merc launches beside you, joins your fights (your missile lock first) and flies home when you dock."
+	wing_button.disabled = world.bank < f
 
 
 func _refresh_upgrade() -> void:
@@ -510,6 +530,7 @@ func _refresh() -> void:
 	_refresh_job()
 	_refresh_license()
 	_refresh_upgrade()
+	_refresh_wing()
 	launch_button.disabled = not errs.is_empty() or diff > world.bank
 	var label := "LAUNCH  [Space]"
 	if diff > 0 and diff <= world.bank:

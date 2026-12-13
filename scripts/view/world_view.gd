@@ -255,6 +255,9 @@ func _draw_world() -> void:
 				draw_string(font, s.pos + Vector2(-110, -s.radius - 14), ("%s  ·  THANK YOU" if saved else "%s  ·  MAYDAY") % s.name.to_upper(),
 					HORIZONTAL_ALIGNMENT_CENTER, 220, 13, Color(ShipArt.CIVILIAN_TINT, 0.6 + (0.0 if saved else 0.3 * sin(t * 6.0))))
 				_draw_health(s)
+			elif s.kind == "wingman":
+				draw_string(font, s.pos + Vector2(-80, -s.radius - 12), "%s  ·  WINGMAN" % s.name.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 160, 12, Color(ShipArt.WINGMAN_TINT, 0.75))
+				_draw_health(s)
 			elif s.kind == "player" and s.owner >= 0 and s.owner != me:
 				var col := ShipArt.team_tint(0, "", s.owner)
 				draw_string(font, s.pos + Vector2(-60, -s.radius - 12), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, col)
