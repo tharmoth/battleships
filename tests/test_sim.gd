@@ -1957,7 +1957,19 @@ func test_prizes_change_the_numbers() -> void:
 		w.step([], [])
 		base[perk] = [me.scrap, hp0 - float(foe.cells[c].hp), mhp0 - float(me.cells[Vector2i.ZERO].hp)]
 	check_eq(int(base["salvage"][0]), int(round(int(base[""][0]) * SimPerks.SALVAGE)), "salvage pays more")
-	check(float(base["gunnery"][1]) > float(base[""][1]), "gunnery hits harder")
+	# Fire control rides on the shell itself.
+	var g := {}
+	for perk in ["", "gunnery"]:
+		var w := SimWorld.new(6)
+		w.add_player("A")
+		w.step([], [{"type": "launch", "player": 0, "design": []}])
+		if perk != "":
+			w.perks = [perk]
+		var me := w.player_ship(0)
+		w.shots.clear()
+		w._fire(me, me.pos, Vector2(0, -1), Parts.weapon("cannon"), null)
+		g[perk] = w.shots[-1].damage
+	check(float(g["gunnery"]) > float(g[""]), "gunnery hits harder")
 	check(float(base["plating"][2]) < float(base[""][2]), "plating takes less")
 
 

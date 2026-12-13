@@ -615,6 +615,8 @@ func _fire(s: SimShip, wp: Vector2, dir: Vector2, w: Dictionary, target: SimShip
 	var pellets: int = w.get("pellets", 1)
 	var spread: float = w.get("spread", 0.0)
 	var speed: float = w.speed
+	# Fire control is fitted to the gun: the shell carries it even if the ship docks or dies.
+	var gun := _gunnery(s)
 	for i in pellets:
 		var sh := SimShot.new()
 		sh.id = next_id
@@ -626,7 +628,7 @@ func _fire(s: SimShip, wp: Vector2, dir: Vector2, w: Dictionary, target: SimShip
 		var d := VMath.rotate_small(dir, spread * (rng.rand_float() - 0.5) * 2.0)
 		sh.speed = speed * (1.0 + (rng.rand_float() - 0.5) * (0.15 if pellets > 1 else 0.0))
 		sh.ttl = float(w.ttl)
-		sh.damage = float(w.damage)
+		sh.damage = float(w.damage) * gun
 		sh.splash = float(w.get("splash", 0.0))
 		sh.pierce = int(w.get("pierce", 0))
 		if kind == "missile":
@@ -637,6 +639,11 @@ func _fire(s: SimShip, wp: Vector2, dir: Vector2, w: Dictionary, target: SimShip
 		shots.append(sh)
 	if kind != "pdc":
 		events.append({"t": "fire", "kind": kind, "pos": wp, "dir": dir, "team": s.team, "ship": s.id})
+
+
+## The Fire control prize, for a captain's own guns.
+func _gunnery(s: SimShip) -> float:
+	return SimPerks.GUNNERY if s.kind == "player" and not perks.is_empty() and "gunnery" in perks else 1.0
 
 
 func _laser(s: SimShip, from: Vector2, dir: Vector2, w: Dictionary) -> void:
@@ -688,7 +695,7 @@ func _laser(s: SimShip, from: Vector2, dir: Vector2, w: Dictionary) -> void:
 		_damage_rock(rock_hit, float(w.damage), end, s.id)
 	events.append({"t": "laser", "from": from, "to": end, "team": s.team, "ship": s.id})
 	if hit_ship != null:
-		_damage_cell(hit_ship, hit_cell, float(w.damage), "laser", s.id, end)
+		_damage_cell(hit_ship, hit_cell, float(w.damage) * _gunnery(s), "laser", s.id, end)
 
 
 # ---------------------------------------------------------------- towing
@@ -957,10 +964,6 @@ func _damage_cell(o: SimShip, c: Vector2i, dmg: float, kind: String, source: int
 	if not perks.is_empty():
 		if o.kind == "player" and "plating" in perks:
 			dmg *= SimPerks.PLATING
-		elif o.team == 1 and source >= 0 and "gunnery" in perks:
-			var gsrc := get_ship(source)
-			if gsrc != null and gsrc.kind == "player":
-				dmg *= SimPerks.GUNNERY
 	# A raider a captain (or their wingman or drone) has hit counts toward the raid bounty,
 	# whoever lands the last shot; one only the station's guns touched does not.
 	if source >= 0 and o.ai.get("raid", false) and not o.ai.has("tagged"):
