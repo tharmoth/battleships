@@ -287,7 +287,9 @@ func _build_palette() -> void:
 		b.add_theme_constant_override("h_separation", 0)
 		b.add_theme_font_size_override("font_size", 14)
 		var d := Parts.get_def(id)
-		if b.locked:
+		if b.locked and id in world.banned:
+			b.text = "        %s: banned" % Parts.display_name(id)
+		elif b.locked:
 			b.text = "        Locked: find plans"
 			b.disabled = true
 			b.tooltip_text = "Destroy enemies carrying its blueprint to unlock."
@@ -501,6 +503,9 @@ func _refresh() -> void:
 		lines.append("[color=#a8cfcc]%s[/color]" % report)
 	if notice != "":
 		lines.append("[color=#ff7766]%s[/color]" % notice)
+	if world.rule_text != "":
+		lines.append("")
+		lines.append("[color=#ffd95a]%s[/color]" % world.rule_text)
 	stats_label.text = "\n".join(lines)
 	_refresh_job()
 	_refresh_license()

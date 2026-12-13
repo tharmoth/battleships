@@ -82,6 +82,10 @@ var contract_skips: int = 0
 var forts_dead: Array = []
 ## Arena mode (see SimArena): waves instead of a campaign.
 var arena := false
+## Parts a daily challenge rule strikes off: raiders never carry their plans.
+var banned: Array = []
+## The daily challenge's rule, for the yard to show ("" outside one).
+var rule_text := ""
 var wave: int = 0
 var wave_next: int = -1
 var lives: int = 0
@@ -1640,7 +1644,7 @@ func _spawn_ace(i: int, srng: SimRng, faction: String, sc: Vector2i) -> void:
 	s.scrap = int(60.0 + 45.0 * tier)
 	var options: Array = []
 	for id in EnemyDesigner.parts_for_tier(tier + 1.0):
-		if id in Parts.ORDER and not (id in unlocks):
+		if id in Parts.ORDER and not (id in unlocks) and not (id in banned):
 			options.append(id)
 	if options.is_empty():
 		s.scrap = int(s.scrap * 1.5)
@@ -1656,11 +1660,11 @@ func _pick_blueprint(srng: SimRng, design: Dictionary, tier: float, role: String
 	var options: Array = []
 	for c in design:
 		var id: String = design[c]
-		if id in Parts.ORDER and not (id in unlocks) and not (id in options):
+		if id in Parts.ORDER and not (id in unlocks) and not (id in options) and not (id in banned):
 			options.append(id)
 	if options.is_empty() and (role == "hauler" or srng.chance(0.4)):
 		for id in EnemyDesigner.parts_for_tier(tier + (0.5 if role == "hauler" else 0.0)):
-			if id in Parts.ORDER and not (id in unlocks):
+			if id in Parts.ORDER and not (id in unlocks) and not (id in banned):
 				options.append(id)
 	if options.is_empty():
 		return ""
@@ -1825,6 +1829,7 @@ func state_hash() -> String:
 	buf.append(float(distress_next))
 	buf.append(float(wave * 100 + lives))
 	buf.append(float(wave_next))
+	buf.append(float(banned.size()))
 	buf.append(float(contract.get("have", 0)))
 	for s in ships:
 		buf.append(float(s.id))

@@ -1480,3 +1480,28 @@ func test_graveyards_hold_a_handful_of_derelicts() -> void:
 	check(wrecks >= 2, "several hulks drift there (%d)" % wrecks)
 	check(crews <= 2, "only a scavenger or two")
 	check(not w.has_graveyard(Vector2i(0, 0)), "not at home")
+
+
+func test_daily_challenge_rules() -> void:
+	# The same day gives the same seed and rule; struck-off parts are gone from the
+	# yard, the starter ship and the raiders' plans.
+	check_eq(SimArena.daily_seed(20000), SimArena.daily_seed(20000), "daily seed is stable")
+	check(SimArena.daily_seed(20000) != SimArena.daily_seed(20001), "days differ")
+	for day in SimArena.DAILY_RULES.size():
+		var w := SimWorld.new(SimArena.daily_seed(day))
+		w.add_player("A")
+		SimArena.setup_daily(w, day)
+		var rule := SimArena.daily_rule(day)
+		for id in rule.get("ban", []):
+			check(not id in w.unlocks, "%s banned on day %d" % [id, day])
+			check(not id in w.players[0].design.values(), "starter has no %s" % id)
+		check(ShipDesign.errors(w.players[0].design, w.unlocks, true, w.max_cells()).is_empty(), "starter is legal on day %d" % day)
+		check_eq(w.bank, int(rule.get("bank", SimArena.START_BANK)), "bank on day %d" % day)
+	# Raiders in a ban-heavy run never carry plans for banned parts.
+	var w2 := SimWorld.new(1)
+	w2.add_player("A")
+	SimArena.setup_daily(w2, 2)
+	var rng := SimRng.new(5)
+	for i in 200:
+		var bp := w2._pick_blueprint(rng, {Vector2i(0, 0): "shield", Vector2i(1, 0): "armor"}, 3.0, "hauler")
+		check(not bp in w2.banned, "no banned plans")

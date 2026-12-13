@@ -14,6 +14,7 @@ signal help_pressed
 signal shake_toggled
 signal records_pressed
 signal arena_pressed
+signal daily_pressed
 
 var buttons: VBoxContainer
 var title: Label
@@ -28,6 +29,8 @@ var online := false
 ## Paused in an Arena run (nothing to save, no campaign records).
 var arena := false
 var has_save := false
+## Today's daily challenge button text.
+var daily_label := "Daily challenge"
 var controls_label := "Controls: Twin-stick"
 var sound_label := "Sound: music and effects"
 var difficulty_label := "Difficulty: Normal"
@@ -147,7 +150,7 @@ func _rebuild() -> void:
 			buttons.add_child(_big("Continue campaign  [C]", func(): continue_pressed.emit()))
 		buttons.add_child(_big("New campaign  [N]", func(): new_game_pressed.emit()))
 		buttons.add_child(_big("Online co-op  [O]", func(): online_pressed.emit()))
-		buttons.add_child(_big("Arena: survive the waves  [A]", func(): arena_pressed.emit()))
+		buttons.add_child(_pair("Arena: survive the waves  [A]", arena_pressed, daily_label + "  [D]", daily_pressed))
 		if has_save:
 			buttons.add_child(_pair("How to play  [H]", help_pressed, "Records  [R]", records_pressed))
 		else:
@@ -231,6 +234,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			online_pressed.emit()
 		KEY_A:
 			arena_pressed.emit()
+		KEY_D:
+			daily_pressed.emit()
 		KEY_H:
 			help_pressed.emit()
 		KEY_R:

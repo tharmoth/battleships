@@ -26,6 +26,11 @@ var fx_level := 0
 var post: ColorRect
 ## Best arena wave reached on this device.
 var arena_best := 0
+## The day number of the daily challenge being flown, or -1.
+var daily_day := -1
+## Best wave in a daily challenge, and the day it was flown.
+var daily_best_day := -1
+var daily_best_wave := 0
 ## The captain's chosen paint (index into ShipArt.PAINTS, -1 for the seat's colour).
 var paint := -1
 ## 0 relaxed, 1 normal, 2 hard (applies to every campaign you host).
@@ -107,6 +112,7 @@ func _ready() -> void:
 	menu.continue_pressed.connect(func(): _start(true))
 	menu.new_game_pressed.connect(func(): _start(false))
 	menu.arena_pressed.connect(_start_arena)
+	menu.daily_pressed.connect(func(): _start_arena(true))
 	menu.resume_pressed.connect(_resume)
 	menu.quit_to_title.connect(_quit_to_title)
 	menu.controls_toggled.connect(_toggle_controls)
@@ -213,9 +219,9 @@ func _debug_args() -> void:
 	if "--pad" in args:
 		pad_mode = true
 		_make_focusable(ui_root)
-	if "--autostart" in args or "--arena" in args:
-		if "--arena" in args:
-			_start_arena()
+	if "--autostart" in args or "--arena" in args or "--daily" in args:
+		if "--arena" in args or "--daily" in args:
+			_start_arena("--daily" in args)
 		else:
 			_start(false)
 		for a in args:
@@ -597,6 +603,7 @@ func _unhandled_input(e: InputEvent) -> void:
 # ---------------------------------------------------------------- game flow
 
 func _start(resume: bool) -> void:
+	daily_day = -1
 	var prof := _read_save() if resume else {}
 	var world_seed := int(prof.get("seed", 0))
 	if world_seed == 0:
@@ -613,22 +620,38 @@ func _start(resume: bool) -> void:
 	_enter_game(prof, resume)
 
 
+## Days since the Unix epoch, UTC: everyone shares a daily challenge. --day=N overrides.
+func _today() -> int:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--day="):
+			return int(arg.substr(6))
+	return int(Time.get_unix_time_from_system()) / 86400
+
+
 ## Arena: a fresh world with every part unlocked and waves instead of a campaign.
-func _start_arena() -> void:
+## The daily challenge is an arena run on the day's seed and rule, at Normal.
+func _start_arena(daily := false) -> void:
 	var world_seed := int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
+	daily_day = _today() if daily else -1
+	if daily:
+		world_seed = SimArena.daily_seed(daily_day)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="):
 			world_seed = int(arg.substr(7))
 	world = SimWorld.new(world_seed)
 	me = world.add_player("Captain")
-	SimArena.setup(world)
-	world.difficulty = difficulty
+	if daily:
+		SimArena.setup_daily(world, daily_day, Time.get_date_string_from_unix_time(daily_day * 86400))
+	else:
+		SimArena.setup(world)
+	world.difficulty = 1 if daily else difficulty
 	net = null
 	_enter_game({}, true)
 
 
 ## Online: the host plays its own campaign (or a fresh one); everyone else follows.
 func _start_online(session: NetSession) -> void:
+	daily_day = -1
 	online_panel.session = null
 	online_panel.hide()
 	var prof := {}
@@ -685,7 +708,14 @@ func _enter_game(prof: Dictionary, resume: bool) -> void:
 	if paint >= 0:
 		pending_actions.append({"type": "paint", "player": me, "paint": paint})
 	last_state = ""
-	if world.arena:
+	if world.arena and daily_day >= 0:
+		hud.help_time = 0.0
+		var rule := SimArena.daily_rule(daily_day)
+		hud.message("DAILY CHALLENGE %s · %s: %s" % [Time.get_date_string_from_unix_time(daily_day * 86400), rule.name, rule.text], UiTheme.GOLD, 9.0)
+		hud.message("%d scrap to spend. Everyone flies the same waves today." % world.bank, UiTheme.ACCENT, 9.0)
+		if daily_best_day == daily_day and daily_best_wave > 0:
+			hud.message("Your best today: wave %d." % daily_best_wave, UiTheme.MUTED, 9.0)
+	elif world.arena:
 		hud.help_time = 0.0
 		hud.message("ARENA: every part unlocked and %d scrap to spend. Build, launch, survive." % world.bank, UiTheme.GOLD, 7.0)
 		if arena_best > 0:
@@ -1059,13 +1089,20 @@ func _handle_events(events: Array) -> void:
 			"wave_clear":
 				hud.message("Wave %d cleared! +%d scrap bonus banked." % [e.wave, e.bonus], UiTheme.GOLD, 5.0)
 				sfx.play("blueprint", -8.0, 1.1)
-				if int(e.wave) > arena_best:
+				if daily_day >= 0:
+					_note_daily(int(e.wave))
+				elif int(e.wave) > arena_best:
 					arena_best = int(e.wave)
 					_save_settings()
 			"arena_over":
 				var best_note := "A new best!" if int(e.wave) > arena_best else "Best: wave %d." % arena_best
-				arena_best = maxi(arena_best, int(e.wave))
-				_save_settings()
+				if daily_day >= 0:
+					var prev := daily_best_wave if daily_best_day == daily_day else 0
+					best_note = "A new best for today!" if int(e.wave) > prev else "Today's best: wave %d." % prev
+					_note_daily(int(e.wave))
+				else:
+					arena_best = maxi(arena_best, int(e.wave))
+					_save_settings()
 				hud.message("Run over. You reached wave %d. %s" % [e.wave, best_note], UiTheme.GOLD, 10.0)
 				shipyard.set_notice("Run over: wave %d. Esc for the menu, then Arena to try again." % e.wave)
 			"distress":
@@ -1213,10 +1250,24 @@ func _announce_medals(prof: Dictionary) -> void:
 			sfx.play("blueprint", -6.0, 1.3)
 
 
+## Records a wave reached in today's daily challenge.
+func _note_daily(wave: int) -> void:
+	if daily_best_day != daily_day:
+		daily_best_day = daily_day
+		daily_best_wave = 0
+	if wave > daily_best_wave:
+		daily_best_wave = wave
+		_save_settings()
+
+
 func _show_title(has_save: bool) -> void:
 	menu.summary = _save_summary() if has_save else ""
 	if arena_best > 0:
 		menu.summary += ("  ·  " if menu.summary != "" else "") + "Arena best: wave %d" % arena_best
+	var today := _today()
+	menu.daily_label = "Daily: %s" % SimArena.daily_rule(today).name
+	if daily_best_day == today and daily_best_wave > 0:
+		menu.daily_label += " (wave %d)" % daily_best_wave
 	menu.show_title(has_save)
 
 
@@ -1250,7 +1301,7 @@ func _read_save() -> Dictionary:
 func _save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "music": music_on, "difficulty": difficulty, "relay": relay_url, "shake": shake_on, "fx": fx_level, "paint": paint, "arena_best": arena_best}))
+		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "music": music_on, "difficulty": difficulty, "relay": relay_url, "shake": shake_on, "fx": fx_level, "paint": paint, "arena_best": arena_best, "daily_day": daily_best_day, "daily_wave": daily_best_wave}))
 
 
 func _load_settings() -> void:
@@ -1267,4 +1318,6 @@ func _load_settings() -> void:
 		fx_level = clampi(int(data.get("fx", 0 if shake_on else 1)), 0, 2)
 		paint = clampi(int(data.get("paint", -1)), -1, ShipArt.PAINTS.size() - 1)
 		arena_best = int(data.get("arena_best", 0))
+		daily_best_day = int(data.get("daily_day", -1))
+		daily_best_wave = int(data.get("daily_wave", 0))
 		relay_url = str(data.get("relay", relay_url))

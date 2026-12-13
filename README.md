@@ -177,6 +177,13 @@ and refit between waves. Each run has three ships (two more for each extra capta
 online); your best wave is kept. Arena runs don't touch your campaign save. Online,
 the host can switch the lobby's **Mode** button to Arena to play a run together.
 
+**Daily** beside it is the day's challenge: an arena run on a seed everyone shares that
+day (UTC), so the waves are the same for everyone, at Normal difficulty, with one rule
+from a rota of seven: no missiles or rockets, no armor or shields, half the bank,
+no long guns, twice the bank but no repair bays, and so on. Banned parts are struck
+off the yard's list and raiders never carry their plans. Your best wave for the day
+shows on the button.
+
 ## Online co-op
 
 All captains share one bank, one set of blueprints and one Dreadnought. Each captain
@@ -250,6 +257,7 @@ Or open `project.godot` in the editor and press F5.
 - `--pad`: act as if a gamepad were connected (menus get focus).
 - `--help-page`: open the How to play page.
 - `--arena`: start an Arena run straight away.
+- `--daily`: start today's Daily challenge; `--day=N` picks another day (days since 1970).
 - `--records`: open the Campaign records page.
 - `--paint=N`: start with paint colour N (0-8).
 - `--dock-at=N`: fly home and dock at frame N with 137 scrap aboard (shows the sortie report).

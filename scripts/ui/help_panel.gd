@@ -164,6 +164,7 @@ static func page() -> String:
 	out += "[b]Sharing designs:[/b] the shipyard's Share button gives a short code for your ship. Paste a friend's code there to load theirs.\n"
 	out += _h("Arena")
 	out += "A quick game beside the campaign: every part is unlocked and you start with %d scrap. Fly out past the station ring and raiders come in waves, harder each time, with a Warlord every fifth wave. Clearing a wave banks a bonus, so dock and refit between waves. You have %d ships per run (two more per extra captain online). Your best wave is kept.\n" % [SimArena.START_BANK, SimArena.LIVES]
+	out += "The [b]Daily challenge[/b] is an arena run everyone flies the same way that day (UTC): the same seed, so the same waves, at Normal difficulty, with one rule from a rota of %d, such as no shields or half the bank. Your best wave for the day is kept.\n" % SimArena.DAILY_RULES.size()
 	out += _h("Co-op")
 	out += "Up to four captains share one bank, one set of blueprints and one Dreadnought. Choose Online co-op, host a room and share the four-letter code (in the browser, L copies an invite link).\n"
 	return out

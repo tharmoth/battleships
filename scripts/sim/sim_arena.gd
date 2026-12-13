@@ -11,6 +11,17 @@ const LIVES := 3
 ## Seconds between one wave dying and the next jumping in.
 const BREAK := 7.0
 const FACTION_ORDER := ["scrappers", "corsairs", "bastion"]
+## Daily challenge rules: one a day, in turn. "ban" parts are struck off the yard's
+## list (and raiders never drop their plans); "bank" replaces the starting bank.
+const DAILY_RULES := [
+	{"name": "Standard issue", "text": "Every part on the list, the usual bank."},
+	{"name": "Gunline", "text": "No missiles, rockets or drone bays.", "ban": ["missile", "rocket", "drone_bay"]},
+	{"name": "Paper hulls", "text": "No armor, plating or shields.", "ban": ["armor", "plate", "shield"]},
+	{"name": "Lean times", "text": "Half the usual bank to start.", "bank": 225},
+	{"name": "Knife fight", "text": "No railguns, lasers or missiles. Get close.", "ban": ["railgun", "laser", "missile"]},
+	{"name": "War chest", "text": "Twice the bank, but no repair bays.", "bank": 900, "ban": ["repair"]},
+	{"name": "Ballistics", "text": "No lasers, ion cannons or shields.", "ban": ["laser", "ion", "shield"]},
+]
 
 
 static func setup(world: SimWorld) -> void:
@@ -25,6 +36,34 @@ static func setup(world: SimWorld) -> void:
 	world.wave_next = -1
 	# Three ships, and two more for each extra captain.
 	world.lives = LIVES + 2 * maxi(world.players.size() - 1, 0)
+
+
+## The rule for a day number (days since the Unix epoch).
+static func daily_rule(day: int) -> Dictionary:
+	return DAILY_RULES[posmod(day, DAILY_RULES.size())]
+
+
+## The seed everyone gets on a given day.
+static func daily_seed(day: int) -> int:
+	return int((day * 2654435761 + 977) & 0x7FFFFFFF)
+
+
+## An arena run with the day's rule applied.
+## label names the day for people (a date); it defaults to the day number.
+static func setup_daily(world: SimWorld, day: int, label := "") -> void:
+	setup(world)
+	var rule := daily_rule(day)
+	world.banned = (rule.get("ban", []) as Array).duplicate()
+	world.rule_text = "DAILY CHALLENGE · %s\n%s: %s" % [label if label != "" else "#%d" % day, rule.name, rule.text]
+	for id in world.banned:
+		world.unlocks.erase(id)
+	world.bank = int(rule.get("bank", START_BANK))
+	# Starter ships lose any struck-off parts: plain hull in their place.
+	for pl in world.players:
+		var d: Dictionary = pl.design
+		for c in d.keys():
+			if d[c] in world.banned:
+				d[c] = "hull"
 
 
 static func tier(wave: int) -> float:
