@@ -10,6 +10,7 @@ signal controls_toggled
 signal online_pressed
 signal sound_toggled
 signal difficulty_toggled
+signal help_pressed
 
 var buttons: VBoxContainer
 var title: Label
@@ -41,7 +42,7 @@ func _ready() -> void:
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(subtitle)
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 170)
+	spacer.custom_minimum_size = Vector2(0, 130)
 	v.add_child(spacer)
 	buttons = VBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 8)
@@ -95,6 +96,7 @@ func _rebuild() -> void:
 		c.queue_free()
 	if paused_mode:
 		buttons.add_child(_big("Resume", func(): resume_pressed.emit()))
+		buttons.add_child(_small("How to play", func(): help_pressed.emit()))
 		buttons.add_child(_small(controls_label, func(): controls_toggled.emit()))
 		buttons.add_child(_small(sound_label, func(): sound_toggled.emit()))
 		buttons.add_child(_small(difficulty_label, func(): difficulty_toggled.emit()))
@@ -105,6 +107,7 @@ func _rebuild() -> void:
 			buttons.add_child(_big("Continue campaign  [C]", func(): continue_pressed.emit()))
 		buttons.add_child(_big("New campaign  [N]", func(): new_game_pressed.emit()))
 		buttons.add_child(_big("Online co-op  [O]", func(): online_pressed.emit()))
+		buttons.add_child(_small("How to play  [H]", func(): help_pressed.emit()))
 		buttons.add_child(_small(controls_label, func(): controls_toggled.emit()))
 		buttons.add_child(_small(sound_label, func(): sound_toggled.emit()))
 		buttons.add_child(_small(difficulty_label, func(): difficulty_toggled.emit()))
@@ -151,6 +154,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				continue_pressed.emit()
 		KEY_O:
 			online_pressed.emit()
+		KEY_H:
+			help_pressed.emit()
 		KEY_ENTER, KEY_SPACE:
 			if has_save:
 				continue_pressed.emit()

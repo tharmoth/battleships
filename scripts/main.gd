@@ -81,6 +81,18 @@ func _ready() -> void:
 	menu.online_pressed.connect(func():
 		menu.hide()
 		online_panel.open(relay_url))
+	help_panel = HelpPanel.new()
+	ui_root.add_child(help_panel)
+	help_panel.hide()
+	menu.help_pressed.connect(func():
+		menu.hide()
+		help_panel.open())
+	help_panel.closed.connect(func():
+		help_panel.hide()
+		if paused_mode_menu():
+			menu.show_pause(net != null)
+		else:
+			menu.show_title(FileAccess.file_exists(SAVE_PATH)))
 	online_panel = OnlinePanel.new()
 	ui_root.add_child(online_panel)
 	online_panel.hide()
@@ -120,6 +132,7 @@ var goals: Goals = null
 var music: Music = null
 var map_view: MapView = null
 var touch: TouchControls = null
+var help_panel: HelpPanel = null
 var was_critical := false
 var frames := 0
 
@@ -134,6 +147,9 @@ func _debug_args() -> void:
 		elif a.begins_with("--shot-frame="):
 			shot_frame = int(a.substr(13))
 	bot = "--bot" in args
+	if "--help-page" in args:
+		menu.hide()
+		help_panel.open()
 	if "--pad" in args:
 		pad_mode = true
 		_make_focusable(ui_root)
@@ -294,6 +310,11 @@ func _on_touch_button(id: String) -> void:
 				pending_actions.append({"type": "dock", "player": me})
 
 
+## The help page was opened from the pause menu (rather than the title).
+func paused_mode_menu() -> bool:
+	return mode == Mode.PLAYING and menu_open
+
+
 func _toggle_map() -> void:
 	map_view.world = world
 	map_view.me = me
@@ -326,7 +347,7 @@ func _pad_focus() -> void:
 	var owner := get_viewport().gui_get_focus_owner()
 	if owner != null and owner.is_visible_in_tree():
 		return
-	for screen in [online_panel, menu, shipyard]:
+	for screen in [help_panel, online_panel, menu, shipyard]:
 		if screen.is_visible_in_tree():
 			_make_focusable(screen)
 			var b := shipyard.launch_button if screen == shipyard else _first_button(screen)
@@ -349,6 +370,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	if mode != Mode.PLAYING:
 		return
 	if e.is_action_pressed("pause"):
+		if help_panel.visible:
+			return
 		if paused or menu_open:
 			_resume()
 		else:

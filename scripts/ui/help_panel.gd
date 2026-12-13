@@ -1,0 +1,90 @@
+## "How to play": the rules, controls and parts on one scrolling page.
+## The parts section is built from the part table, so it never goes stale.
+class_name HelpPanel
+extends Control
+
+signal closed
+
+var text: RichTextLabel
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(900, 620)
+	center.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	panel.add_child(v)
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var title := UiTheme.label("HOW TO PLAY", 26, UiTheme.ACCENT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(UiTheme.button("Close  [Esc]", func(): closed.emit(), 15))
+	text = RichTextLabel.new()
+	text.bbcode_enabled = true
+	text.scroll_active = true
+	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	text.add_theme_font_size_override("normal_font_size", 15)
+	text.add_theme_font_size_override("bold_font_size", 15)
+	text.add_theme_color_override("default_color", UiTheme.TEXT)
+	v.add_child(text)
+	text.text = page()
+
+
+func open() -> void:
+	show()
+	text.scroll_to_line(0)
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not visible:
+		return
+	if e.is_action_pressed("pause") or e.is_action_pressed("ui_cancel"):
+		closed.emit()
+		get_viewport().set_input_as_handled()
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.7))
+
+
+static func _h(s: String) -> String:
+	return "\n[font_size=19][color=#4de6ff]%s[/color][/font_size]\n" % s
+
+
+static func page() -> String:
+	var gold := "[color=#ffd95a]%s[/color]"
+	var out := ""
+	out += "Build a warship out of parts, fly it into the dark and shoot other ships apart one part at a time. Every part you knock off is %s. Haul it home, bank it, and build something bigger. A Dreadnought waits about 9 km out.\n" % (gold % "scrap")
+	out += _h("The loop")
+	out += "[b]1.[/b] Launch from the shipyard and fly out past the station ring.\n"
+	out += "[b]2.[/b] Shoot enemies and asteroids. Parts you destroy, and parts cut off from the bridge, drop scrap. Fly over it (it drifts toward you).\n"
+	out += "[b]3.[/b] Scrap you carry is [b]cargo[/b]. Fly back inside the ring and dock to [b]bank[/b] it. Die and the cargo is left floating where you fell. Your bank and blueprints are always safe, and you can go back for the wreckage.\n"
+	out += "[b]4.[/b] In the shipyard, paint parts onto the grid and launch. A refit costs only the difference from your last ship; removing parts refunds them.\n"
+	out += "[b]5.[/b] Cyan [color=#66ffff]?[/color] pickups are [b]blueprints[/b]. Each one unlocks a new part.\n"
+	out += _h("Controls")
+	out += "[b]Keyboard and mouse:[/b] WASD fly (the ship flies the way you push, or W thrust and A/D turn in Classic mode), mouse aims, left click or Space fires, Shift boosts, E docks, Tab opens the star map, Esc pauses, the wheel zooms, F2 mutes.\n"
+	out += "[b]Gamepad:[/b] left stick flies, right stick aims, right trigger fires, left trigger boosts, A docks, Start pauses, Back opens the map. Menus follow the stick and A.\n"
+	out += "[b]Touch:[/b] left thumb anywhere on the left half flies, right thumb on the right half aims and fires. Buttons at the right edge boost, open the map and pause; a Dock button appears in the ring.\n"
+	out += _h("Ship rules")
+	out += "Exactly one [b]bridge[/b]: lose it and the ship is lost, so bury it deep. At least one [b]engine[/b], each with an empty cell behind it for exhaust. Every part must connect to the bridge. Up to 64 parts. Heavier ships turn slower (gyros help) and guns need energy (reactors make it, batteries store it). The shipyard shows speed, energy balance, firepower and which danger band the design is fit for.\n"
+	out += _h("Parts")
+	for id in Parts.ORDER:
+		var d: Dictionary = Parts.DEFS[id]
+		var tag := "" if d.get("start", false) else "  [color=#7a8a99](blueprint)[/color]"
+		out += "[b]%s[/b]  %s scrap%s. %s\n" % [d.name, gold % str(d.cost), tag, d.desc]
+	out += _h("What's out there")
+	out += "The danger shown at the top of the screen rises with distance: Low, Guarded, Moderate, High, Severe, Extreme, Lethal. Richer enemies, richer scrap, better blueprints.\n"
+	out += "[b]Factions:[/b] [color=#ff6650]Scrappers[/color] brawl close to home with cannons and flak. [color=#ff4d9e]Corsairs[/color] are fast and hit and run with lasers. [color=#9e73ff]Bastion[/color] hold the deep in slow, armoured ships with missiles, shields and railguns.\n"
+	out += "[b]Haulers[/b] (yellow on radar) run rather than fight and are full of scrap. [b]Derelicts[/b] are free salvage. [b]Asteroids[/b] block shots and ships; shoot them for scrap, and look for gold-veined fields worth four times as much.\n"
+	out += "[b]Wanted aces:[/b] six named captains wait in lairs marked on the star map, one per band of danger. Each carries plans for a part you lack and a fat bounty.\n"
+	out += "[b]The Dreadnought[/b] (??? on screen) needs a big, well-built ship: armour, energy, lots of guns. Use rocks for cover and pull back to repair. Kill it and a bigger one comes, farther out.\n"
+	out += _h("Co-op")
+	out += "Up to four captains share one bank, one set of blueprints and one Dreadnought. Choose Online co-op, host a room and share the four-letter code (in the browser, L copies an invite link).\n"
+	return out
