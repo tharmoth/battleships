@@ -913,7 +913,7 @@ func _handle_events(events: Array) -> void:
 				hud.message(lines[int(e.phase)] % e.name, Color(1.0, 0.55, 0.2), 5.0)
 				sfx.play("alarm", -10.0, 0.9, 1.0)
 			"wave":
-				var wl: String = "  A Warlord leads them!" if e.warlord else ""
+				var wl: String = "  A Warlord leads them!" if e.warlord else ("  It's a swarm!" if e.get("swarm", false) else "")
 				hud.message("Wave %d: %d raiders incoming.%s" % [e.wave, e.count, wl], Color(1.0, 0.55, 0.35), 5.0)
 				sfx.play("alarm", -10.0, 1.1, 1.0)
 			"wave_clear":

@@ -185,6 +185,8 @@ func _draw_world() -> void:
 					Color(0.4, 1.0, 1.0, 0.7) if has_bp else Color(0.7, 0.7, 0.75, 0.6))
 			elif s.kind == "boss" or s.team == 1:
 				_draw_health(s)
+				if s.name == "Warlord":
+					draw_string(font, s.pos + Vector2(-110, -s.radius - 20), "WARLORD", HORIZONTAL_ALIGNMENT_CENTER, 220, 14, Color(1.0, 0.45, 0.3, 0.6 + 0.3 * sin(t * 4.0)))
 				if s.kind == "outpost":
 					draw_string(font, s.pos + Vector2(-110, -s.radius - 20), s.name.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 220, 13, Color(ShipArt.team_tint(1, s.kind, -1, s.faction), 0.85))
 				if s.ace >= 0:

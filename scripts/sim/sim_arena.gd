@@ -114,8 +114,14 @@ static func _spawn_wave(world: SimWorld, who: SimShip) -> void:
 	var a0 := rng.range_f(0.0, 6.28)
 	var k := count(n)
 	var boss_wave := n % 5 == 0
+	# Every fifth wave, two after each Warlord, is a swarm: twice the ships, each much smaller.
+	var swarm := n % 5 == 3
+	var scale := 0.85
+	if swarm:
+		k = mini(4 + n / 2, 12)
+		scale = 0.4
 	for i in k:
-		var budget := int(SimWorld.enemy_budget(t) * 0.85)
+		var budget := int(SimWorld.enemy_budget(t) * scale)
 		if boss_wave and i == 0:
 			budget = int(budget * 2.2)
 		var design := EnemyDesigner.build(rng, budget, t, "raider", faction)
@@ -133,7 +139,7 @@ static func _spawn_wave(world: SimWorld, who: SimShip) -> void:
 			for c in s.cells:
 				s.cells[c].hp = float(s.cells[c].hp) * 1.4
 				s.cells[c].max = float(s.cells[c].max) * 1.4
-	world.events.append({"t": "wave", "wave": n, "count": k, "warlord": boss_wave, "faction": faction})
+	world.events.append({"t": "wave", "wave": n, "count": k, "warlord": boss_wave, "swarm": swarm, "faction": faction})
 
 
 ## A captain's ship was lost: one fewer left for the run.
