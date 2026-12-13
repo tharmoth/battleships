@@ -172,7 +172,7 @@ func _draw() -> void:
 		wanted = "ARENA  ·  wave %d  ·  %d ships left" % [world.wave, world.lives]
 	draw_string(font, Vector2(x, 76), wanted, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.82, 0.3, 0.9))
 	if not jc.is_empty():
-		var jt := "Station job: " + SimWorld.contract_text(jc) + ("  (done: dock to collect %d scrap)" % int(jc.reward) if int(jc.have) >= int(jc.need) else "  (pays %d scrap)" % int(jc.reward))
+		var jt := "Station job: " + SimWorld.contract_text(jc) + ("  (done: dock to collect %d scrap)" % SimContracts.payout(world) if int(jc.have) >= int(jc.need) else "  (pays %d scrap)" % SimContracts.payout(world))
 		draw_string(font, Vector2(x, 96), jt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.62, 0.78, 0.8, 0.9))
 	for f in ["scrappers", "corsairs", "bastion"]:
 		var fd: Dictionary = EnemyDesigner.FACTIONS[f]

@@ -111,10 +111,10 @@ const UPGRADE_ORDER := ["scanner", "crane", "refinery", "bounty", "drydock"]
 
 ## What turning one design into another costs (negative: a refund).
 func refit_cost(from: Dictionary, to: Dictionary) -> int:
-	var diff := ShipDesign.cost(to) - ShipDesign.cost(from)
+	# Price each design on its own, so the cost doesn't depend on the path taken.
 	if "drydock" in upgrades:
-		diff = int(float(diff) * 0.85)
-	return diff
+		return int(float(ShipDesign.cost(to)) * 0.85) - int(float(ShipDesign.cost(from)) * 0.85)
+	return ShipDesign.cost(to) - ShipDesign.cost(from)
 var sectors: Dictionary = {}
 var next_id: int = 1
 var station_cd: float = 0.0
@@ -315,7 +315,7 @@ func _apply_action(a: Dictionary) -> void:
 				events.append({"t": "ping", "player": p, "pos": Vector2(int(a.get("x", 0)), int(a.get("y", 0)))})
 		"buy_upgrade":
 			var uid := str(a.get("id", ""))
-			if pl.state == "docked" and UPGRADES.has(uid) and not (uid in upgrades) and bank >= int(UPGRADES[uid].cost):
+			if pl.state == "docked" and not arena and UPGRADES.has(uid) and not (uid in upgrades) and bank >= int(UPGRADES[uid].cost):
 				bank -= int(UPGRADES[uid].cost)
 				upgrades.append(uid)
 				events.append({"t": "upgrade", "player": p, "id": uid})
@@ -1107,8 +1107,8 @@ func _separate_ships() -> void:
 				a.vel -= nrm * imp / ma
 				b.vel += nrm * imp / mb
 				var hit := a.pos + nrm * dist * 0.5
-				var ca := a.cell_at(hit)
-				var cb := b.cell_at(hit)
+				var ca := _contact_cell(a, b.pos)
+				var cb := _contact_cell(b, a.pos)
 				# A ram prow at the point of contact: bites sooner, hits harder, takes less.
 				var pa: bool = a.cells.has(ca) and Parts.get_def(a.cells[ca].id).get("ram", false)
 				var pb: bool = b.cells.has(cb) and Parts.get_def(b.cells[cb].id).get("ram", false)
@@ -1116,12 +1116,24 @@ func _separate_ships() -> void:
 				if -rel > bite and a.team != b.team:
 					# Ramming hurts the parts that touch.
 					var dmg := (-rel - bite * 0.75) * 0.08
-					# A captain's prow hits four times as hard; a raider's, two and a half.
-					var to_b := dmg * ma / (ma + mb) * 2.0 * ((4.0 if a.team == 0 else 2.5) if pa else 1.0) * (0.25 if pb else 1.0)
-					var to_a := dmg * mb / (ma + mb) * 2.0 * ((4.0 if b.team == 0 else 2.5) if pb else 1.0) * (0.25 if pa else 1.0)
+					# A captain's prow hits four times as hard; a raider's, one and three quarters.
+					var to_b := dmg * ma / (ma + mb) * 2.0 * ((4.0 if a.team == 0 else 1.75) if pa else 1.0) * (0.25 if pb else 1.0)
+					var to_a := dmg * mb / (ma + mb) * 2.0 * ((4.0 if b.team == 0 else 1.75) if pb else 1.0) * (0.25 if pa else 1.0)
 					_damage_cell(b, cb, to_b, "ram", a.id, hit)
 					_damage_cell(a, ca, to_a, "ram", b.id, hit)
-					events.append({"t": "bump", "pos": hit, "ship": a.id})
+					events.append({"t": "bump", "pos": hit, "ship": a.id, "other": b.id})
+
+
+## The part of a ship that meets another: its cell nearest the other ship's centre.
+func _contact_cell(s: SimShip, toward: Vector2) -> Vector2i:
+	var best := Vector2i.ZERO
+	var bd := INF
+	for c in s.cells:
+		var d := (s.cell_world(c) - toward).length_squared()
+		if d < bd:
+			bd = d
+			best = c
+	return best
 
 
 # ---------------------------------------------------------------- scrap and blueprints

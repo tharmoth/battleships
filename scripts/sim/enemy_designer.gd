@@ -261,7 +261,7 @@ static func build(rng: SimRng, budget: int, tier: float, role: String, faction :
 			if c2.x != 0:
 				cells[ShipDesign.mirrored(c2)] = "engine"
 	# Some seasoned scrapper crews weld a ram prow to the bow and come in hard.
-	if faction == "scrappers" and role == "raider" and tier >= 2.0 and rng.chance(0.35):
+	if faction == "scrappers" and role == "raider" and tier >= 2.0 and rng.chance(0.25):
 		var top := 0
 		for c3 in cells:
 			if c3.x == 0:

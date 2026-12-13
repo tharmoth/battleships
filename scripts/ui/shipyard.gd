@@ -562,7 +562,10 @@ func _load_hulk() -> void:
 	if d.is_empty():
 		return
 	for c in d.keys():
-		if not (d[c] in world.unlocks):
+		# Deep hulks can sprawl past the grid; trim them to what the yard can hold.
+		if absi(c.x) > ShipDesign.HALF or absi(c.y) > ShipDesign.HALF:
+			d.erase(c)
+		elif not (d[c] in world.unlocks):
 			d[c] = "hull"
 	d[Vector2i.ZERO] = "bridge"
 	grid.push_undo()

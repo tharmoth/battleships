@@ -181,6 +181,8 @@ var sortie := {}
 ## Aces that have already taunted this captain (once a session each).
 var taunted: Array = []
 var medals_seen: Array = []
+## The world whose captain has had the first-launch briefing.
+var briefed: SimWorld = null
 var sortie_report := ""
 var frames := 0
 
@@ -817,6 +819,7 @@ func _watch_frame_rate(delta: float) -> void:
 ## A new campaign's first launch: control talks the captain out.
 func _briefing() -> void:
 	var w := world
+	briefed = w
 	for i in Chatter.BRIEFING.size():
 		get_tree().create_timer(0.6 + 5.5 * i).timeout.connect(func():
 			if world == w and mode == Mode.PLAYING:
@@ -1020,7 +1023,7 @@ func _handle_events(events: Array) -> void:
 					hud.message("Launched. Good hunting.", UiTheme.ACCENT)
 					if world.arena:
 						_comm("ARENA CONTROL", "Back in the ring. Crowd's waiting.", UiTheme.ACCENT)
-					elif goals != null and goals.step == 0 and int(world.totals.flight_ticks) < 600:
+					elif goals != null and goals.step == 0 and int(world.totals.flight_ticks) < 600 and briefed != world:
 						_briefing()
 					else:
 						_comm(Chatter.STATION, Chatter.pick(Chatter.LAUNCH), UiTheme.ACCENT)

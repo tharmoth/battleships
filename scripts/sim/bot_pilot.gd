@@ -30,9 +30,9 @@ func think(w: SimWorld) -> Array:
 				and w.bank >= int(SimWorld.LICENSE_COST[w.license + 1]) + 150:
 			actions.append({"type": "buy_license", "player": player})
 		for uid in SimWorld.UPGRADE_ORDER:
-			if not (uid in w.upgrades) and w.bank >= int(SimWorld.UPGRADES[uid].cost) + 250:
-				actions.append({"type": "buy_upgrade", "player": player, "id": uid})
-				break
+			if not w.arena and not (uid in w.upgrades) and w.bank >= int(SimWorld.UPGRADES[uid].cost) + 250:
+				# Refit next tick, against the bank as it is after paying.
+				return [{}, [{"type": "buy_upgrade", "player": player, "id": uid}]]
 		var d := refit(w)
 		actions.append({"type": "launch", "player": player, "design": ShipDesign.to_array(d)})
 		mode = "hunt"

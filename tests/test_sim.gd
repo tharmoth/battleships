@@ -1341,6 +1341,9 @@ func _run_escort_bot(seed_value: int, ticks: int) -> SimWorld:
 		if w.players[0].state == "docked":
 			actions.append({"type": "launch", "player": 0, "design": []})
 		w.step([_bot_input(w)], actions)
+		for e in w.events:
+			if e.t == "escort_start":
+				w.totals["escorts_started"] = int(w.totals.get("escorts_started", 0)) + 1
 	return w
 
 
@@ -1348,7 +1351,7 @@ func test_escorts_and_upgrades_stay_deterministic() -> void:
 	var a := _run_escort_bot(5, 1200)
 	var b := _run_escort_bot(5, 1200)
 	check_eq(a.state_hash(), b.state_hash())
-	check(a.contracts_done > 0 or int(a.contract.have) > 0 or not a.escort.is_empty(), "the escort got under way")
+	check(int(a.totals.get("escorts_started", 0)) > 0, "the escort got under way")
 
 
 func test_an_escort_freighter_steers_round_a_rock() -> void:
@@ -1399,7 +1402,16 @@ func test_late_upgrades_discount_refits_and_raise_job_pay() -> void:
 	var plain := w.refit_cost(ShipDesign.starter(), big)
 	w.upgrades.append("drydock")
 	check_eq(w.refit_cost(ShipDesign.starter(), big), int(plain * 0.85), "drydock discount")
-	check_eq(w.refit_cost(big, ShipDesign.starter()), -int(plain * 0.85), "and refunds match, so there's nothing to farm")
+	check_eq(w.refit_cost(big, ShipDesign.starter()), -w.refit_cost(ShipDesign.starter(), big), "and refunds match")
+	# Many small refits can't beat one big one: the price depends only on the designs.
+	var path := [ShipDesign.starter(), big.duplicate(), big.duplicate(), big.duplicate()]
+	path[2][Vector2i(0, -4)] = "battery"
+	path[3][Vector2i(0, -4)] = "cannon"
+	var total := 0
+	for k in path.size() - 1:
+		total += w.refit_cost(path[k], path[k + 1])
+	total += w.refit_cost(path[path.size() - 1], path[0])
+	check_eq(total, 0, "a round trip through many refits costs nothing and pays nothing")
 	w.contract.have = w.contract.need
 	var base := int(w.contract.reward)
 	w.upgrades.append("bounty")
@@ -1432,3 +1444,16 @@ func _ram(bow: String) -> float:
 func test_a_ram_prow_bites_where_a_plain_bow_bounces() -> void:
 	check_eq(_ram("hull"), 0.0, "a plain bow just bounces at this speed")
 	check(_ram("prow") > 5.0, "a prow bites (%.1f)" % _ram("prow"))
+
+
+func test_a_prow_meets_a_big_ship_prow_first() -> void:
+	var w := _world()
+	var a := w._spawn_ship({Vector2i(0, -1): "prow", Vector2i(0, 0): "bridge", Vector2i(0, 1): "engine"}, Vector2(3000, 3000), Vector2(0, -1), 0, "player")
+	var big := {}
+	for x in range(-3, 4):
+		for y in range(-4, 5):
+			big[Vector2i(x, y)] = "hull"
+	big[Vector2i.ZERO] = "bridge"
+	var b := w._spawn_ship(big, Vector2(3000, 2800), Vector2(0, 1), 1, "raider")
+	check_eq(w._contact_cell(a, b.pos), Vector2i(0, -1), "the prow faces the target")
+	check_eq(b.cells[w._contact_cell(b, a.pos)].id, "hull", "the target's near side, not its middle")

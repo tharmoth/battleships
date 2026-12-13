@@ -156,7 +156,7 @@ func on_event(e: Dictionary, listener: Vector2, my: SimShip) -> void:
 	if d > 1600.0:
 		return
 	var vol := -18.0 * clampf(d / 1600.0, 0.0, 1.0) - 4.0
-	var mine: bool = my != null and e.get("ship", -2) == my.id
+	var mine: bool = my != null and (e.get("ship", -2) == my.id or e.get("other", -2) == my.id)
 	match e.t:
 		"fire":
 			match e.kind:

@@ -175,7 +175,7 @@ func on_events(events: Array) -> void:
 					if my != null and (p - my.pos).length() < 600.0:
 						shake = minf(1.0, shake + 0.05 + float(e.radius) * 0.002)
 			"bump":
-				if my != null and e.ship == my.id:
+				if my != null and (e.ship == my.id or int(e.get("other", -1)) == my.id):
 					shake = minf(1.0, shake + 0.3)
 			"kill":
 				fx.ring(p, 20.0, 220.0, 0.6, Color(1.0, 0.6, 0.3))
