@@ -277,6 +277,19 @@ func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> 
 
 
 func _draw_markers(s: SimShip, size: Vector2) -> void:
+	# Velocity vector: where the ship is actually drifting, and how fast.
+	var spd := s.vel.length()
+	if spd > 40.0:
+		var zoom := view.camera.zoom.x if view != null and view.camera != null else 1.0
+		var c := _to_screen(s.pos)
+		var r := (s.radius + 26.0) * zoom
+		var pv := c + s.vel / spd * r
+		var col := Color(0.45, 0.8, 0.78, clampf(spd / 300.0, 0.25, 0.7))
+		draw_arc(pv, 5.0, 0.0, TAU, 12, col, 1.5)
+		for k in 3:
+			var d := Vector2.from_angle(s.vel.angle() + PI * 0.5 * (k - 1))
+			draw_line(pv + d * 5.0, pv + d * 9.0, col, 1.5)
+		draw_string(font, pv + Vector2(10, 4), "%d" % int(spd), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
 	_edge_marker(Vector2.ZERO, size, Color(0.45, 0.92, 0.86, 0.85), "HOME %.1fkm" % (s.pos.length() / 1000.0))
 	if not world.boss_defeated:
 		var d := (world.boss_pos - s.pos).length()
