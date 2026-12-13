@@ -1059,3 +1059,46 @@ func test_arena_run_ends_after_three_ships() -> void:
 		w.step([], [])
 	w.step([], [{"type": "launch", "player": 0, "design": []}])
 	check(w.player_ship(0) == null, "no more launches")
+
+
+func test_distress_raiders_turn_on_a_captain_who_shoots_them() -> void:
+	var w := _world()
+	var me := _start_distress(w)
+	var r := w.get_ship(int(w.distress.raiders[0]))
+	me.pos = r.pos + Vector2(400, 0)
+	r.last_hit_by = me.id
+	for i in 21:
+		w.step([], [])
+	check_eq(int(r.ai.target), me.id, "the raider comes for you")
+
+
+func test_every_arena_raider_is_armed_even_in_swarms() -> void:
+	for sd in [3, 11, 19, 27]:
+		var w := SimWorld.new(sd)
+		w.add_player("A")
+		SimArena.setup(w)
+		w.step([], [{"type": "launch", "player": 0, "design": []}])
+		var me := w.player_ship(0)
+		me.pos = Vector2(0, -2000)
+		w.wave = 3
+		SimArena._spawn_wave(w, me)
+		for s in w.ships:
+			if s.team == 1 and s.sector == SimArena.SECTOR:
+				check(int(s.stats.get("weapons", 0)) > 0, "armed (seed %d)" % sd)
+
+
+func test_arena_lives_stop_at_zero_and_the_run_ends_once() -> void:
+	var w := SimWorld.new(79)
+	w.add_player("A")
+	w.add_player("B")
+	SimArena.setup(w)
+	w.lives = 1
+	SimArena.on_death(w)
+	SimArena.on_death(w)
+	SimArena.on_death(w)
+	var overs := 0
+	for e in w.events:
+		if e.t == "arena_over":
+			overs += 1
+	check_eq(w.lives, 0, "never negative")
+	check_eq(overs, 1, "one end of run")

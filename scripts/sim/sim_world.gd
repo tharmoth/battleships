@@ -1067,6 +1067,12 @@ func _ai(s: SimShip) -> void:
 				if d < bd:
 					bd = d
 					best = o
+		# Raiders after a freighter turn on a captain who shoots at them.
+		if tgt != null and tgt.kind == "civilian" and s.last_hit_by >= 0:
+			var atk := get_ship(s.last_hit_by)
+			if atk != null and atk.alive and atk.kind == "player" and (atk.pos - s.pos).length() < 900.0:
+				ai["target"] = atk.id
+				tgt = atk
 		if best != null and tgt == null:
 			ai["target"] = best.id
 			tgt = best
