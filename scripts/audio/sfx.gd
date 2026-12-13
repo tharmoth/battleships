@@ -33,7 +33,62 @@ func _ready() -> void:
 	sounds["launch"] = _make(0.7, func(t, i): return _noise(i) * 0.25 * sin(PI * t / 0.7) + sin(TAU * (120.0 + 200.0 * t) * t) * 0.3 * _env(t, 0.7, 3.0))
 	sounds["alarm"] = _make(0.8, func(t, i): return _sq(TAU * (440.0 if fmod(t, 0.2) < 0.1 else 330.0) * t) * 0.15 * _env(t, 0.8, 1.5))
 	sounds["radio"] = _make(0.16, func(t, i): return _noise(i) * 0.18 * _env(t, 0.16, 18.0) + (sin(TAU * 1250.0 * t) * 0.14 if t > 0.1 else 0.0))
+	_make_engine()
 	sounds["denied"] = _make(0.25, func(t, i): return _sq(TAU * 140.0 * t) * 0.2 * _env(t, 0.25, 6.0))
+
+
+## A looping low rumble for the local ship's drive, mixed by engine().
+var engine_player: AudioStreamPlayer
+var engine_level := 0.0
+
+
+func _make_engine() -> void:
+	var n := RATE
+	var fade := RATE / 10
+	var raw := PackedFloat32Array()
+	raw.resize(n + fade)
+	_lp = 0.0
+	var lp2 := 0.0
+	for i in n + fade:
+		lp2 += (_lp_noise(i, 0.08) - lp2) * 0.2
+		raw[i] = lp2
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var v := raw[i]
+		if i < fade:
+			# Cross-fade the tail into the head so the loop has no seam.
+			var k := float(i) / float(fade)
+			v = raw[i] * k + raw[n + i] * (1.0 - k)
+		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 30000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.data = data
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = n
+	engine_player = AudioStreamPlayer.new()
+	engine_player.stream = w
+	engine_player.volume_db = -80.0
+	add_child(engine_player)
+
+
+## Sets the drive rumble: 0 for silence, 1 for full burn, a little more on boost.
+func engine(level: float, delta: float) -> void:
+	if engine_player == null:
+		return
+	if muted:
+		level = 0.0
+	engine_level = move_toward(engine_level, level, delta * 4.0)
+	if engine_level < 0.02:
+		if engine_player.playing:
+			engine_player.stop()
+		return
+	if not engine_player.playing:
+		engine_player.play()
+	engine_player.volume_db = linear_to_db(engine_level * 0.3)
+	engine_player.pitch_scale = 0.8 + engine_level * 0.35
 
 
 func _env(t: float, length: float, k: float) -> float:

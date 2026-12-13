@@ -307,6 +307,13 @@ func _process(_d: float) -> void:
 		var ts := world.player_ship(me)
 		touch.show_dock = ts != null and ts.pos.length() < SimWorld.DOCK_RADIUS
 		touch.show_cut = ts != null and ts.tow >= 0
+		if ts != null:
+			var burn := clampf(absf(ts.thrust) + absf(ts.strafe) * 0.6, 0.0, 1.0)
+			sfx.engine(burn * (1.3 if ts.boost and ts.energy > 1.0 else 1.0), _d)
+		else:
+			sfx.engine(0.0, _d)
+	else:
+		sfx.engine(0.0, _d)
 	hud.touch = touch.active
 	if _debug_pos != Vector2.INF and world != null and world.player_ship(me) != null:
 		world.player_ship(me).pos = _debug_pos
