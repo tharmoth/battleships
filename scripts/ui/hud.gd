@@ -30,6 +30,8 @@ var pings: Array = []
 var panels_bottom := 215.0
 ## Touch controls are in use: hints talk about thumbs, not keys.
 var touch := false
+## Classic keys (W thrust, A/D turn) rather than twin-stick: the hint says so.
+var classic := true
 ## Radio chatter, bottom left: [callsign, text, colour, age in seconds].
 var comms: Array = []
 
@@ -217,7 +219,8 @@ func _draw() -> void:
 	if help_time > 0.0 and s != null:
 		var a := clampf(help_time, 0.0, 1.0) * 0.85
 		var lines := ["Left thumb fly   ·   Right thumb aim and fire   ·   Hold BOOST to sprint" if touch else
-			"WASD fly   ·   Mouse aim   ·   Left click fire   ·   Shift boost",
+			("W thrust   ·   A/D turn   ·   Mouse aim   ·   Left click fire   ·   Shift boost" if classic else
+			"WASD fly   ·   Mouse aim   ·   Left click fire   ·   Shift boost"),
 			"Go farther for richer prizes. Blueprints (cyan ?) unlock new parts."]
 		# A dark band behind the hint so station labels and wreckage don't show through.
 		var bw := 0.0

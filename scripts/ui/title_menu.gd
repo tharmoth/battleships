@@ -37,7 +37,7 @@ var share_text := ""
 var new_button: Button
 ## Today's daily challenge button text.
 var daily_label := "Daily challenge"
-var controls_label := "Controls: Twin-stick"
+var controls_label := "Controls: Classic"
 var sound_label := "Sound: music and effects"
 var difficulty_label := "Difficulty: Normal"
 var shake_label := "Screen shake: On"
@@ -177,7 +177,7 @@ func _rebuild() -> void:
 			buttons.add_child(ab)
 		var leave := "Leave game" if online else ("End the run" if arena else "Save and quit to title")
 		buttons.add_child(_big(leave, func(): quit_to_title.emit()))
-		footer.text = "Twin-stick: WASD moves the way you press, the ship turns to follow.\nClassic: W/S thrust, A/D turn.\nEither way: mouse aims, left click fires, Shift boosts, E docks, wheel zooms."
+		footer.text = "Classic: W thrusts along the ship's heading, S reverses, A/D turn.\nTwin-stick: WASD moves the way you press, the ship turns to follow.\nEither way: mouse aims, left click fires, Shift boosts, E docks, wheel zooms."
 	else:
 		if has_save:
 			buttons.add_child(_big("Continue campaign  [C]", func(): continue_pressed.emit()))
@@ -190,7 +190,7 @@ func _rebuild() -> void:
 		else:
 			buttons.add_child(_small("How to play  [H]", func(): help_pressed.emit()))
 		buttons.add_child(_settings_grid())
-		footer.text = "WASD fly · Mouse aim · Click fire · Shift boost · E dock · Esc pause\n" + (summary if summary != "" else "A Dreadnought waits in the dark. Build a ship that can kill it.")
+		footer.text = ("W thrust · A/D turn" if controls_label.begins_with("Controls: Classic") else "WASD fly") + " · Mouse aim · Click fire · Shift boost · E dock · Esc pause\n" + (summary if summary != "" else "A Dreadnought waits in the dark. Build a ship that can kill it.")
 
 
 ## Starting over replaces the saved campaign, so with a save it takes two presses.

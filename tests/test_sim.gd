@@ -184,7 +184,7 @@ func _bot_input(w: SimWorld) -> Dictionary:
 		return {}
 	var best: SimShip = null
 	for s in w.ships:
-		if s.team == 1 and (best == null or (s.pos - me.pos).length() < (best.pos - me.pos).length()):
+		if s.team == 1 and s.kind != "wreck" and s.kind != "mine" and (best == null or (s.pos - me.pos).length() < (best.pos - me.pos).length()):
 			best = s
 	if best == null or (best.pos - me.pos).length() > 1500.0:
 		return {"move": Vector2(1, -0.3).normalized(), "aim": me.pos + me.f * 100.0}
@@ -213,8 +213,8 @@ func test_same_inputs_same_world() -> void:
 
 
 func test_bot_finds_fights() -> void:
-	var w := _run_bot(5, 60 * 90)
-	check(w.totals.kills + w.totals.deaths > 0, "something happened in 90 s: %s" % str(w.totals))
+	var w := _run_bot(5, 60 * 180)
+	check(w.totals.kills + w.totals.deaths > 0, "something happened in 3 min: %s" % str(w.totals))
 	check(w.ships.size() < 40, "world stays small: %d ships" % w.ships.size())
 
 
@@ -1123,6 +1123,7 @@ func test_nebulae_lie_out_past_the_calm_band_and_blind_sensors() -> void:
 		var v := _world()
 		v.step([], [{"type": "launch", "player": 0, "design": []}])
 		var me := v.player_ship(0)
+		v.totals.kills = SimWorld.GREEN_KILLS  # a seasoned crew: no near-home grace
 		var at := Vector2.ZERO
 		for y in range(-7, 8):
 			for x in range(-7, 8):
@@ -2174,3 +2175,60 @@ func test_a_cleared_rock_field_stays_gone_across_a_save() -> void:
 		if rk.sector == sc:
 			back += 1
 	check_eq(back, 0, "no fresh rocks after a reload")
+
+
+func test_a_green_crew_meets_lone_small_ships_near_home() -> void:
+	var counts := {}
+	for green in [true, false]:
+		var total := 0
+		for sd in range(1, 25):
+			var w := SimWorld.new(sd)
+			w.add_player("A")
+			if not green:
+				w.totals.kills = SimWorld.GREEN_KILLS
+			for x in range(-2, 3):
+				for y in range(-2, 3):
+					w._ensure_sector(Vector2i(x, y))
+			for s in w.ships:
+				if s.team == 1 and s.kind != "wreck" and s.kind != "mine" and SimWorld.tier_at(s.pos) < 2.0:
+					total += 1
+			for sc in w.sectors:
+				var per := 0
+				for id in w.sectors[sc].ids:
+					var e := w.get_ship(int(id))
+					if e != null and e.kind != "wreck" and e.ace < 0 and e.kind != "outpost":
+						per += 1
+				if green and SimWorld.tier_at((Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR) < 2.0:
+					check(per <= 1, "one ship at most per sector near home for a green crew")
+		counts[green] = total
+	check(counts[true] < counts[false], "fewer ships for a green crew (%d vs %d)" % [counts[true], counts[false]])
+
+
+func test_aim_assist_picks_the_enemy_under_the_cursor() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(3000, 0)
+	_quiet(w, me.pos)
+	var e := w._spawn_enemy(ShipDesign.from_array([[0, 0, "bridge"], [0, 1, "engine"]]), Vector2(3000, -400), "raider", 1.0, Vector2i(50, 50))
+	me.aim = e.pos + Vector2(40, 0)
+	check(w._assist_target(me) == e, "aim near an enemy locks it")
+	me.aim = me.pos + (e.pos - me.pos).normalized() * 150.0
+	check(w._assist_target(me) == e, "aiming along the line to an enemy locks it")
+	me.aim = me.pos + Vector2(0, 400)
+	check(w._assist_target(me) == null, "aiming away locks nothing")
+
+
+func test_a_raider_with_no_guns_or_engines_gives_up() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(3000, 0)
+	_quiet(w, me.pos)
+	var e := w._spawn_enemy(ShipDesign.from_array([[0, 0, "bridge"], [1, 0, "hull"], [0, 1, "engine"]]), Vector2(3000, -300), "raider", 1.0, Vector2i(50, 50))
+	var kills := int(w.totals.kills)
+	w._damage_cell(e, Vector2i(0, 1), 9999.0, "cannon", me.id, e.pos)
+	for i in 3:
+		w.step([])
+	check(not e.alive, "a bare hulk is abandoned")
+	check(int(w.totals.kills) == kills + 1, "the abandon counts as your kill")

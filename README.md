@@ -24,7 +24,7 @@ downloadable artifact (see [Web build](#web-build)), or run it from source with 
 
 | Action | Keyboard and mouse | Gamepad |
 |---|---|---|
-| Fly | WASD or arrow keys (twin-stick: the ship flies the way you push) | Left stick |
+| Fly | W thrusts along the ship's heading, S reverses, A/D turn (arrow keys too) | Left stick (the ship flies the way you push) |
 | Aim | Mouse | Right stick |
 | Fire | Left mouse button or Space | Right trigger |
 | Boost (uses energy) | Shift | Left trigger |
@@ -54,7 +54,7 @@ and holding the phone upright pauses a solo sortie and asks you to turn it.
 
 The title and pause menus also offer:
 
-- **Classic** controls instead of twin-stick: W thrusts, A and D turn.
+- **Twin-stick** keys instead of Classic: WASD flies the way you press and the ship turns to follow.
 - A **Sound** setting: music and effects, effects only, or off.
 - A **Difficulty** setting: Relaxed, Normal or Hard. It changes how hard enemies hit
   and how well they aim, and you can switch it at any time.

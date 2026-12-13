@@ -36,6 +36,14 @@ const DROP_DETACHED := 0.3
 ## Seconds without being hit before the crew starts patching the hull, and how fast.
 const CALM_TIME := 6.0
 const SELF_REPAIR := 3.0
+## Kills before the near-home grace for a new crew ends.
+const GREEN_KILLS := 3
+## Crewed ships that give up once every gun and engine is shot away.
+const ABANDONS := ["raider", "hauler", "escort"]
+## How far off an enemy the aim point can be and still get aim assist.
+const ASSIST_SLACK := 70.0
+## A green crew near home takes this share of the damage.
+const GREEN_DAMAGE := 0.8
 ## Without a repair bay the crew's patching stops at this share of each part's hit points.
 const SELF_REPAIR_CAP := 0.6
 
@@ -557,6 +565,9 @@ func _ship_weapons(s: SimShip) -> void:
 	var target := get_ship(s.target_id)
 	if target != null and not target.alive:
 		target = null
+	# Aim assist: with the cursor on (or near) an enemy, a captain's guns lead it the way
+	# enemy gunners lead you. Missiles home anyway; lasers hit at once.
+	var assist: SimShip = _assist_target(s) if s.kind == "player" else null
 	var keys := s.cells.keys()
 	for c in keys:
 		if not s.cells.has(c):
@@ -579,6 +590,8 @@ func _ship_weapons(s: SimShip) -> void:
 			want_fire = true
 		elif s.team == 0 and s.kind == "player":
 			desired = (s.aim - wp)
+			if assist != null and speed > 0.0 and w.kind != "missile":
+				desired = VMath.lead(wp, assist.pos, assist.vel - s.vel * 0.5, speed) - wp
 			if desired.length_squared() < 1.0:
 				desired = s.f
 			desired = desired.normalized()
@@ -997,6 +1010,8 @@ func _damage_cell(o: SimShip, c: Vector2i, dmg: float, kind: String, source: int
 			o.ai["tagged"] = true
 	if o.team == 0:
 		dmg *= DIFF_DAMAGE[clampi(difficulty, 0, 2)]
+		if o.kind == "player" and tier_at(o.pos) < 2.0 and _green():
+			dmg *= GREEN_DAMAGE
 		if source == boss_id and source != -1:
 			dmg *= boss_damage * (1.0 + 0.08 * float(boss_level))
 	if o.team == 1 and o.ai.get("target", -1) == -1:
@@ -1082,6 +1097,11 @@ func _structure() -> void:
 					if s.team == 1:
 						_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * DROP_DETACHED))
 		s.recompute()
+		# No guns and no engines left: the crew abandons ship, and whoever crippled it
+		# gets the kill (rather than chasing a bare bridge round the sector).
+		if s.team == 1 and s.last_hit_by >= 0 and s.kind in ABANDONS and int(s.stats.get("weapons", 0)) == 0 \
+				and ShipDesign.count(s.design(), "engine") == 0:
+			dead.append(s)
 	for s in dead:
 		_kill(s)
 
@@ -1334,6 +1354,8 @@ func _ai(s: SimShip) -> void:
 	if (tick + s.id) % 20 == 0:
 		# Ships in the low-danger band near home only fight when crowded or shot.
 		var aggro: float = 650.0 + s.tier * 60.0 if s.tier >= 1.0 else 320.0
+		if s.tier < 2.0 and _green():
+			aggro = minf(aggro, 420.0)
 		if s.kind == "boss":
 			aggro = 1400.0
 		elif nebula_at_pos(s.pos):
@@ -1615,11 +1637,19 @@ func _ensure_sector(sc: Vector2i) -> void:
 	var srng := SimRng.new(SimRng.hash3(seed_value, sc.x, sc.y) ^ (sec.visits * 7919))
 	var tier := tier_at(center)
 	var n := 1 + srng.range_i(0, 1 + int(tier / 2.0))
-	if tier < 1.5:
+	if tier < 1.0:
+		n = 1
+	elif tier < 1.5:
 		n = 1 if srng.chance(0.8) else 2
 	n = mini(n, 3)
 	# Some sectors are empty space (more of them near home).
-	if srng.chance(0.3 if tier >= 1.5 else 0.45):
+	var empty := 0.3 if tier >= 1.5 else (0.45 if tier >= 1.0 else 0.55)
+	# A green crew (no kills yet to speak of) meets lone, smaller ships near home.
+	var green := _green() and tier < 2.0
+	if green:
+		n = mini(n, 1)
+		empty = maxf(empty, 0.5)
+	if srng.chance(empty):
 		n = 0
 	if has_graveyard(sc):
 		n = mini(n, 1)
@@ -1631,11 +1661,13 @@ func _ensure_sector(sc: Vector2i) -> void:
 		_spawn_ace(ace, srng, faction, sc)
 		sec.ids.append(ships[ships.size() - 1].id)
 	elif has_fort(sc) and not SimOutposts.alive(self, sc):
-		n = mini(n, 2)
+		n = mini(n, 0 if green else 2)
 		sec.ids.append(SimOutposts.spawn(self, sc, srng, faction).id)
 	for i in n:
 		var role := "hauler" if srng.chance(0.12) else "raider"
 		var budget := int(enemy_budget(tier) * srng.range_f(0.85, 1.15))
+		if green:
+			budget = int(budget * 0.75)
 		if role == "hauler":
 			budget = int(budget * 0.8)
 		var design := EnemyDesigner.build(srng, budget, tier, role, faction)
@@ -1671,6 +1703,45 @@ func _ensure_sector(sc: Vector2i) -> void:
 			n += 1
 	sec.state = "active" if not sec.ids.is_empty() else "cleared"
 	sec.until = tick + int(SECTOR_RESPAWN * TICK_RATE)
+
+
+## The enemy ship under (or close to) a captain's aim point, or null.
+func _assist_target(s: SimShip) -> SimShip:
+	var best: SimShip = null
+	var bd := INF
+	for o in ships:
+		if not o.alive or o.team != 1 or o.kind == "mine":
+			continue
+		var reach := o.radius + ASSIST_SLACK
+		var d := (o.pos - s.aim).length_squared()
+		if d < reach * reach and d < bd:
+			bd = d
+			best = o
+	if best != null:
+		return best
+	# Sticks and thumbs aim by direction: take the enemy closest to the aim line.
+	var dir := s.aim - s.pos
+	if dir.length_squared() < 1.0:
+		return null
+	dir = dir.normalized()
+	var best_dot := 0.985
+	for o in ships:
+		if not o.alive or o.team != 1 or o.kind == "mine":
+			continue
+		var to := o.pos - s.pos
+		var dist := to.length()
+		if dist > 800.0 or dist < 1.0:
+			continue
+		var dt := dir.dot(to / dist)
+		if dt > best_dot:
+			best_dot = dt
+			best = o
+	return best
+
+
+## A new campaign's first few kills come easier: fewer, smaller, less watchful ships near home.
+func _green() -> bool:
+	return not arena and int(totals.kills) < GREEN_KILLS
 
 
 ## Some deeper sectors hold an outpost (see SimOutposts).
