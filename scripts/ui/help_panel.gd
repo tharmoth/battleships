@@ -183,7 +183,7 @@ static func page() -> String:
 	out += "[b]4.[/b] In the shipyard, paint parts onto the grid and launch. A refit costs only the difference from your last ship; removing parts refunds them.\n"
 	out += "[b]5.[/b] Cyan [color=#66ffff]?[/color] pickups are [b]blueprints[/b]. Each one unlocks a new part.\n"
 	out += _h("Controls")
-	out += "[b]Keyboard and mouse:[/b] WASD fly (the ship flies the way you push, or W thrust and A/D turn in Classic mode), mouse aims, left click or Space fires, Shift boosts, E docks, Tab opens the star map (click it to set a waypoint), Esc pauses, Q pings the spot under the mouse for your crew, T cuts a tow line, H engages the autopilot (to your waypoint, or home to dock; move to take over), the wheel zooms, F2 mutes.\n"
+	out += "[b]Keyboard and mouse:[/b] WASD fly (the ship flies the way you push, or W thrust and A/D turn in Classic mode), mouse aims, left click or Space fires, Shift boosts, E docks, Tab opens the star map (click it to set a waypoint), Esc pauses, Q pings the spot under the mouse for your crew, T cuts a tow line, H engages the autopilot (to your waypoint, or home to dock; move to take over), the wheel zooms, F2 mutes, F9 hides the HUD for screenshots.\n"
 	out += "[b]Gamepad:[/b] left stick flies, right stick aims, right trigger fires, left trigger boosts, A docks, Start pauses, Back opens the map, Y cuts a tow line, X engages the autopilot. Menus follow the stick and A.\n"
 	out += "[b]Touch:[/b] left thumb anywhere on the left half flies, right thumb on the right half aims and fires. Buttons at the right edge boost, open the map, engage the autopilot (AUTO) and pause; a Dock button appears in the ring.\n"
 	out += _h("Ship rules")

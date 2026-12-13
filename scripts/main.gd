@@ -445,7 +445,7 @@ func _setup_input() -> void:
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"boost": [KEY_SHIFT], "dock": [KEY_E], "pause": [KEY_ESCAPE, KEY_P],
-		"fire_key": [KEY_SPACE], "mute": [KEY_F2], "map": [KEY_TAB], "ping": [KEY_Q], "cut_tow": [KEY_T], "autopilot": [KEY_H],
+		"fire_key": [KEY_SPACE], "mute": [KEY_F2], "photo": [KEY_F9], "map": [KEY_TAB], "ping": [KEY_Q], "cut_tow": [KEY_T], "autopilot": [KEY_H],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -550,6 +550,7 @@ func _note_storm(ts: SimShip) -> void:
 			_comm("ENGINEERING", Chatter.pick(Chatter.STORM), Color(0.6, 0.7, 1.0))
 
 
+var photo_mode := false
 var autopilot := false
 var auto_target := Vector2.ZERO
 var auto_home := true
@@ -737,6 +738,11 @@ func _unhandled_input(e: InputEvent) -> void:
 		music.muted = muted or not music_on
 		menu.set_sound_label(_sound_text())
 		hud.message("Sound off" if muted else "Sound on")
+	if e.is_action_pressed("photo"):
+		# Photo mode: hide the HUD for a clean screenshot (F9 again brings it back).
+		photo_mode = not photo_mode
+		hud.modulate.a = 0.0 if photo_mode else 1.0
+		get_viewport().set_input_as_handled()
 	if paused or menu_open:
 		return
 	if e.is_action_pressed("map"):
@@ -1441,6 +1447,10 @@ func _handle_events(events: Array) -> void:
 				_save()
 			"victory":
 				hud.victory_time = 0.0
+				# A beat of slow motion as it breaks up (offline only: online must keep time).
+				if net == null:
+					Engine.time_scale = 0.3
+					get_tree().create_timer(0.6, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
 				if not world.perk_offer.is_empty():
 					hud.message("Kestrel-9's yard has a prize for the crew. Dock to pick a refit.", UiTheme.GOLD, 9.0)
 					# A captain already in the yard (co-op) sees the offer straight away.
@@ -1515,6 +1525,9 @@ func _note_daily(wave: int) -> void:
 
 
 func _show_title(has_save: bool) -> void:
+	Engine.time_scale = 1.0
+	photo_mode = false
+	hud.modulate.a = 1.0
 	menu.summary = _save_summary() if has_save else ""
 	if arena_best > 0:
 		menu.summary += ("  ·  " if menu.summary != "" else "") + "Arena best: wave %d" % arena_best

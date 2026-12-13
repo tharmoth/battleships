@@ -36,6 +36,7 @@ downloadable artifact (see [Web build](#web-build)), or run it from source with 
 | Autopilot: to your waypoint, or home to dock (move to take over) | H | X |
 | Zoom | Mouse wheel | |
 | Mute | F2 | |
+| Hide the HUD (photo mode) | F9 | |
 
 With a gamepad, the menus and shipyard buttons take focus as soon as you press
 anything on the pad. Move with the stick or d-pad and press A. In the shipyard the
