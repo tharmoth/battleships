@@ -58,6 +58,7 @@ func _ready() -> void:
 	ui_root.add_child(hud)
 	map_view = MapView.new()
 	ui_root.add_child(map_view)
+	hud.map = map_view
 	touch = TouchControls.new()
 	ui_root.add_child(touch)
 	touch.hide()
@@ -217,6 +218,9 @@ func _debug_args() -> void:
 		if "--near-ace" in args:
 			_debug_pos = world.ace_pos[0] - world.ace_pos[0].normalized() * 500.0
 		for a in args:
+			if a.begins_with("--waypoint="):
+				var wxy := a.substr(11).split(",")
+				map_view.waypoint = Vector2(float(wxy[0]), float(wxy[1]))
 			if a.begins_with("--pos="):
 				var xy := a.substr(6).split(",")
 				_debug_pos = Vector2(float(xy[0]), float(xy[1]))
@@ -507,6 +511,7 @@ func _start_online(session: NetSession) -> void:
 
 
 func _enter_game(prof: Dictionary, resume: bool) -> void:
+	map_view.waypoint = Vector2.INF
 	design_slots = [[], [], []]
 	var sl = prof.get("slots", [])
 	if sl is Array and sl.size() == 3:

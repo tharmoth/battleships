@@ -9,13 +9,29 @@ var world: SimWorld
 var me: int = 0
 var font: Font
 var t := 0.0
+## Where the captain wants to go (Vector2.INF: nowhere). Shown on the HUD.
+var waypoint := Vector2.INF
+var _c := Vector2.ZERO
+var _k := 1.0
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	font = ThemeDB.fallback_font
 	hide()
+
+
+func _gui_input(e: InputEvent) -> void:
+	var mb := e as InputEventMouseButton
+	if mb == null or not mb.pressed:
+		return
+	if mb.button_index == MOUSE_BUTTON_LEFT:
+		waypoint = (mb.position - _c) / _k
+		accept_event()
+	elif mb.button_index == MOUSE_BUTTON_RIGHT:
+		waypoint = Vector2.INF
+		accept_event()
 
 
 func _process(delta: float) -> void:
@@ -35,6 +51,8 @@ func _draw() -> void:
 	var reach := maxf(world.boss_pos.length() + 1500.0, you.length() + 1500.0)
 	var c := size * 0.5 + Vector2(0, 10)
 	var k := (minf(size.x, size.y) * 0.5 - 50.0) / reach
+	_c = c
+	_k = k
 	# Visited sectors.
 	for sc in world.sectors:
 		var r := Rect2((Vector2(sc) * SimWorld.SECTOR) * k + c, Vector2.ONE * SimWorld.SECTOR * k)
@@ -116,7 +134,13 @@ func _draw() -> void:
 	var y := size.y - 24.0
 	var x := 24.0
 	draw_string(font, Vector2(x, 34), "STAR MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UiTheme.ACCENT)
-	draw_string(font, Vector2(x, 54), "Tab to close", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTheme.MUTED)
+	draw_string(font, Vector2(x, 54), "Tab to close  ·  click to set a waypoint, right click to clear it", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTheme.MUTED)
+	if waypoint != Vector2.INF:
+		var wp := c + waypoint * k
+		draw_line(wp + Vector2(-7, 0), wp + Vector2(7, 0), Color(0.6, 1.0, 0.6), 2.0)
+		draw_line(wp + Vector2(0, -7), wp + Vector2(0, 7), Color(0.6, 1.0, 0.6), 2.0)
+		draw_arc(wp, 10.0, 0.0, TAU, 20, Color(0.6, 1.0, 0.6, 0.6 + 0.3 * sin(t * 4.0)), 1.5)
+		draw_string(font, wp + Vector2(12, -8), "Waypoint", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.6, 1.0, 0.6))
 	var at_large := SimWorld.ACES.size() - world.aces_dead.size()
 	var wanted := "Wanted aces at large: %d of %d. Each carries plans and a bounty." % [at_large, SimWorld.ACES.size()] if at_large > 0 else "Every wanted ace is dead."
 	draw_string(font, Vector2(x, 76), wanted, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.82, 0.3, 0.9))

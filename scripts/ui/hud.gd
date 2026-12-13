@@ -15,6 +15,7 @@ var victory_time: float = -1.0
 var hint := ""
 var goals: Goals = null
 var goal_flash: float = 0.0
+var map: MapView = null
 ## Where the top-left panels end, so edge markers keep clear of them.
 var panels_bottom := 215.0
 ## Touch controls are in use: hints talk about thumbs, not keys.
@@ -219,6 +220,16 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 	for p in world.pickups:
 		if p.kind == "blueprint" and (p.pos - s.pos).length() < 2500.0:
 			_edge_marker(p.pos, size, Color(0.4, 1.0, 1.0), "BLUEPRINT")
+	if map != null and map.waypoint != Vector2.INF:
+		var wd := (map.waypoint - s.pos).length()
+		if wd < 160.0:
+			map.waypoint = Vector2.INF
+			message("Waypoint reached.", Color(0.6, 1.0, 0.6), 2.0)
+		else:
+			_edge_marker(map.waypoint, size, Color(0.6, 1.0, 0.6, 0.9), "WAYPOINT %.1fkm" % (wd / 1000.0))
+			var wsp := _to_screen(map.waypoint)
+			if Rect2(Vector2.ZERO, size).has_point(wsp):
+				draw_arc(wsp, 14.0, 0.0, TAU, 20, Color(0.6, 1.0, 0.6, 0.7), 2.0)
 	var c: Dictionary = world.contract
 	if c.get("kind", "") == "beacon" and int(c.have) < int(c.need):
 		var bp := Vector2(float(c.x), float(c.y))
