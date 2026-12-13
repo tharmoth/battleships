@@ -1338,8 +1338,9 @@ func _handle_events(events: Array) -> void:
 					sfx.play("alarm", -14.0, 1.4, 1.0)
 			"perk":
 				hud.message("Dreadnought prize fitted: %s. %s" % [SimPerks.name_of(str(e.id)), SimPerks.ALL[str(e.id)].desc], UiTheme.GOLD, 7.0)
-				shipyard.set_notice("Prize fitted: %s." % SimPerks.name_of(str(e.id)))
 				shipyard.refresh_prize()
+				if shipyard.visible:
+					shipyard._refresh()
 				sfx.play("blueprint", -6.0, 0.9)
 				_save()
 			"wing_hired":

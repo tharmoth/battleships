@@ -622,6 +622,12 @@ func _refresh() -> void:
 	if world.rule_text != "":
 		lines.append("")
 		lines.append("[color=#ffd95a]%s[/color]" % world.rule_text)
+	if not world.perks.is_empty():
+		var names: Array = []
+		for id in world.perks:
+			names.append(SimPerks.name_of(id))
+		lines.append("")
+		lines.append("[color=#ffd95a]Prizes fitted: %s[/color] [color=#8a9a9a](on top of these numbers)[/color]" % ", ".join(names))
 	stats_label.text = "\n".join(lines)
 	_refresh_job()
 	_refresh_license()
