@@ -9,10 +9,16 @@ the next, bigger one.
 Made with Godot 4.7 in GDScript. It runs on the desktop and in the browser, on phones
 and tablets too. Up to four captains can play together online.
 
+**Play it:** once GitHub Pages is switched on for this repository (Settings → Pages →
+Source: GitHub Actions), every push to `master` publishes the browser build to
+https://tharmoth.github.io/battleships/. Until then, each CI run keeps the build as a
+downloadable artifact (see [Web build](#web-build)), or run it from source with Godot 4.7.
+
 | | |
 |---|---|
 | ![Title screen](docs/screenshots/title.jpg) | ![Flying past a ringed gas giant](docs/screenshots/flight.jpg) |
 | ![Leaving Kestrel-9 with an escorted freighter](docs/screenshots/escort.jpg) | ![The shipyard](docs/screenshots/shipyard.jpg) |
+| ![Inside an ion storm: shields fail for everyone](docs/screenshots/storm.jpg) | ![A hired wingman joins a fight with a Bastion gunship](docs/screenshots/wingman.jpg) |
 
 ## Playing
 

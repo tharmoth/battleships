@@ -10,6 +10,7 @@ var view: WorldView
 var glow: Texture2D
 ## The nebula drifts toward the colours of whoever holds this region of space.
 var region_col := Color(0.1, 0.25, 0.5)
+var _storm := 0.0
 var _murk := 1.0
 
 
@@ -57,6 +58,15 @@ func _draw() -> void:
 	if view != null and view.world != null and view.world.nebula_at_pos(cam):
 		murk = 0.45
 	_murk = lerpf(_murk, murk, 0.03)
+	# An ion storm washes the whole sky a cold, flickering violet.
+	var storm := 0.0
+	if view != null and view.world != null and view.world.storm_at_pos(cam):
+		storm = 1.0
+	_storm = lerpf(_storm, storm, 0.03)
+	if _storm > 0.01:
+		var flick := 0.85 + 0.15 * sin(Time.get_ticks_msec() * 0.0021) * sin(Time.get_ticks_msec() * 0.0057)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.16, 0.14, 0.42, 0.32 * _storm * flick))
+		neb = neb.lerp(Color(0.35, 0.3, 0.8), 0.6 * _storm)
 	region_col = region_col.lerp(neb, 0.02)
 	neb = region_col
 	var ntile := 1400.0
