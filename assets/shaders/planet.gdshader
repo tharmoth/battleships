@@ -61,7 +61,7 @@ void fragment() {
 		float z = sqrt(max(0.0, 1.0 - d * d));
 		vec3 n = vec3(q, z);
 		float lit = clamp(dot(n, L), 0.0, 1.0);
-		float lon = atan(n.x, n.z) + TIME * 0.004;
+		float lon = atan(n.x, n.z);
 		vec3 c;
 		if (rocky > 0.5) {
 			float m = fbm(n.xy * 3.5 + vec2(lon, 0.0));

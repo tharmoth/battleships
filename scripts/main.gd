@@ -282,6 +282,7 @@ var perf_n := 0
 
 func _process(_d: float) -> void:
 	frames += 1
+	_watch_frame_rate(_d)
 	if world != null:
 		ShipArt.local_player = me
 		ShipArt.paints.resize(world.players.size())
@@ -730,6 +731,22 @@ func _sound_text() -> String:
 	if muted:
 		return "Sound: off  (F2)"
 	return "Sound: music and effects" if music_on else "Sound: effects only"
+
+
+## If the machine can't keep up (a phone, or a browser without a GPU), drop the
+## film grade for this session: a smooth frame rate matters more than grain.
+var _slow_time := 0.0
+var _fps_checked := false
+
+
+func _watch_frame_rate(delta: float) -> void:
+	if _fps_checked or not post.visible or mode != Mode.PLAYING or frames < 120:
+		return
+	_slow_time = maxf(0.0, _slow_time + (minf(delta, 0.1) - 1.0 / 35.0) * 4.0)
+	if _slow_time > 3.0:
+		_fps_checked = true
+		post.visible = false
+		print("Low frame rate: film grade switched off for this session")
 
 
 func _apply_fx() -> void:

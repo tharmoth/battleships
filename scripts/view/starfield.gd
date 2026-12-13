@@ -115,13 +115,21 @@ const BODIES := [
 var _sprites: Array[Sprite2D] = []
 
 
+## Each planet is drawn once into its own texture, so the shader's noise costs
+## nothing per frame (it matters on the web and on phones).
 func _make_planets() -> void:
 	for body in BODIES:
-		var sp := Sprite2D.new()
-		sp.texture = glow
+		var half: float = body.r * (2.4 if body.get("rings", 0.0) > 0.5 else 1.1)
+		var px := int(ceil(half * 2.0))
+		var vp := SubViewport.new()
+		vp.size = Vector2i(px, px)
+		vp.transparent_bg = true
+		vp.disable_3d = true
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		var rect := ColorRect.new()
+		rect.size = Vector2(px, px)
 		var m := ShaderMaterial.new()
 		m.shader = PLANET_SHADER
-		var half: float = body.r * (2.4 if body.get("rings", 0.0) > 0.5 else 1.1)
 		m.set_shader_parameter("planet_frac", body.r / half)
 		for k in body:
 			if k in ["pos", "r", "glow"]:
@@ -129,8 +137,14 @@ func _make_planets() -> void:
 			m.set_shader_parameter(k, body[k])
 		var l := LIGHT.normalized()
 		m.set_shader_parameter("light", Vector3(l.x, l.y, 0.55).normalized())
-		sp.material = m
-		sp.scale = Vector2.ONE * half * 2.0 / float(glow.get_width())
+		rect.material = m
+		vp.add_child(rect)
+		add_child(vp)
+		var sp := Sprite2D.new()
+		sp.texture = vp.get_texture()
+		var pm := CanvasItemMaterial.new()
+		pm.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+		sp.material = pm
 		add_child(sp)
 		_sprites.append(sp)
 
