@@ -15,6 +15,8 @@ var victory_time: float = -1.0
 var hint := ""
 var goals: Goals = null
 var goal_flash: float = 0.0
+## Where the top-left panels end, so edge markers keep clear of them.
+var panels_bottom := 215.0
 ## Touch controls are in use: hints talk about thumbs, not keys.
 var touch := false
 
@@ -89,6 +91,10 @@ func _draw() -> void:
 		draw_string(font, Vector2(x, gy + 17), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.85, 0.35, 0.8))
 		for i in lines.size():
 			draw_string(font, Vector2(x, gy + 35 + i * 17), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.9, 0.95, 1.0))
+		panels_bottom = gy + h
+	else:
+		panels_bottom = y + 112.0
+	_draw_job(x, panels_bottom + 6.0)
 	# Location.
 	var pos := s.pos if s != null else Vector2.ZERO
 	var tier := SimWorld.tier_at(pos)
@@ -158,6 +164,27 @@ func _center_text(y: float, text: String, fs: int, col: Color) -> void:
 	draw_string(font, Vector2(get_viewport_rect().size.x * 0.5 - w * 0.5, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 
+## The station's posted job, under the goal panel.
+func _draw_job(x: float, jy: float) -> void:
+	var c: Dictionary = world.contract
+	if c.is_empty() or (goals != null and goals.step < 1):
+		return
+	var done := int(c.have) >= int(c.need)
+	var body := SimWorld.contract_text(c)
+	if int(c.need) > 1:
+		body += "   %d / %d" % [int(c.have), int(c.need)]
+	if done:
+		body = "Done! Dock at the station to collect."
+	var h := 44.0
+	var gold := Color(1.0, 0.85, 0.35)
+	var edge := Color(0.55, 0.85, 1.0)
+	draw_rect(Rect2(x - 8, jy, 300, h), Color(0.02, 0.04, 0.08, 0.7) if not done else Color(0.12, 0.1, 0.02, 0.8))
+	draw_rect(Rect2(x - 8, jy, 300, h), (gold if done else edge) * Color(1, 1, 1, 0.4), false, 1.0)
+	draw_string(font, Vector2(x, jy + 16), "STATION JOB  ·  PAYS %d SCRAP" % int(c.reward), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, (gold if done else edge) * Color(1, 1, 1, 0.85))
+	draw_string(font, Vector2(x, jy + 34), body, HORIZONTAL_ALIGNMENT_LEFT, 285, 13, gold if done else Color(0.9, 0.95, 1.0))
+	panels_bottom = jy + h
+
+
 func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> void:
 	var sp := _to_screen(target)
 	var rect := Rect2(Vector2(40, 40), size - Vector2(80, 80))
@@ -171,7 +198,7 @@ func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> 
 	if radar.has_point(p):
 		p.x = minf(p.x, radar.position.x)
 	# Keep clear of the status and goal panels in the top-left corner.
-	var panel := Rect2(Vector2.ZERO, Vector2(330, 215))
+	var panel := Rect2(Vector2.ZERO, Vector2(330, panels_bottom + 12.0))
 	if panel.has_point(p):
 		if absf(d.x) * panel.size.y > absf(d.y) * panel.size.x:
 			p.y = maxf(p.y, panel.end.y)
@@ -192,6 +219,10 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 	for p in world.pickups:
 		if p.kind == "blueprint" and (p.pos - s.pos).length() < 2500.0:
 			_edge_marker(p.pos, size, Color(0.4, 1.0, 1.0), "BLUEPRINT")
+	var c: Dictionary = world.contract
+	if c.get("kind", "") == "beacon" and int(c.have) < int(c.need):
+		var bp := Vector2(float(c.x), float(c.y))
+		_edge_marker(bp, size, Color(0.55, 0.85, 1.0, 0.9), "BEACON %.1fkm" % ((bp - s.pos).length() / 1000.0))
 	# Cargo you lost: one marker for the pile.
 	for p in world.pickups:
 		if p.lost:
@@ -254,6 +285,10 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 		draw_circle(c + d, dot, col)
 		if o.ace >= 0:
 			draw_arc(c + d, dot + 3.0, 0.0, TAU, 12, Color(1.0, 0.82, 0.3, 0.9), 1.5)
+	var jc: Dictionary = world.contract
+	if jc.get("kind", "") == "beacon" and int(jc.have) < int(jc.need):
+		var bd := ((Vector2(float(jc.x), float(jc.y)) - s.pos) * k).limit_length(r)
+		draw_rect(Rect2(c + bd - Vector2(3.5, 3.5), Vector2(7, 7)), Color(0.55, 0.85, 1.0, 0.6 + 0.4 * sin(t * 5.0)), false, 1.5)
 	var b := (world.boss_pos - s.pos) * k
 	if not world.boss_defeated and world.boss_id == -1:
 		draw_arc(c + b.limit_length(r), 5.0, 0, TAU, 10, Color(1.0, 0.55, 0.2, 0.5 + 0.3 * sin(t * 4.0)), 1.5)

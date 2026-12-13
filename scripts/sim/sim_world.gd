@@ -71,6 +71,11 @@ var boss_return: int = -1
 ## Where each wanted ace keeps its lair (fixed by the seed), and which are dead.
 var ace_pos: Array[Vector2] = []
 var aces_dead: Array[int] = []
+## The station's posted job: {kind: kills|rocks|beacon|ace, need, have, reward, x, y, ace}.
+## Done when have >= need; paid into the bank on the next dock.
+var contract := {}
+var contracts_done: int = 0
+var contract_skips: int = 0
 var sectors: Dictionary = {}
 var next_id: int = 1
 var station_cd: float = 0.0
@@ -97,6 +102,7 @@ func _init(world_seed: int = 1) -> void:
 			at = VMath.rotate(at, 1.0)
 			tries += 1
 		ace_pos.append(at)
+	_new_contract()
 
 
 ## Adds a player (docked at the station). Returns their index.
@@ -188,6 +194,7 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 	_respawns()
 	if tick % 30 == 1:
 		_manage_sectors()
+		_check_beacon()
 	if tick % 600 == 301:
 		_cargo_hunters()
 
@@ -228,6 +235,9 @@ func _apply_action(a: Dictionary) -> void:
 				var b = s.bridge_cell()
 				if b != null:
 					_destroy_cell(s, b, -1)
+		"skip_contract":
+			if pl.state == "docked":
+				_skip_contract(p)
 		"dock":
 			var s := player_ship(p)
 			if s == null or pl.state != "flying":
@@ -236,6 +246,7 @@ func _apply_action(a: Dictionary) -> void:
 				return
 			bank += s.scrap
 			events.append({"t": "dock", "player": p, "scrap": s.scrap})
+			_pay_contract(p)
 			s.scrap = 0
 			_remove_ship(s)
 			pl.ship_id = -1
@@ -807,9 +818,13 @@ func _kill(s: SimShip) -> void:
 			bp.ttl = 120.0
 			pickups.append(bp)
 		events.append({"t": "kill", "ship": s.id, "kind": s.kind, "pos": s.pos, "by": s.last_hit_by})
+		if killer != null and killer.team == 0 and contract.get("kind", "") == "kills":
+			_contract_progress(1)
 		if s.ace >= 0 and not (s.ace in aces_dead):
 			aces_dead.append(s.ace)
 			events.append({"t": "ace_kill", "ace": s.ace, "name": s.name, "pos": s.pos})
+			if contract.get("kind", "") == "ace" and int(contract.ace) == s.ace:
+				_contract_progress(1)
 		var sec: Dictionary = sectors.get(s.sector, {})
 		if sec.has("ids"):
 			sec.ids.erase(s.id)
@@ -1264,6 +1279,98 @@ func _drone_ai(s: SimShip) -> void:
 
 ## A fat hold is noisy: every ten seconds, a captain hauling plenty of scrap through
 ## dangerous space may draw raiders who come straight for them.
+# ---------------------------------------------------------------- contracts
+
+## Posts the next job. The first two teach the ropes (rocks, then a beacon); after
+## that the board mixes raider hunts, mining, survey runs and bounties.
+func _new_contract() -> void:
+	var n := contracts_done
+	var srng := SimRng.new(SimRng.hash3(seed_value ^ 0xC0DE, n, 11 + contract_skips * 7))
+	var kinds := ["kills", "rocks", "beacon", "kills"]
+	var ace := -1
+	for i in ACES.size():
+		if not (i in aces_dead):
+			ace = i
+			break
+	if n >= 2 and ace >= 0:
+		kinds.append("ace")
+	var kind: String = str(srng.pick(kinds))
+	if contract_skips == 0 and n < 2:
+		kind = "rocks" if n == 0 else "beacon"
+	var c := {"kind": kind, "need": 1, "have": 0, "reward": 0, "x": 0.0, "y": 0.0, "ace": -1}
+	var grow := float(mini(n, 12))
+	match kind:
+		"kills":
+			c.need = 3 + mini(n / 2, 6)
+			c.reward = int(40 + 18 * int(c.need) + 12.0 * grow)
+		"rocks":
+			c.need = 5 + mini(n, 10)
+			c.reward = int(25 + 7 * int(c.need) + 8.0 * grow)
+		"beacon":
+			var dist := 2300.0 + 380.0 * grow + srng.range_f(0.0, 600.0)
+			var at := VMath.rotate(Vector2(0, -1), srng.range_f(0.0, 6.28)) * dist
+			c.x = at.x
+			c.y = at.y
+			c.reward = int(dist / 22.0 + 10.0 * grow)
+		"ace":
+			c.ace = ace
+			c.reward = int(90 + 70.0 * float(ACES[ace].tier))
+	contract = c
+
+
+func _contract_progress(k: int) -> void:
+	if contract.is_empty() or int(contract.have) >= int(contract.need):
+		return
+	contract.have = mini(int(contract.have) + k, int(contract.need))
+	events.append({"t": "contract", "have": contract.have, "need": contract.need, "done": int(contract.have) >= int(contract.need)})
+
+
+func _check_beacon() -> void:
+	if contract.get("kind", "") != "beacon" or int(contract.have) >= int(contract.need):
+		return
+	var at := Vector2(float(contract.x), float(contract.y))
+	for i in players.size():
+		var s := player_ship(i)
+		if s != null and (s.pos - at).length() < 260.0:
+			_contract_progress(1)
+			return
+
+
+## Pays a finished job on docking and posts the next one.
+func _pay_contract(p: int) -> void:
+	if contract.is_empty() or int(contract.have) < int(contract.need):
+		return
+	bank += int(contract.reward)
+	contracts_done += 1
+	events.append({"t": "contract_paid", "player": p, "reward": contract.reward, "kind": contract.kind})
+	_new_contract()
+
+
+## Turns down the posted job for another (only before any progress is made).
+func _skip_contract(p: int) -> void:
+	if int(contract.get("have", 0)) > 0:
+		return
+	contract_skips += 1
+	_new_contract()
+	events.append({"t": "contract_new", "player": p})
+
+
+## Describes a job for the HUD and the shipyard.
+static func contract_text(c: Dictionary) -> String:
+	if c.is_empty():
+		return ""
+	match str(c.kind):
+		"kills":
+			return "Destroy %d raiders" % int(c.need)
+		"rocks":
+			return "Break %d asteroids" % int(c.need)
+		"beacon":
+			return "Reach the survey beacon %.1f km out" % (Vector2(float(c.x), float(c.y)).length() / 1000.0)
+		"ace":
+			return "Claim the bounty on %s" % ACES[int(c.ace)].name
+	return ""
+
+
 const HUNTER_SECTOR := Vector2i(999998, 999998)
 
 
@@ -1410,7 +1517,7 @@ func profile() -> Dictionary:
 		"boss_defeated": boss_defeated, "designs": designs, "totals": totals.duplicate(), "difficulty": difficulty,
 		"boss_level": boss_level, "boss_x": boss_pos.x, "boss_y": boss_pos.y,
 		"boss_wait": maxi(boss_return - tick, 0) if boss_return >= 0 else -1,
-		"aces_dead": aces_dead.duplicate()}
+		"aces_dead": aces_dead.duplicate(), "contract": contract.duplicate(), "contracts_done": contracts_done}
 
 
 func load_profile(p: Dictionary) -> void:
@@ -1430,6 +1537,16 @@ func load_profile(p: Dictionary) -> void:
 	for a in p.get("aces_dead", []):
 		if int(a) >= 0 and int(a) < ACES.size() and not (int(a) in aces_dead):
 			aces_dead.append(int(a))
+	contracts_done = int(p.get("contracts_done", 0))
+	contract_skips = int(p.get("contract_skips", 0))
+	var c: Dictionary = p.get("contract", {})
+	if c.has("kind") and c.has("need"):
+		contract = {"kind": str(c.kind), "need": int(c.need), "have": int(c.get("have", 0)), "reward": int(c.get("reward", 0)),
+			"x": float(c.get("x", 0.0)), "y": float(c.get("y", 0.0)), "ace": int(c.get("ace", -1))}
+		if contract.kind == "ace" and int(contract.ace) in aces_dead and int(contract.have) < int(contract.need):
+			contract.have = contract.need
+	else:
+		_new_contract()
 	difficulty = clampi(int(p.get("difficulty", 1)), 0, 2)
 	var designs: Array = p.get("designs", [])
 	for i in mini(designs.size(), players.size()):
@@ -1451,6 +1568,8 @@ func state_hash() -> String:
 	buf.append(float(boss_level))
 	buf.append(float(boss_return))
 	buf.append(float(aces_dead.size()))
+	buf.append(float(contracts_done + contract_skips * 1000))
+	buf.append(float(contract.get("have", 0)))
 	for s in ships:
 		buf.append(float(s.id))
 		buf.append(s.pos.x)
@@ -1557,6 +1676,8 @@ func _damage_rock(rk: SimRock, dmg: float, at: Vector2, source: int) -> void:
 	var src := get_ship(source)
 	if src != null and src.kind == "player":
 		_drop_scrap(rk.pos, Vector2.ZERO, value)
+	if src != null and src.team == 0 and contract.get("kind", "") == "rocks":
+		_contract_progress(1)
 	if rk.radius >= 45.0:
 		var parts := 2 if rk.radius < 70.0 else 3
 		var base := rng.range_f(0.0, 6.28)

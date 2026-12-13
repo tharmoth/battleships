@@ -79,6 +79,13 @@ func _draw() -> void:
 				star.append(ap + VMath.rotate(Vector2(0, -rr), TAU * j / 10.0))
 			draw_colored_polygon(star, Color(1.0, 0.82, 0.3))
 			draw_string(font, ap + Vector2(10, 4), "WANTED: " + nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.82, 0.3))
+	# The station's job.
+	var jc: Dictionary = world.contract
+	if jc.get("kind", "") == "beacon" and int(jc.have) < int(jc.need):
+		var jp := c + Vector2(float(jc.x), float(jc.y)) * k
+		var dia := PackedVector2Array([jp + Vector2(0, -7), jp + Vector2(5, 0), jp + Vector2(0, 7), jp + Vector2(-5, 0), jp + Vector2(0, -7)])
+		draw_polyline(dia, Color(0.55, 0.85, 1.0), 2.0)
+		draw_string(font, jp + Vector2(9, 4), "Survey beacon (job)", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.55, 0.85, 1.0))
 	# The Dreadnought.
 	var bp := c + world.boss_pos * k
 	if world.boss_defeated:
@@ -106,6 +113,9 @@ func _draw() -> void:
 	var at_large := SimWorld.ACES.size() - world.aces_dead.size()
 	var wanted := "Wanted aces at large: %d of %d. Each carries plans and a bounty." % [at_large, SimWorld.ACES.size()] if at_large > 0 else "Every wanted ace is dead."
 	draw_string(font, Vector2(x, 76), wanted, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.82, 0.3, 0.9))
+	if not jc.is_empty():
+		var jt := "Station job: " + SimWorld.contract_text(jc) + ("  (done: dock to collect %d scrap)" % int(jc.reward) if int(jc.have) >= int(jc.need) else "  (pays %d scrap)" % int(jc.reward))
+		draw_string(font, Vector2(x, 96), jt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.55, 0.85, 1.0, 0.9))
 	for f in ["scrappers", "corsairs", "bastion"]:
 		var fd: Dictionary = EnemyDesigner.FACTIONS[f]
 		draw_rect(Rect2(x, y - 10, 12, 12), Color(fd.tint, 0.6))

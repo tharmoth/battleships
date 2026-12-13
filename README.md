@@ -74,6 +74,9 @@ On your first campaign, a **Goal** panel walks you through these steps.
 - **Wanted aces**: six named captains, one per band of danger, wait in lairs marked
   on the star map. Each flies a ship about twice the local size and carries plans for
   a part you don't have yet, plus a big bounty.
+- **Station jobs**: the station always posts one job (destroy raiders, break
+  asteroids, reach a survey beacon, or claim an ace's bounty). Finish it and dock to
+  collect the pay. Don't like the job? Ask for another in the shipyard before you start it.
 - **Derelicts** are drifting wrecks with no crew. They're free salvage, and some carry
   blueprints.
 - The **Dreadnought** waits 9 km out with two escorts. Its red giant planet rises on
@@ -168,6 +171,8 @@ Or open `project.godot` in the editor and press F5.
 - `--map`: open the star map after launch.
 - `--near-boss`: start 1 km from the Dreadnought.
 - `--near-ace`: start next to the first wanted ace's lair.
+- `--job=kind`: re-roll the station job until it is `kills`, `rocks`, `beacon` or `ace`.
+- `--near-job`: start near the survey beacon (with `--job=beacon`).
 - `--drones`: with `--launch`, add two drone bays to the starter ship.
 - `--pad`: act as if a gamepad were connected (menus get focus).
 - `--help-page`: open the How to play page.

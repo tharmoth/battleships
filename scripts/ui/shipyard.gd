@@ -6,6 +6,7 @@ extends Control
 signal launch_requested(design: Dictionary)
 signal menu_requested
 signal slots_changed(slots: Array)
+signal skip_job_requested
 
 const SLOTS := 3
 
@@ -23,6 +24,8 @@ var notice := ""
 ## How the last sortie went, shown in a calm colour until the next launch.
 var report := ""
 var goal_label: Label
+var job_label: RichTextLabel
+var job_button: Button
 ## Saved designs (Arrays of [x, y, id], or empty).
 var slots: Array = [[], [], []]
 var slot_row: HBoxContainer
@@ -129,6 +132,14 @@ func _ready() -> void:
 	info_label.add_theme_font_size_override("normal_font_size", 14)
 	info_label.add_theme_font_size_override("bold_font_size", 15)
 	rv.add_child(info_label)
+	job_label = RichTextLabel.new()
+	job_label.bbcode_enabled = true
+	job_label.fit_content = true
+	job_label.scroll_active = false
+	job_label.add_theme_font_size_override("normal_font_size", 14)
+	rv.add_child(job_label)
+	job_button = UiTheme.button("Ask for another job", func(): skip_job_requested.emit(), 13)
+	rv.add_child(job_button)
 	launch_button = UiTheme.button("LAUNCH  [Space]", _launch, 22)
 	launch_button.custom_minimum_size = Vector2(0, 56)
 	rv.add_child(launch_button)
@@ -150,6 +161,19 @@ func open(w: SimWorld, player: int, saved: Array = []) -> void:
 
 func set_goal(text: String) -> void:
 	goal_label.text = ("GOAL: " + text) if text != "" else ""
+
+
+func _refresh_job() -> void:
+	var c: Dictionary = world.contract
+	job_label.visible = not c.is_empty()
+	job_button.visible = not c.is_empty() and int(c.have) == 0
+	if c.is_empty():
+		return
+	var head := "[color=#8cd9ff][b]STATION JOB[/b][/color]   pays [color=#ffd95a]%d[/color] scrap" % int(c.reward)
+	var body := SimWorld.contract_text(c)
+	if int(c.need) > 1:
+		body += "   (%d / %d)" % [int(c.have), int(c.need)]
+	job_label.text = head + "\n" + body
 
 
 func set_report(text: String) -> void:
@@ -327,6 +351,7 @@ func _refresh() -> void:
 	if notice != "":
 		lines.append("[color=#ff7766]%s[/color]" % notice)
 	stats_label.text = "\n".join(lines)
+	_refresh_job()
 	launch_button.disabled = not errs.is_empty() or diff > world.bank
 	var label := "LAUNCH  [Space]"
 	if diff > 0 and diff <= world.bank:

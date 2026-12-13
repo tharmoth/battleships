@@ -571,3 +571,69 @@ func test_difficulty_scales_damage_to_captains() -> void:
 		w._damage_cell(me, c, 10.0, "laser", -1, me.pos)
 		hp.append(before - float(me.cells[c].hp))
 	check(hp[0] < hp[1] and hp[1] < hp[2], "relaxed < normal < hard: %s" % [hp])
+
+
+func test_contracts_pay_on_docking_and_post_the_next() -> void:
+	var w := _world()
+	check_eq(str(w.contract.kind), "rocks", "the first job is mining")
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	# Break enough rocks (each break counts, splits too).
+	for i in int(w.contract.need):
+		var rk := w._add_rock(Vector2(4000 + i * 300, 4000), 30.0, i, Vector2i(2, 2), 1.0)
+		w._damage_rock(rk, 999.0, rk.pos, me.id)
+	check_eq(int(w.contract.have), int(w.contract.need), "job done")
+	var reward := int(w.contract.reward)
+	check(reward > 0, "it pays")
+	me.pos = Vector2.ZERO
+	me.scrap = 0
+	var before := w.bank
+	w.step([{}], [{"type": "dock", "player": 0}])
+	check_eq(w.bank, before + reward, "paid on docking")
+	check_eq(w.contracts_done, 1)
+	check_eq(str(w.contract.kind), "beacon", "the second job is a survey run")
+	check_eq(int(w.contract.have), 0, "a fresh job")
+
+
+func test_beacon_job_completes_when_a_captain_arrives() -> void:
+	var w := _world()
+	w.contracts_done = 1
+	w._new_contract()
+	check_eq(str(w.contract.kind), "beacon")
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(float(w.contract.x), float(w.contract.y)) + Vector2(100, 0)
+	for i in 31:
+		w.step([{}])
+	check_eq(int(w.contract.have), 1, "beacon reached")
+
+
+func test_kill_jobs_count_player_kills_and_survive_a_save() -> void:
+	var w := _world()
+	w.contract = {"kind": "kills", "need": 2, "have": 0, "reward": 80, "x": 0.0, "y": 0.0, "ace": -1}
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	var foe := w._spawn_enemy(EnemyDesigner.build(SimRng.new(3), 40, 1.0, "raider"), Vector2(5000, 0), "raider", 1.0, Vector2i(2, 2))
+	foe.last_hit_by = me.id
+	w._kill(foe)
+	check_eq(int(w.contract.have), 1, "one down")
+	var w2 := SimWorld.new(w.seed_value)
+	w2.add_player()
+	w2.load_profile(JSON.parse_string(JSON.stringify(w.profile())))
+	check_eq(str(w2.contract.kind), "kills", "the job survives a save")
+	check_eq(int(w2.contract.have), 1)
+	check_eq(int(w2.contract.reward), 80)
+
+
+func test_skipping_a_job_posts_a_different_one() -> void:
+	var w := _world()
+	var seen := {}
+	for i in 12:
+		seen[SimWorld.contract_text(w.contract)] = true
+		w.step([], [{"type": "skip_contract", "player": 0}])
+	check(seen.size() >= 3, "a varied board: %s" % [seen.keys()])
+	# Not once the job is under way.
+	w.contract.have = 1
+	var t := SimWorld.contract_text(w.contract)
+	w.step([], [{"type": "skip_contract", "player": 0}])
+	check_eq(SimWorld.contract_text(w.contract), t, "can't skip a job in progress")

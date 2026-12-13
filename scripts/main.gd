@@ -66,6 +66,7 @@ func _ready() -> void:
 	shipyard.hide()
 	shipyard.launch_requested.connect(_on_launch)
 	shipyard.menu_requested.connect(_open_pause)
+	shipyard.skip_job_requested.connect(func(): pending_actions.append({"type": "skip_contract", "player": me}))
 	shipyard.slots_changed.connect(func(sl: Array):
 		design_slots = sl.duplicate(true)
 		_save())
@@ -165,6 +166,11 @@ func _debug_args() -> void:
 				world.bank = int(a.substr(7))
 			elif a == "--unlock-all":
 				world.unlocks = Parts.ORDER.duplicate()
+			elif a.begins_with("--job="):
+				for k in 40:
+					if str(world.contract.kind) == a.substr(6):
+						break
+					world._skip_contract(me)
 		_sync_screens(true)
 		if "--launch" in args:
 			var ld := []
@@ -178,6 +184,9 @@ func _debug_args() -> void:
 			pending_actions.append({"type": "launch", "player": me, "design": ld})
 		if "--near-boss" in args:
 			_debug_pos = world.boss_pos - world.boss_pos.normalized() * 1000.0
+		if "--near-job" in args:
+			var jp := Vector2(float(world.contract.x), float(world.contract.y))
+			_debug_pos = jp - jp.normalized() * 450.0
 		if "--near-ace" in args:
 			_debug_pos = world.ace_pos[0] - world.ace_pos[0].normalized() * 500.0
 		for a in args:
@@ -752,6 +761,19 @@ func _handle_events(events: Array) -> void:
 						hud.message("Banked %d scrap." % e.scrap, UiTheme.GOLD)
 					sortie_report = _sortie_text("Sortie report", int(e.scrap))
 					_save()
+			"contract":
+				if e.done:
+					hud.message("Station job done. Dock to collect your pay.", UiTheme.GOLD, 5.0)
+					sfx.play("blueprint", -8.0, 1.5)
+			"contract_paid":
+				var paid := "Job paid: +%d scrap." % int(e.reward)
+				hud.message(paid, UiTheme.GOLD, 5.0)
+				if e.player == me:
+					sortie_report = (sortie_report + "\n" + paid) if sortie_report != "" else paid
+				_save()
+			"contract_new":
+				shipyard._refresh()
+				_save()
 			"blueprint":
 				hud.message("Blueprint recovered: %s. Dock to build it." % Parts.display_name(e.part), Color(0.4, 1.0, 1.0), 6.0)
 				_save()

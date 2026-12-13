@@ -157,6 +157,7 @@ func _draw() -> void:
 	var vis := _visible_rect()
 	_draw_dust(vis)
 	_draw_station()
+	_draw_beacon(vis)
 	for rk in world.rocks:
 		if vis.grow(rk.radius).has_point(rk.pos):
 			_draw_rock(rk)
@@ -234,6 +235,30 @@ func _draw_station() -> void:
 	draw_circle(Vector2.ZERO, 22, Color(tint, 0.25 + 0.1 * sin(t * 2.0)))
 	draw_circle(Vector2.ZERO, 10, Color(0.8, 1.0, 1.0, 0.9))
 	draw_string(font, Vector2(-60, 96), "HOME STATION", HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color(tint, 0.6))
+
+
+## A survey beacon for the station's job: a blinking buoy with a capture ring.
+func _draw_beacon(vis: Rect2) -> void:
+	var c: Dictionary = world.contract
+	if c.get("kind", "") != "beacon" or int(c.have) >= int(c.need):
+		return
+	var at := Vector2(float(c.x), float(c.y))
+	if not vis.grow(300.0).has_point(at):
+		return
+	var col := Color(0.55, 0.85, 1.0)
+	var ring := 260.0
+	var dash := 36
+	for i in dash:
+		var a0 := TAU * i / dash - t * 0.2
+		draw_arc(at, ring, a0, a0 + TAU / dash * 0.45, 4, Color(col, 0.35), 2.0)
+	var ping := fmod(t * 0.6, 1.0)
+	draw_arc(at, 30.0 + ping * 200.0, 0, TAU, 40, Color(col, 0.4 * (1.0 - ping)), 2.0)
+	var pts := PackedVector2Array([at + Vector2(0, -22), at + Vector2(16, 0), at + Vector2(0, 22), at + Vector2(-16, 0)])
+	draw_colored_polygon(pts, Color(0.06, 0.1, 0.16))
+	pts.append(pts[0])
+	draw_polyline(pts, Color(col, 0.9), 2.0)
+	draw_circle(at, 5.0, Color(1.0, 1.0, 1.0, 0.5 + 0.5 * sin(t * 6.0)))
+	draw_string(font, at + Vector2(-80, 46), "SURVEY BEACON", HORIZONTAL_ALIGNMENT_CENTER, 160, 13, Color(col, 0.8))
 
 
 func _draw_pickup(p: SimPickup) -> void:
