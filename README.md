@@ -47,8 +47,10 @@ Effects setting turns both off).
 **On a touchscreen**, the controls appear on your first touch. Put your left thumb
 anywhere on the left half of the screen to fly, and your right thumb on the right
 half to aim and fire. Buttons for boost, autopilot (AUTO), map and pause sit at the right edge, and a
-**Dock** button appears inside the docking ring. In the shipyard, tap to place a part
-and tap a placed part of the same kind to remove it. Turn the phone sideways.
+**Dock** button appears inside the docking ring once docking would do something. In the
+shipyard, tap to place a part and tap a placed part of the same kind to remove it. Play
+with the phone sideways: on small screens the text and buttons scale up to stay readable,
+and holding the phone upright pauses a solo sortie and asks you to turn it.
 
 The title and pause menus also offer:
 
@@ -68,7 +70,8 @@ The title and pause menus also offer:
 3. Scrap is cargo until you bank it. Fly home and press **E** inside the ring.
    If you die, your cargo floats where you fell for five minutes, marked on screen. Your banked scrap and
    blueprints are kept. A full hold is noisy: haul a lot of scrap through dangerous
-   space and raiders may come after it.
+   space and raiders may come after it. Lose every engine far from home and the pause
+   menu offers **Abandon ship**: the pod flies you home and the hold stays in the wreck.
 4. In the shipyard, paint parts onto the grid and press **Launch**. A refit costs
    the difference between the new design and the old one. Removing parts refunds them.
 5. Cyan **?** pickups are blueprints. Each one unlocks a new part type.
@@ -210,7 +213,7 @@ also the way to keep a campaign safe before clearing it. The campaign it replace
 unlocked and you start with 450 scrap. Fly about 1.2 km out, past station space, and raiders
 come in waves, harder each time: a tough Warlord every fifth wave, and swarms of
 small raiders in between. Clearing a wave banks a bonus (40 + 25 per wave), so dock
-and refit between waves. Each run has three ships (two more for each extra captain
+and refit between waves (the docking clamps stay locked while a wave is still flying). Each run has three ships (two more for each extra captain
 online); your best wave is kept. When the last one goes, Launch turns into **New run**. Arena runs don't touch your campaign save. Online,
 the host can switch the lobby's **Mode** button to Arena to play a run together.
 

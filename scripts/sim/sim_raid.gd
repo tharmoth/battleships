@@ -40,10 +40,16 @@ static func step(world: SimWorld) -> void:
 		var s := world.get_ship(int(id))
 		if s != null and s.alive:
 			left += 1
-			if not flying:
-				# Nobody out to stop them: they strip the docking ring and jump away.
-				world._remove_ship(s)
+	# Every raider down: pay out even if the captain docked the moment the last one died.
+	if left == 0:
+		_pay(world, r)
+		return
 	if not flying:
+		# Nobody out to stop them: they strip the docking ring and jump away.
+		for id in r.ids:
+			var s := world.get_ship(int(id))
+			if s != null and s.alive:
+				world._remove_ship(s)
 		world.raid = {}
 		world.events.append({"t": "raid_gone"})
 		return
@@ -55,9 +61,17 @@ static func step(world: SimWorld) -> void:
 			var s := world.get_ship(int(id))
 			if s != null and s.alive:
 				world._remove_ship(s)
-	# All gone. Only kills earn the bounty; raiders that drifted off pay nothing.
+	if _defender(world) != null:
+		_pay(world, r)
+	else:
+		world.events.append({"t": "raid_gone"})
+		world.raid = {}
+
+
+## The raid is over: only kills earn the bounty; raiders that drifted off pay nothing.
+static func _pay(world: SimWorld, r: Dictionary) -> void:
 	var killed := int(r.get("killed", 0))
-	if killed > 0 and _defender(world) != null:
+	if killed > 0:
 		var bounty := int(r.bounty) * killed / maxi(r.ids.size(), 1)
 		world.bank += bounty
 		world.totals.raids = int(world.totals.get("raids", 0)) + 1

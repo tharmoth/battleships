@@ -158,11 +158,23 @@ func _init(world_seed: int = 1) -> void:
 
 ## Adds a player (docked at the station). Returns their index.
 func add_player(player_name: String = "Captain") -> int:
+	var design := ShipDesign.starter()
+	# A seat that has flown before keeps its last ship (bought from the shared bank).
+	var i := players.size()
+	if i < seat_designs.size() and seat_designs[i] is Array:
+		var d := ShipDesign.from_array(seat_designs[i])
+		if not d.is_empty():
+			design = d
 	players.append({
 		"name": player_name, "state": "docked", "ship_id": -1,
-		"design": ShipDesign.starter(), "respawn": 0.0, "kills": 0, "deaths": 0, "paint": -1,
+		"design": design, "respawn": 0.0, "kills": 0, "deaths": 0, "paint": -1,
 	})
 	return players.size() - 1
+
+
+## Every seat's last design from the save, including seats not taken this session,
+## so a guest's ship isn't lost (or handed out again free) when the host flies solo.
+var seat_designs: Array = []
 
 
 func player_ship(p: int) -> SimShip:
@@ -378,6 +390,10 @@ func _apply_action(a: Dictionary) -> void:
 			if s == null or pl.state != "flying":
 				return
 			if s.pos.length() > DOCK_RADIUS:
+				return
+			# Arena: no free repairs mid-wave. The clamps open when the wave is cleared.
+			if arena and SimArena.left(self) > 0:
+				events.append({"t": "dock_refused", "player": p})
 				return
 			_salvage_tow(p, s)
 			var refined := s.scrap * 20 / 100 if "refinery" in upgrades else 0
@@ -1266,7 +1282,8 @@ func _step_pickups() -> void:
 					if salvage_perk and s.kind == "player" and not p.lost:
 						got = int(round(float(p.value) * SimPerks.SALVAGE))
 					s.scrap += got
-					totals.scrap += got
+					if not p.lost:
+						totals.scrap += got
 					events.append({"t": "pickup", "player": s.owner, "value": got, "pos": p.pos})
 				else:
 					if not (p.part in unlocks):
@@ -1893,6 +1910,16 @@ func _next_boss() -> void:
 	var angle := float(SimRng.hash3(seed_value ^ 0xB055, boss_level, 1) % 6283) / 1000.0
 	var dist := BOSS_DIST * minf(1.0 + 0.22 * float(boss_level), 2.2)
 	boss_pos = VMath.rotate(Vector2(0, -1), angle) * dist
+	# Keep clear of living aces' lairs: nothing else spawns in a Dreadnought's waters.
+	for tries in 12:
+		var clear := true
+		for i in ace_pos.size():
+			if not (i in aces_dead) and (ace_pos[i] - boss_pos).length() < 4300.0:
+				clear = false
+				break
+		if clear:
+			break
+		boss_pos = VMath.rotate(boss_pos, 0.5)
 	events.append({"t": "boss_return", "pos": boss_pos, "level": boss_level})
 
 
@@ -1900,10 +1927,15 @@ func _next_boss() -> void:
 
 ## The parts of the world that outlive a sortie (saved to disk between sessions).
 func profile() -> Dictionary:
-	var designs: Array = []
+	var designs: Array = seat_designs.duplicate(true)
 	var wings: Array = []
-	for pl in players:
-		designs.append(ShipDesign.to_array(pl.design))
+	for i in players.size():
+		var pl: Dictionary = players[i]
+		var arr: Array = ShipDesign.to_array(pl.design)
+		if i < designs.size():
+			designs[i] = arr
+		else:
+			designs.append(arr)
 		wings.append(int(pl.get("wing", 0)))
 	return {"seed": seed_value, "bank": bank, "unlocks": unlocks.duplicate(),
 		"boss_defeated": boss_defeated, "designs": designs, "totals": totals.duplicate(), "difficulty": difficulty,
@@ -1963,6 +1995,9 @@ func load_profile(p: Dictionary) -> void:
 		SimContracts.post(self)
 	difficulty = clampi(int(p.get("difficulty", 1)), 0, 2)
 	var designs := _arr(p, "designs")
+	seat_designs = []
+	for d in designs.slice(0, 4):
+		seat_designs.append(d.duplicate(true) if d is Array else [])
 	for i in mini(designs.size(), players.size()):
 		var d := ShipDesign.from_array(designs[i] if designs[i] is Array else [])
 		if not d.is_empty():

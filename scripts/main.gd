@@ -56,6 +56,8 @@ var design_slots: Array = [[], [], []]
 ## Small screens (phones held sideways, tiny windows) get a smaller design size,
 ## so text stays readable instead of shrinking to a few pixels.
 var rotate_note: ColorRect = null
+## When the last "clamps locked" note showed (it repeats while autopilot keeps trying).
+var refused_ms := -100000
 
 
 func _fit_screen() -> void:
@@ -167,6 +169,9 @@ func _ready() -> void:
 	menu.arena_pressed.connect(_start_arena)
 	menu.daily_pressed.connect(func(): _start_arena(true))
 	menu.resume_pressed.connect(_resume)
+	menu.abandon_pressed.connect(func():
+		pending_actions.append({"type": "eject", "player": me})
+		_resume())
 	menu.quit_to_title.connect(_quit_to_title)
 	menu.controls_toggled.connect(_toggle_controls)
 	menu.sound_toggled.connect(_cycle_sound)
@@ -386,6 +391,7 @@ func _process(_d: float) -> void:
 	if flying:
 		var ts := world.player_ship(me)
 		_note_storm(ts)
+		_note_engines(ts)
 		touch.show_dock = ts != null and ts.pos.length() < SimWorld.DOCK_RADIUS and hud.dock_worth
 		touch.show_cut = ts != null and ts.tow >= 0
 		if ts != null:
@@ -585,6 +591,21 @@ func _local_input() -> Dictionary:
 ## Flying into an ion storm gets a crackle and, the first few times, a warning.
 var in_storm := false
 var storm_warnings := 0
+
+
+## Which ship last had engines (so "engines gone" is said once per ship).
+var engines_ship := -1
+
+
+func _note_engines(ts: SimShip) -> void:
+	if ts == null:
+		return
+	var has := ShipDesign.count(ts.design(), "engine") > 0
+	if has:
+		engines_ship = ts.id
+	elif engines_ship == ts.id:
+		engines_ship = -1
+		hud.message("All engines gone! Limp home on the bridge's thrusters, or pause (%s) and abandon ship." % ("II" if touch.active else "Esc"), Color(1.0, 0.55, 0.4), 7.0)
 
 
 func _note_storm(ts: SimShip) -> void:
@@ -970,6 +991,8 @@ func _open_pause() -> void:
 	paused = net == null
 	menu_open = true
 	menu.share_text = _daily_share()
+	var ms := world.player_ship(me)
+	menu.can_abandon = ms != null and ShipDesign.count(ms.design(), "engine") == 0
 	menu.show_pause(net != null, world.arena)
 
 
@@ -1395,6 +1418,10 @@ func _handle_events(events: Array) -> void:
 				sfx.play("blueprint", -8.0, 1.0)
 			"raid_gone":
 				hud.message("The raiders have pulled out. No bounty this time.", UiTheme.MUTED, 5.0)
+			"dock_refused":
+				if int(e.player) == me and Time.get_ticks_msec() - refused_ms > 4000:
+					refused_ms = Time.get_ticks_msec()
+					hud.message("Clamps locked: clear the wave, then dock to refit.", UiTheme.GOLD, 3.5)
 			"mine_laid":
 				if my != null and (e.pos - my.pos).length() < 800.0:
 					sfx.play("clang", -20.0, 0.55)

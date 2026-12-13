@@ -2029,3 +2029,88 @@ func test_salvage_bonus_skips_a_recovered_lost_hold() -> void:
 	w.pickups.append(p)
 	w.step([], [])
 	check_eq(me.scrap, 20, "no second bonus")
+
+
+func test_docking_right_after_the_last_raider_dies_still_pays() -> void:
+	var w := _raid_world(17)
+	var me := w.player_ship(0)
+	for i in 120:
+		me.pos = Vector2(0, -1400)
+		w.step([], [])
+	check(not w.raid.is_empty(), "raid on")
+	var bank0 := w.bank
+	for id in w.raid.ids:
+		var r := w.get_ship(int(id))
+		if r != null:
+			r.ai["tagged"] = true
+			w._kill(r)
+	me.pos = Vector2(0, -100)
+	me.vel = Vector2.ZERO
+	w.step([], [{"type": "dock", "player": 0}])
+	var paid := false
+	for i in 60:
+		w.step([], [])
+		for e in w.events:
+			if e.t == "raid_over":
+				paid = true
+	check(paid, "bounty paid though the captain docked at once")
+	check(w.bank > bank0, "bank grew")
+	check_eq(int(w.totals.raids), 1, "counts as a raid driven off")
+
+
+func test_arena_clamps_lock_until_the_wave_is_clear() -> void:
+	var w := SimWorld.new(SimArena.daily_seed(3))
+	w.add_player("A")
+	SimArena.setup(w)
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	for i in 1200:
+		me.pos = Vector2(0, -(SimWorld.SAFE_RADIUS + 400.0))
+		me.vel = Vector2.ZERO
+		w.step([], [])
+		if SimArena.left(w) > 0:
+			break
+	check(SimArena.left(w) > 0, "a wave came")
+	me.pos = Vector2(0, -50)
+	me.vel = Vector2.ZERO
+	w.step([], [{"type": "dock", "player": 0}])
+	check_eq(str(w.players[0].state), "flying", "no docking mid-wave")
+	for s in w.ships.duplicate():
+		if s.team == 1 and s.sector == SimArena.SECTOR:
+			w._kill(s)
+	me = w.player_ship(0)
+	me.pos = Vector2(0, -50)
+	me.vel = Vector2.ZERO
+	w.step([], [{"type": "dock", "player": 0}])
+	check_eq(str(w.players[0].state), "docked", "docks once the wave is down")
+
+
+func test_a_seat_keeps_its_ship_when_the_host_flies_alone() -> void:
+	var w := SimWorld.new(31)
+	w.add_player("A")
+	w.add_player("B")
+	var big := ShipDesign.starter()
+	big[Vector2i(0, -2)] = "cannon"
+	w.players[1].design = big
+	var solo := SimWorld.new(31)
+	solo.add_player("A")
+	solo.load_profile(w.profile())
+	var saved := solo.profile()
+	check_eq(saved.designs.size(), 2, "the absent seat's ship stays in the save")
+	var again := SimWorld.new(31)
+	again.add_player("A")
+	again.load_profile(saved)
+	var b := again.add_player("B")
+	check_eq(again.players[b].design.get(Vector2i(0, -2), ""), "cannon", "the guest gets their own ship back, not a free starter")
+
+
+func test_the_next_dreadnought_keeps_clear_of_living_aces() -> void:
+	var bad := 0
+	for sd in range(1, 300):
+		var w := SimWorld.new(sd)
+		w.boss_level = 1
+		w._next_boss()
+		for i in w.ace_pos.size():
+			if (w.ace_pos[i] - w.boss_pos).length() < 4300.0:
+				bad += 1
+	check(bad <= 3, "lairs clear of the new Dreadnought (%d close)" % bad)

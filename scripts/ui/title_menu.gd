@@ -15,6 +15,7 @@ signal shake_toggled
 signal records_pressed
 signal arena_pressed
 signal daily_pressed
+signal abandon_pressed
 
 var buttons: VBoxContainer
 var title: Label
@@ -45,6 +46,8 @@ var summary := ""
 
 
 var spacer: Control
+## The pause menu offers "Abandon ship" (the ship has lost every engine).
+var can_abandon := false
 ## Short screens (phones held sideways): smaller title, no showcase gap.
 var compact := false
 
@@ -168,6 +171,10 @@ func _rebuild() -> void:
 		else:
 			buttons.add_child(_pair("How to play", help_pressed, "Records", records_pressed))
 		buttons.add_child(_settings_grid())
+		if can_abandon:
+			var ab := _small("Abandon ship: the pod flies home, the hold stays in the wreck", func(): abandon_pressed.emit())
+			ab.add_theme_color_override("font_color", Color(1.0, 0.55, 0.4))
+			buttons.add_child(ab)
 		var leave := "Leave game" if online else ("End the run" if arena else "Save and quit to title")
 		buttons.add_child(_big(leave, func(): quit_to_title.emit()))
 		footer.text = "Twin-stick: WASD moves the way you press, the ship turns to follow.\nClassic: W/S thrust, A/D turn.\nEither way: mouse aims, left click fires, Shift boosts, E docks, wheel zooms."

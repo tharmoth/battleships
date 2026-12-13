@@ -70,7 +70,7 @@ func _process(delta: float) -> void:
 			_left_ring = false
 		if ds.pos.length() > SimWorld.DOCK_RADIUS + 120.0:
 			_left_ring = true
-		dock_worth = _left_ring or ds.scrap > 0 or ds.tow >= 0
+		dock_worth = (_left_ring or ds.scrap > 0 or ds.tow >= 0) and not (world.arena and SimArena.left(world) > 0)
 	goal_flash -= delta
 	hurt = maxf(0.0, hurt - delta * 2.5)
 	for pg in pings:
@@ -194,7 +194,9 @@ func _draw() -> void:
 		_draw_markers(s, size)
 		_draw_radar(s, size)
 		_draw_boss_bar(s, size)
-		if s.pos.length() < SimWorld.DOCK_RADIUS and not touch and dock_worth:
+		if world.arena and s.pos.length() < SimWorld.DOCK_RADIUS * 2.2 and SimArena.left(world) > 0:
+			_center_text(size.y * 0.68, "Clamps locked until the wave is clear", 16, Color(1.0, 0.8, 0.4, 0.65))
+		elif s.pos.length() < SimWorld.DOCK_RADIUS and not touch and dock_worth:
 			_center_text(size.y * 0.68, "Press E to dock", 22, Color(0.45, 0.92, 0.86, 0.7 + 0.3 * sin(t * 5.0)))
 		elif s.pos.length() < SimWorld.DOCK_RADIUS * 2.2 and s.scrap > 0:
 			_center_text(size.y * 0.68, "Fly into the ring to dock and bank your scrap", 16, Color(0.45, 0.92, 0.86, 0.6))
