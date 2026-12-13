@@ -101,6 +101,7 @@ func _ready() -> void:
 	shipyard.menu_requested.connect(_open_pause)
 	shipyard.license_requested.connect(func(): pending_actions.append({"type": "buy_license", "player": me}))
 	shipyard.wingman_requested.connect(func(): pending_actions.append({"type": "hire_wingman", "player": me}))
+	shipyard.rerun_requested.connect(func(): _start_arena(daily_day >= 0))
 	shipyard.perk_requested.connect(func(id): pending_actions.append({"type": "pick_perk", "player": me, "id": id}))
 	shipyard.upgrade_requested.connect(func(id): pending_actions.append({"type": "buy_upgrade", "player": me, "id": id}))
 	shipyard.paint_requested.connect(func(pn: int):
@@ -1304,7 +1305,8 @@ func _handle_events(events: Array) -> void:
 					arena_best = maxi(arena_best, int(e.wave))
 					_save_settings()
 				hud.message("Run over. You reached wave %d. %s" % [e.wave, best_note], UiTheme.GOLD, 10.0)
-				shipyard.set_notice("Run over: wave %d. Esc for the menu, then Arena to try again." % e.wave)
+				shipyard.can_rerun = net == null
+				shipyard.set_notice("Run over: wave %d. %s" % [e.wave, "Press New run to go again." if net == null else "Esc for the menu."])
 			"distress":
 				var dd: float = (e.pos - my.pos).length() / 1000.0 if my != null else 0.0
 				hud.message("MAYDAY: the freighter %s is under attack %.1f km out. Drive the raiders off!" % [e.name, dd], ShipArt.CIVILIAN_TINT, 7.0)

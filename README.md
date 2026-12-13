@@ -211,7 +211,7 @@ unlocked and you start with 450 scrap. Fly out past the station ring and raiders
 come in waves, harder each time: a tough Warlord every fifth wave, and swarms of
 small raiders in between. Clearing a wave banks a bonus (40 + 25 per wave), so dock
 and refit between waves. Each run has three ships (two more for each extra captain
-online); your best wave is kept. Arena runs don't touch your campaign save. Online,
+online); your best wave is kept. When the last one goes, Launch turns into **New run**. Arena runs don't touch your campaign save. Online,
 the host can switch the lobby's **Mode** button to Arena to play a run together.
 
 **Daily** beside it is the day's challenge: an arena run on a seed everyone shares that

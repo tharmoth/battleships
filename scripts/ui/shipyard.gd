@@ -12,6 +12,7 @@ signal upgrade_requested(id: String)
 signal wingman_requested
 signal paint_requested(paint: int)
 signal perk_requested(id: String)
+signal rerun_requested
 
 const SLOTS := 3
 
@@ -530,7 +531,19 @@ func _starter() -> void:
 	_refresh()
 
 
+## Offline, a finished arena run turns Launch into "New run".
+var can_rerun := false
+
+
+func _run_over() -> bool:
+	return world != null and world.arena and world.lives <= 0
+
+
 func _launch() -> void:
+	if _run_over():
+		if can_rerun:
+			rerun_requested.emit()
+		return
 	if not launch_button.disabled:
 		launch_requested.emit(grid.design.duplicate())
 
@@ -659,6 +672,9 @@ func _refresh() -> void:
 	var label := "LAUNCH  [Space]"
 	if diff > 0 and diff <= world.bank:
 		label = "PAY %d & LAUNCH" % diff
+	if _run_over():
+		launch_button.disabled = not can_rerun
+		label = "NEW RUN  [Space]"
 	launch_button.text = label
 
 
