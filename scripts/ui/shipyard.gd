@@ -77,7 +77,7 @@ func _ready() -> void:
 	title_label = UiTheme.label("SHIPYARD", 26, UiTheme.ACCENT)
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mid.add_child(title_label)
-	var sub := UiTheme.label("Left click place  ·  Right click remove  ·  1-9 pick part  ·  M mirror  ·  Ctrl+Z undo", 13, UiTheme.MUTED)
+	var sub := UiTheme.label("Click to place  ·  Right click or click again to remove  ·  1-9 pick part  ·  M mirror  ·  Ctrl+Z undo", 13, UiTheme.MUTED)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mid.add_child(sub)
 	goal_label = UiTheme.label("", 14, UiTheme.GOLD)

@@ -15,6 +15,8 @@ var victory_time: float = -1.0
 var hint := ""
 var goals: Goals = null
 var goal_flash: float = 0.0
+## Touch controls are in use: hints talk about thumbs, not keys.
+var touch := false
 
 
 func _ready() -> void:
@@ -110,7 +112,7 @@ func _draw() -> void:
 		_draw_markers(s, size)
 		_draw_radar(s, size)
 		_draw_boss_bar(s, size)
-		if s.pos.length() < SimWorld.DOCK_RADIUS:
+		if s.pos.length() < SimWorld.DOCK_RADIUS and not touch:
 			_center_text(size.y * 0.68, "Press E to dock", 22, Color(0.4, 1.0, 1.0, 0.7 + 0.3 * sin(t * 5.0)))
 		elif s.pos.length() < SimWorld.DOCK_RADIUS * 2.2 and s.scrap > 0:
 			_center_text(size.y * 0.68, "Fly into the ring to dock and bank your scrap", 16, Color(0.4, 1.0, 1.0, 0.6))
@@ -130,7 +132,8 @@ func _draw() -> void:
 		_center_text(size.y * 0.42 + 44, "Your escape pod is heading home. The cargo you carried is floating where you fell.", 16, Color(1, 0.85, 0.8))
 	if help_time > 0.0 and s != null:
 		var a := clampf(help_time, 0.0, 1.0) * 0.85
-		var lines := ["WASD fly   ·   Mouse aim   ·   Left click fire   ·   Shift boost",
+		var lines := ["Left thumb fly   ·   Right thumb aim and fire   ·   Hold BOOST to sprint" if touch else
+			"WASD fly   ·   Mouse aim   ·   Left click fire   ·   Shift boost",
 			"Go farther for richer prizes. Blueprints (cyan ?) unlock new parts."]
 		for i in lines.size():
 			_center_text(size.y - 120 + i * 22, lines[i], 15, Color(0.8, 0.95, 1.0, a))

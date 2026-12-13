@@ -57,6 +57,10 @@ func _ready() -> void:
 	ui_root.add_child(hud)
 	map_view = MapView.new()
 	ui_root.add_child(map_view)
+	touch = TouchControls.new()
+	ui_root.add_child(touch)
+	touch.hide()
+	touch.pressed_button.connect(_on_touch_button)
 	shipyard = Shipyard.new()
 	ui_root.add_child(shipyard)
 	shipyard.hide()
@@ -115,6 +119,7 @@ var pilot: BotPilot = null
 var goals: Goals = null
 var music: Music = null
 var map_view: MapView = null
+var touch: TouchControls = null
 var was_critical := false
 var frames := 0
 
@@ -152,6 +157,14 @@ var _debug_pos := Vector2.INF
 
 func _process(_d: float) -> void:
 	frames += 1
+	var flying: bool = mode == Mode.PLAYING and not menu_open and world.players[me].state == "flying"
+	if touch.visible != flying:
+		touch.visible = flying
+		touch.release_all()
+	if flying:
+		var ts := world.player_ship(me)
+		touch.show_dock = ts != null and ts.pos.length() < SimWorld.DOCK_RADIUS
+	hud.touch = touch.active
 	if _debug_pos != Vector2.INF and world != null and world.player_ship(me) != null:
 		world.player_ship(me).pos = _debug_pos
 		if "--map" in OS.get_cmdline_user_args():
@@ -234,6 +247,16 @@ func _local_input() -> Dictionary:
 	var s := world.player_ship(me)
 	if s == null:
 		return {}
+	if touch.active:
+		# Not aiming: the ship looks where it is flying.
+		var look := s.f
+		if touch.firing and touch.aim != Vector2.ZERO:
+			look = touch.aim
+		elif touch.move != Vector2.ZERO:
+			look = touch.move.normalized()
+		var t_aim := s.pos + look * 400.0
+		view.aim_world = t_aim
+		return {"aim": t_aim, "fire": touch.firing, "boost": touch.boosting, "move": touch.move}
 	var mouse := view.get_global_mouse_position()
 	var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
 	var aim := mouse
@@ -252,6 +275,23 @@ func _local_input() -> Dictionary:
 	else:
 		inp["move"] = mv
 	return inp
+
+
+func _on_touch_button(id: String) -> void:
+	match id:
+		"pause":
+			_open_pause()
+		"map":
+			_toggle_map()
+		"dock":
+			if world.players[me].state == "flying":
+				pending_actions.append({"type": "dock", "player": me})
+
+
+func _toggle_map() -> void:
+	map_view.world = world
+	map_view.me = me
+	map_view.visible = not map_view.visible and world.players[me].state != "docked"
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -273,9 +313,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if paused or menu_open:
 		return
 	if e.is_action_pressed("map"):
-		map_view.world = world
-		map_view.me = me
-		map_view.visible = not map_view.visible and world.players[me].state != "docked"
+		_toggle_map()
 		get_viewport().set_input_as_handled()
 	if e.is_action_pressed("dock") and world.players[me].state == "flying":
 		pending_actions.append({"type": "dock", "player": me})
@@ -426,7 +464,8 @@ func _web_params() -> void:
 	if relay != "":
 		relay_url = relay
 	elif relay_url == "ws://localhost:8765" and host != "" and host != "localhost" and host != "127.0.0.1":
-		relay_url = "ws://%s:8765" % host
+		var secure := str(JavaScriptBridge.eval("location.protocol")) == "https:"
+		relay_url = ("wss://%s:8765" if secure else "ws://%s:8765") % host
 	var room: String = q.call("room")
 	if room.length() == 4:
 		menu.hide()

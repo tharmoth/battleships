@@ -1,4 +1,5 @@
-## The shipyard's build grid: left click places the selected part, right click removes.
+## The shipyard's build grid: left click places the selected part, right click removes
+## (as does clicking a cell that already holds the selected part).
 class_name GridEditor
 extends Control
 
@@ -124,6 +125,10 @@ func _gui_input(e: InputEvent) -> void:
 		if mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT):
 			push_undo()
 			painting = 1 if mb.button_index == MOUSE_BUTTON_LEFT else -1
+			# Pressing on the very part you hold rubs it out (the only eraser a thumb has).
+			var c0 := cell_at(mb.position)
+			if painting > 0 and design.get(c0, "") == selected and c0 != Vector2i.ZERO:
+				painting = -1
 			_paint(cell_at(mb.position))
 			accept_event()
 		elif not mb.pressed:
