@@ -23,6 +23,7 @@ static func all(p: Dictionary) -> Array:
 		["Heavy Hold", "Dock with 400 scrap at once", int(t.get("best_haul", 0)) >= 400],
 		["Long Haul", "Fly 5 km from home", deep >= 5.0],
 		["Black Water", "Fly 12 km from home", deep >= 12.0],
+		["Battering Ram", "Finish a ship off by ramming it", int(t.get("rams", 0)) >= 1],
 		["Tug Pilot", "Tow a derelict home", tows >= 1],
 		["Salvage King", "Tow 10 derelicts home", tows >= 10],
 		["Contractor", "Finish 10 station jobs", jobs >= 10],

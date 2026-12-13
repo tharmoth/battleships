@@ -68,6 +68,8 @@ var dirty: bool = false
 var alive: bool = true
 ## Last ship that hurt us (for kill credit and AI retaliation).
 var last_hit_by: int = -1
+## The kind of the last hit it took ("ram", "cannon", ...).
+var last_hit_kind := ""
 
 ## AI memory.
 var ai: Dictionary = {}

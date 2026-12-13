@@ -118,7 +118,7 @@ func refit_cost(from: Dictionary, to: Dictionary) -> int:
 var sectors: Dictionary = {}
 var next_id: int = 1
 var station_cd: float = 0.0
-var totals := {"scrap": 0, "kills": 0, "deaths": 0, "blueprints": 0, "best_haul": 0, "deepest": 0, "flight_ticks": 0, "tows": 0}
+var totals := {"scrap": 0, "kills": 0, "deaths": 0, "blueprints": 0, "best_haul": 0, "deepest": 0, "flight_ticks": 0, "tows": 0, "rams": 0}
 var pending_blasts: Array = []
 ## 0 relaxed, 1 normal, 2 hard: scales the damage captains take and enemy aim.
 var difficulty: int = 1
@@ -906,6 +906,7 @@ func _damage_cell(o: SimShip, c: Vector2i, dmg: float, kind: String, source: int
 	if not o.cells.has(c):
 		return
 	o.last_hit_by = source
+	o.last_hit_kind = kind
 	if o.team == 0:
 		dmg *= DIFF_DAMAGE[clampi(difficulty, 0, 2)]
 		if source == boss_id and source != -1:
@@ -1021,6 +1022,8 @@ func _kill(s: SimShip) -> void:
 				pickups[k].ttl = LOST_CARGO_TIME
 	if s.team == 1:
 		totals.kills += 1
+		if s.last_hit_kind == "ram" and killer != null and killer.team == 0:
+			totals.rams = int(totals.get("rams", 0)) + 1
 		if killer != null and killer.owner >= 0 and killer.owner < players.size():
 			players[killer.owner].kills += 1
 		if s.blueprint != "" and not (s.blueprint in unlocks):
