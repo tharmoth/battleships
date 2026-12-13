@@ -740,13 +740,13 @@ func test_a_wounded_dreadnought_launches_fighters() -> void:
 	for c in b.cells:
 		b.cells[c].hp = float(b.cells[c].max) * 0.5
 	w._boss_phases()
-	check_eq(w.ships.size(), before + 2, "two fighters at half plating")
+	check_eq(w.ships.size(), before + 1, "a fighter at half plating")
 	w._boss_phases()
-	check_eq(w.ships.size(), before + 2, "only once per phase")
+	check_eq(w.ships.size(), before + 1, "only once per phase")
 	for c in b.cells:
 		b.cells[c].hp = float(b.cells[c].max) * 0.2
 	w._boss_phases()
-	check_eq(w.ships.size(), before + 4, "two more when it is breaking up")
+	check_eq(w.ships.size(), before + 2, "another when it is breaking up")
 
 
 func test_raider_carriers_launch_drones_in_a_fight() -> void:

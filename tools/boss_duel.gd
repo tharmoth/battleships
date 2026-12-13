@@ -59,6 +59,10 @@ func _init() -> void:
 		elif a.begins_with("--level="):
 			level = int(a.substr(8))
 	var first := int(args[2]) if args.size() > 2 and args[2].is_valid_int() else 1
+	if not DESIGNS.has(which):
+		print("unknown design '%s'; pick one of %s" % [which, DESIGNS.keys()])
+		quit(1)
+		return
 	var design := EnemyDesigner.from_rows(DESIGNS[which])
 	var errs := ShipDesign.errors(design)
 	if not errs.is_empty():

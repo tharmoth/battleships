@@ -1636,8 +1636,9 @@ func _boss_phases() -> void:
 		return
 	b.ai["phase"] = want
 	var srng := SimRng.new(SimRng.hash3(seed_value, 991 + want, boss_level))
-	for i in 2:
-		var ed := EnemyDesigner.build(srng, 70 + 15 * boss_level, 3.0 + 0.4 * float(boss_level), "raider", "corsairs")
+	# One fighter per phase for the first Dreadnought, two for the bigger ones.
+	for i in (1 if boss_level == 0 else 2):
+		var ed := EnemyDesigner.build(srng, 60 + 15 * boss_level, 2.5 + 0.4 * float(boss_level), "raider", "corsairs")
 		var at := b.pos + VMath.rotate(-b.f, -0.5 + float(i)) * (b.radius + 60.0)
 		var e := _spawn_enemy(ed, at, "escort", 3.5, Vector2i(999999, 999999))
 		e.faction = "corsairs"
