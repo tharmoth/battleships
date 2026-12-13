@@ -29,6 +29,10 @@ func think(w: SimWorld) -> Array:
 		if w.license < SimWorld.LICENSE_CELLS.size() - 1 and pl.design.size() >= w.max_cells() - 2 \
 				and w.bank >= int(SimWorld.LICENSE_COST[w.license + 1]) + 150:
 			actions.append({"type": "buy_license", "player": player})
+		for uid in SimWorld.UPGRADE_ORDER:
+			if not (uid in w.upgrades) and w.bank >= int(SimWorld.UPGRADES[uid].cost) + 250:
+				actions.append({"type": "buy_upgrade", "player": player, "id": uid})
+				break
 		var d := refit(w)
 		actions.append({"type": "launch", "player": player, "design": ShipDesign.to_array(d)})
 		mode = "hunt"
