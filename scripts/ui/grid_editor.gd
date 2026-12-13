@@ -172,7 +172,7 @@ func _draw() -> void:
 	draw_string(ThemeDB.fallback_font, top + Vector2(12, 5), "BOW", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.3, 0.9, 1.0, 0.4))
 	for c in design:
 		var cc := cell_center(c)
-		ShipArt.draw_part(self, design[c], cc, ShipArt.PLAYER_TINT, t, Vector2(0, -1), 0.0, 1.0, px)
+		ShipArt.draw_part(self, design[c], cc, ShipArt.captain_tint(ShipArt.local_player), t, Vector2(0, -1), 0.0, 1.0, px)
 		if bad_cells.has(c):
 			draw_rect(Rect2(cc - Vector2(px, px) * 0.5, Vector2(px, px)), Color(1, 0.2, 0.2, 0.3 + 0.2 * sin(t * 6.0)))
 			if design[c] == "engine":
@@ -183,7 +183,7 @@ func _draw() -> void:
 			if not design.has(k) and selected != "":
 				var col := Color(1, 1, 1, 0.35)
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-				ShipArt.draw_part(self, selected, cc, ShipArt.PLAYER_TINT, t, Vector2(0, -1), 0.0, 1.0, px)
+				ShipArt.draw_part(self, selected, cc, ShipArt.captain_tint(ShipArt.local_player), t, Vector2(0, -1), 0.0, 1.0, px)
 				draw_rect(Rect2(cc - Vector2(px, px) * 0.5, Vector2(px, px)), Color(0, 0, 0, 0.45))
 				draw_rect(Rect2(cc - Vector2(px, px) * 0.5, Vector2(px, px)), col, false, 1.5)
 			else:

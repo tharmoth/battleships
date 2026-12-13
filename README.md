@@ -79,7 +79,7 @@ On your first campaign, a **Goal** panel walks you through these steps.
   the deeper they sit, they can't move, and they hold a vault of scrap plus plans for a
   new part. Once destroyed, an outpost stays gone. Explored outposts show on the star map.
 - **Distress calls**: now and then a freighter out past the Low band calls MAYDAY with raiders on its tail
-  (a green marker points the way). Kill the raiders while it still flies and the crew drops scrap,
+  (a white MAYDAY marker points the way). Kill the raiders while it still flies and the crew drops scrap,
   sometimes a blueprint. Ignore it and the signal goes dead.
 - **Minefields**: some sectors past the Guarded band are sown with proximity mines
   (small red spiked balls). They lunge at anything that comes close and blow up on
@@ -130,6 +130,8 @@ Ships turn more slowly as they get heavier, so gyros help.
 
 The campaign saves itself whenever you dock. The shipyard keeps three design slots, and
 **Share** gives a short code (it starts `BS1:`) you can send a friend; paste theirs to load it.
+
+**Paint** (in the shipyard) picks your ship's colour; in co-op everyone sees it.
 
 **Records** (on the title screen and pause menu) keeps your campaign stats: time in flight, best single haul, deepest trip, aces collected and Dreadnoughts sunk.
 
@@ -204,6 +206,7 @@ Or open `project.godot` in the editor and press F5.
 - `--pad`: act as if a gamepad were connected (menus get focus).
 - `--help-page`: open the How to play page.
 - `--records`: open the Campaign records page.
+- `--paint=N`: start with paint colour N (0-8).
 - `--dock-at=N`: fly home and dock at frame N with 137 scrap aboard (shows the sortie report).
 - `--hurt`: start with every part at a quarter of its health.
 - `--shot=file.png --shot-frame=N`: save a screenshot at frame N, then quit.

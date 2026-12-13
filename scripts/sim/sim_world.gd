@@ -119,7 +119,7 @@ func _init(world_seed: int = 1) -> void:
 func add_player(player_name: String = "Captain") -> int:
 	players.append({
 		"name": player_name, "state": "docked", "ship_id": -1,
-		"design": ShipDesign.starter(), "respawn": 0.0, "kills": 0, "deaths": 0,
+		"design": ShipDesign.starter(), "respawn": 0.0, "kills": 0, "deaths": 0, "paint": -1,
 	})
 	return players.size() - 1
 
@@ -277,6 +277,9 @@ func _apply_action(a: Dictionary) -> void:
 				license += 1
 				bank -= int(LICENSE_COST[license])
 				events.append({"t": "license", "player": p, "cells": max_cells()})
+		"paint":
+			# Cosmetic: which colour this captain's ships are painted.
+			pl.paint = clampi(int(a.get("paint", -1)), -1, 15)
 		"skip_contract":
 			if pl.state == "docked":
 				SimContracts.skip(self, p)

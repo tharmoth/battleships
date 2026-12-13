@@ -17,6 +17,8 @@ var tank_controls := false
 var muted := false
 var music_on := true
 var shake_on := true
+## The captain's chosen paint (index into ShipArt.PAINTS, -1 for the seat's colour).
+var paint := -1
 ## 0 relaxed, 1 normal, 2 hard (applies to every campaign you host).
 var difficulty := 1
 
@@ -69,6 +71,10 @@ func _ready() -> void:
 	shipyard.launch_requested.connect(_on_launch)
 	shipyard.menu_requested.connect(_open_pause)
 	shipyard.license_requested.connect(func(): pending_actions.append({"type": "buy_license", "player": me}))
+	shipyard.paint_requested.connect(func(pn: int):
+		paint = pn
+		_save_settings()
+		pending_actions.append({"type": "paint", "player": me, "paint": pn}))
 	shipyard.skip_job_requested.connect(func(): pending_actions.append({"type": "skip_contract", "player": me}))
 	shipyard.slots_changed.connect(func(sl: Array):
 		design_slots = sl.duplicate(true)
@@ -165,6 +171,8 @@ func _debug_args() -> void:
 			shot_path = a.substr(7)
 		elif a.begins_with("--shot-frame="):
 			shot_frame = int(a.substr(13))
+		elif a.begins_with("--paint="):
+			paint = int(a.substr(8))
 		elif a.begins_with("--dock-at="):
 			dock_frame = int(a.substr(10))
 	bot = "--bot" in args
@@ -254,6 +262,11 @@ var perf_n := 0
 
 func _process(_d: float) -> void:
 	frames += 1
+	if world != null:
+		ShipArt.local_player = me
+		ShipArt.paints.resize(world.players.size())
+		for i in world.players.size():
+			ShipArt.paints[i] = int(world.players[i].get("paint", -1))
 	_pad_focus()
 	var flying: bool = mode == Mode.PLAYING and not menu_open and world.players[me].state == "flying"
 	if touch.visible != flying:
@@ -567,11 +580,15 @@ func _enter_game(prof: Dictionary, resume: bool) -> void:
 	mode = Mode.PLAYING
 	paused = false
 	pending_actions.clear()
+	if paint >= 0:
+		pending_actions.append({"type": "paint", "player": me, "paint": paint})
 	last_state = ""
 	if not resume:
 		hud.message("Your first ship is fueled and armed. Launch when ready.", UiTheme.ACCENT, 6.0)
 		_save()
+	shipyard.chosen_paint = paint
 	_sync_screens()
+	shipyard._show_paint(paint)
 
 
 func _on_launch(design: Dictionary) -> void:
@@ -993,7 +1010,7 @@ func _read_save() -> Dictionary:
 func _save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "music": music_on, "difficulty": difficulty, "relay": relay_url, "shake": shake_on}))
+		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "music": music_on, "difficulty": difficulty, "relay": relay_url, "shake": shake_on, "paint": paint}))
 
 
 func _load_settings() -> void:
@@ -1007,4 +1024,5 @@ func _load_settings() -> void:
 		music_on = bool(data.get("music", true))
 		difficulty = clampi(int(data.get("difficulty", 1)), 0, 2)
 		shake_on = bool(data.get("shake", true))
+		paint = clampi(int(data.get("paint", -1)), -1, ShipArt.PAINTS.size() - 1)
 		relay_url = str(data.get("relay", relay_url))

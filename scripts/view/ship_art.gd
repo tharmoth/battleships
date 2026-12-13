@@ -13,8 +13,25 @@ const BOSS_TINT := Color(1.0, 0.55, 0.15)
 const CAPTAIN_TINTS := [Color(0.3, 0.9, 1.0), Color(0.55, 1.0, 0.4), Color(1.0, 0.5, 0.95), Color(1.0, 0.85, 0.3)]
 
 
+## Paint a captain can choose in the shipyard (players[i].paint indexes this; -1 means
+## the default colour for their seat).
+const PAINTS := [Color(0.3, 0.9, 1.0), Color(0.55, 1.0, 0.4), Color(1.0, 0.5, 0.95), Color(1.0, 0.85, 0.3),
+	Color(1.0, 0.62, 0.25), Color(0.68, 0.55, 1.0), Color(0.5, 0.7, 1.0), Color(0.4, 1.0, 0.75), Color(0.82, 0.86, 0.92)]
+const PAINT_NAMES := ["Cyan", "Green", "Pink", "Gold", "Orange", "Violet", "Sky", "Mint", "Silver"]
+## Each captain's chosen paint, copied from the world by the game every frame.
+static var paints: Array = []
+## Which captain this screen belongs to (for the shipyard).
+static var local_player := 0
+
+
+static func captain_tint(owner: int) -> Color:
+	if owner >= 0 and owner < paints.size() and int(paints[owner]) >= 0:
+		return PAINTS[clampi(int(paints[owner]), 0, PAINTS.size() - 1)]
+	return CAPTAIN_TINTS[clampi(owner, 0, CAPTAIN_TINTS.size() - 1)]
+
+
 ## Freighters calling for help.
-const CIVILIAN_TINT := Color(0.55, 1.0, 0.6)
+const CIVILIAN_TINT := Color(0.96, 0.94, 0.82)
 
 
 static func team_tint(team: int, kind: String = "", owner: int = 0, faction := "") -> Color:
@@ -25,7 +42,7 @@ static func team_tint(team: int, kind: String = "", owner: int = 0, faction := "
 	if kind == "civilian":
 		return CIVILIAN_TINT
 	if team == 0:
-		return CAPTAIN_TINTS[clampi(owner, 0, CAPTAIN_TINTS.size() - 1)]
+		return captain_tint(owner)
 	if faction != "" and kind != "hauler":
 		return EnemyDesigner.FACTIONS[faction].tint
 	return ENEMY_TINT

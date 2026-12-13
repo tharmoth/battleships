@@ -8,6 +8,7 @@ signal menu_requested
 signal slots_changed(slots: Array)
 signal skip_job_requested
 signal license_requested
+signal paint_requested(paint: int)
 
 const SLOTS := 3
 
@@ -48,7 +49,7 @@ class PartButton extends Button:
 			draw_rect(Rect2(Vector2(8, 6), Vector2(h - 12, h - 12)), Color(0.1, 0.12, 0.16))
 			draw_string(get_theme_default_font(), Vector2(h * 0.5 - 4, h * 0.5 + 6), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.5, 0.6, 0.7))
 		else:
-			ShipArt.draw_part(self, part, Vector2(h * 0.5 + 2, h * 0.5), ShipArt.PLAYER_TINT, t, Vector2(0, -1), 0.0, 1.0, h - 10)
+			ShipArt.draw_part(self, part, Vector2(h * 0.5 + 2, h * 0.5), ShipArt.captain_tint(ShipArt.local_player), t, Vector2(0, -1), 0.0, 1.0, h - 10)
 
 
 func _ready() -> void:
@@ -135,6 +136,8 @@ func _ready() -> void:
 	info_label.add_theme_font_size_override("normal_font_size", 14)
 	info_label.add_theme_font_size_override("bold_font_size", 15)
 	rv.add_child(info_label)
+	paint_button = UiTheme.button("", _cycle_paint, 13)
+	rv.add_child(paint_button)
 	license_button = UiTheme.button("", func(): license_requested.emit(), 13)
 	rv.add_child(license_button)
 	job_label = RichTextLabel.new()
@@ -150,6 +153,32 @@ func _ready() -> void:
 	rv.add_child(launch_button)
 
 
+var paint_button: Button
+## The paint the game has asked for but the world may not have applied yet.
+var chosen_paint := -1
+
+
+## Paint cycles through the colours; the game turns it into a synced "paint" action.
+func _cycle_paint() -> void:
+	var cur := chosen_paint if chosen_paint >= 0 else int(world.players[me].get("paint", -1))
+	if cur < 0:
+		cur = me % ShipArt.CAPTAIN_TINTS.size()
+	var next := (cur + 1) % ShipArt.PAINTS.size()
+	chosen_paint = next
+	paint_requested.emit(next)
+	_show_paint(next)
+
+
+func _show_paint(p: int) -> void:
+	if paint_button == null:
+		return
+	var idx := p if p >= 0 else me % ShipArt.CAPTAIN_TINTS.size()
+	paint_button.text = "Paint: %s  (click to change)" % ShipArt.PAINT_NAMES[idx]
+	paint_button.add_theme_color_override("font_color", ShipArt.PAINTS[idx])
+	paint_button.add_theme_color_override("font_hover_color", ShipArt.PAINTS[idx])
+	queue_redraw()
+
+
 func open(w: SimWorld, player: int, saved: Array = []) -> void:
 	world = w
 	me = player
@@ -162,6 +191,8 @@ func open(w: SimWorld, player: int, saved: Array = []) -> void:
 		grid.selected = "hull"
 	_refresh()
 	_show_part(grid.selected)
+	var wp := int(w.players[player].get("paint", -1))
+	_show_paint(wp if wp >= 0 else chosen_paint)
 
 
 func set_goal(text: String) -> void:

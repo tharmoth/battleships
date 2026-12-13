@@ -990,3 +990,15 @@ func test_driving_off_the_raiders_pays_and_losing_the_freighter_does_not() -> vo
 				lost = true
 	check(lost, "the signal goes dead")
 	check(w2.distress.is_empty(), "the call is over")
+
+
+func test_paint_is_a_per_captain_cosmetic_action() -> void:
+	var w := _world()
+	w.add_player("Second")
+	var h := w.state_hash()
+	w.step([], [{"type": "paint", "player": 1, "paint": 5}])
+	check_eq(int(w.players[1].paint), 5)
+	check_eq(int(w.players[0].paint), -1, "the other captain keeps their colour")
+	w.step([], [{"type": "paint", "player": 0, "paint": 999}])
+	check(int(w.players[0].paint) <= 15, "clamped")
+	check(h != "", "hash still computes")
