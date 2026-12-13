@@ -16,7 +16,7 @@ const STATION_GUN_RANGE := 820.0
 ## Every TIER_DIST units beyond the safe zone the enemies get one tier tougher.
 const TIER_DIST := 1700.0
 const BOSS_DIST := 9000.0
-const BOSS_PLATING := 1.35
+const BOSS_PLATING := 1.0
 const DESPAWN_DIST := 4200.0
 const RESPAWN_TIME := 3.0
 const SECTOR_RESPAWN := 75.0
@@ -1059,7 +1059,7 @@ func _spawn_boss() -> void:
 	s.tier = 3.0
 	boss_id = s.id
 	for i in 2:
-		var ed := EnemyDesigner.build(srng, 160, 3.0, "raider")
+		var ed := EnemyDesigner.build(srng, 110, 3.0, "raider")
 		var e := _spawn_enemy(ed, boss_pos + Vector2(-320.0 + 640.0 * i, 260.0), "escort", 4.0, Vector2i(999999, 999999))
 		e.home = boss_pos
 	events.append({"t": "boss", "pos": boss_pos})

@@ -33,12 +33,14 @@ func think(w: SimWorld) -> Array:
 	var full: Dictionary = pl.design
 	var worth := ShipDesign.cost(full)
 	cargo_goal = 40 + int(worth * 0.4)
-	if s.cells.size() < full.size() * 0.7:
+	# Against the Dreadnought, commit to the fight; otherwise limp home early.
+	var boss_near := w.get_ship(w.boss_id) != null and (w.get_ship(w.boss_id).pos - s.pos).length() < 1400.0
+	if s.cells.size() < full.size() * (0.4 if boss_near else 0.7):
 		mode = "home"
 	if ShipDesign.count(s.design(), "engine") == 0 and s.pos.length() > 2500.0:
 		actions.append({"type": "eject", "player": player})
 		return [{}, actions]
-	if s.hp_fraction() < 0.45 or s.scrap >= cargo_goal:
+	if (s.hp_fraction() < 0.45 and not boss_near) or s.scrap >= cargo_goal:
 		mode = "home"
 	var inp := {"aim": s.pos + s.f * 200.0}
 	if mode == "home":
@@ -136,7 +138,17 @@ static func score(d: Dictionary) -> float:
 			for n in ShipDesign.NEIGHBOURS:
 				if not d.has(c + n):
 					exposed += 1.0 if id == "reactor" else 2.0
-	return st.dps * eff * sqrt(hp) * mob * maxf(0.3, 1.0 - exposed * 0.03)
+	# Firepower that actually lands: short-ranged guns and spread pellets count for less.
+	var dps := 0.0
+	for c in d:
+		var wpn := Parts.weapon(d[c])
+		if wpn.is_empty() or wpn.get("auto", false):
+			continue
+		var raw: float = float(wpn.get("damage", 0.0)) * float(wpn.get("pellets", 1)) / float(wpn.get("cooldown", 1.0))
+		if int(wpn.get("pellets", 1)) > 1:
+			raw *= 0.5
+		dps += raw * clampf(float(wpn.range) / 620.0, 0.3, 1.0)
+	return dps * eff * sqrt(hp) * mob * maxf(0.3, 1.0 - exposed * 0.03)
 
 
 ## Greedily adds the part that improves the score most per scrap, until the bank runs dry.
@@ -170,6 +182,40 @@ func refit(w: SimWorld) -> Dictionary:
 					best_gain = gain
 					best = nd
 					best_cost = cost * n
+		if best.is_empty():
+			break
+		d = best
+		budget -= best_cost
+	# Out of room (or ideas): swap parts for better ones while the bank lasts.
+	guard = 0
+	while guard < 30:
+		guard += 1
+		var base := score(d)
+		var best_gain := 0.0
+		var best: Dictionary = {}
+		var best_cost := 0
+		for c in d:
+			if c.x < 0 or d[c] == "bridge":
+				continue
+			var n := 1 if c.x == 0 else 2
+			var old_cost := int(Parts.get_def(d[c]).cost)
+			for part in CANDIDATES:
+				if part == d[c] or not (part in w.unlocks):
+					continue
+				var delta := (int(Parts.get_def(part).cost) - old_cost) * n
+				if delta <= 0 or delta > budget:
+					continue
+				var nd := d.duplicate()
+				nd[c] = part
+				if c.x != 0:
+					nd[ShipDesign.mirrored(c)] = part
+				if not ShipDesign.errors(nd, w.unlocks).is_empty():
+					continue
+				var gain := (score(nd) - base) / float(delta)
+				if gain > best_gain:
+					best_gain = gain
+					best = nd
+					best_cost = delta
 		if best.is_empty():
 			break
 		d = best

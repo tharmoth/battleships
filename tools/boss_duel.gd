@@ -1,0 +1,128 @@
+## Boss balance check: a hand-designed player ship, flown by a simple kiting pilot,
+## against the Dreadnought and its escorts over several seeds.
+##   godot --headless --script res://tools/boss_duel.gd -- [design=battleship] [seeds=6]
+extends SceneTree
+
+const DESIGNS := {
+	# ~700 scrap: what a player has after a few good sorties.
+	"gunboat": [
+		"..AAA..",
+		".ACACA.",
+		"ACRBRCA",
+		"ACHRHCA",
+		".HEHEH.",
+		".E...E.",
+	],
+	# ~1100 scrap: lasers, shields and armour.
+	"battleship": [
+		"...AAA...",
+		"..ALALA..",
+		".ACACACA.",
+		"ACRSBSRCA",
+		"ACTRTRTCA",
+		".ARGHGRA.",
+		".EHEHEHE.",
+	],
+	# ~1500 scrap: missiles and point defence too.
+	"dreadnought_hunter": [
+		"...AAAAA...",
+		"..ALALALA..",
+		".ACACMCACA.",
+		"ACRSTBTSRCA",
+		"APRRHRHRRPA",
+		".AMTGTGTMA.",
+		"..EHEHEHE..",
+	],
+}
+
+
+func _init() -> void:
+	var args := OS.get_cmdline_user_args()
+	var which: String = args[0] if args.size() > 0 else "battleship"
+	var seeds := int(args[1]) if args.size() > 1 else 6
+	verbose = "-v" in args
+	var first := int(args[2]) if args.size() > 2 and args[2] != "-v" else 1
+	var design := EnemyDesigner.from_rows(DESIGNS[which])
+	var errs := ShipDesign.errors(design)
+	if not errs.is_empty():
+		print("%s is not a valid design: %s" % [which, errs])
+		quit(1)
+		return
+	print("%s: cost %d, %d parts, errors %s" % [which, ShipDesign.cost(design), design.size(), errs])
+	var wins := 0
+	for sd in range(first, first + seeds):
+		var r := _duel(design, sd)
+		print("  seed %d: %s" % [sd, r])
+		if r.begins_with("WIN"):
+			wins += 1
+	print("%s won %d / %d" % [which, wins, seeds])
+	quit()
+
+
+var verbose := false
+var dmg_by := {}
+
+
+func _duel(design: Dictionary, sd: int) -> String:
+	var w := SimWorld.new(sd)
+	w.add_player("Duelist")
+	w.unlocks = Parts.ORDER.duplicate()
+	w.bank = 99999
+	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(design)}])
+	var s := w.player_ship(0)
+	s.pos = w.boss_pos + (Vector2.ZERO - w.boss_pos).normalized() * 1500.0
+	var start_value := s.cells.size()
+	for i in 60 * 60 * 4:
+		s = w.player_ship(0)
+		if s == null:
+			var boss := w.get_ship(w.boss_id)
+			return "LOSS at %.0f s, boss %d%% parts" % [i / 60.0, int(100.0 * boss.cells.size() / 169.0) if boss else -1]
+		w.step([_pilot(w, s)])
+		if verbose:
+			for e in w.events:
+				if e.t == "hit" and e.get("ship", -1) == w.boss_id:
+					dmg_by["->boss"] = dmg_by.get("->boss", 0.0) + float(e.dmg)
+				if e.t == "shield" and e.get("ship", -1) == w.boss_id:
+					dmg_by["->bshield"] = dmg_by.get("->bshield", 0) + 1
+				if e.t == "rock_hit":
+					dmg_by["->rock"] = dmg_by.get("->rock", 0) + 1
+				if e.t == "fire" and e.get("ship", -1) == s.id:
+					dmg_by["fired"] = dmg_by.get("fired", 0) + 1
+				if e.t == "hit" and e.get("ship", -1) == s.id:
+					var src := w.get_ship(e.get("source", -1))
+					var key := "%s:%s" % [src.kind if src else "?", e.get("kind", "?")]
+					dmg_by[key] = dmg_by.get(key, 0.0) + float(e.get("dmg", 0.0))
+			if i % 120 == 0:
+				var boss := w.get_ship(w.boss_id)
+				var esc := 0
+				for o in w.ships:
+					if o.kind == "escort" and o.alive:
+						esc += 1
+				print("    t=%2d hp=%.2f cells=%d boss=%s esc=%d dist=%d energy=%d %s" % [i / 60, s.hp_fraction(), s.cells.size(),
+					str(boss.cells.size()) if boss else "-", esc, int((w.boss_pos - s.pos).length()) if boss == null else int((boss.pos - s.pos).length()), int(s.energy), dmg_by])
+		for e in w.events:
+			if e.t == "victory":
+				return "WIN at %.0f s, %d/%d parts left" % [i / 60.0, s.cells.size(), start_value]
+	return "TIMEOUT"
+
+
+func _pilot(w: SimWorld, s: SimShip) -> Dictionary:
+	var boss := w.get_ship(w.boss_id)
+	var target: SimShip = boss
+	for o in w.ships:
+		if o.team == 1 and o.alive and o.kind != "boss" and (o.pos - s.pos).length() < 650.0:
+			target = o
+	if target == null:
+		return {"move": (w.boss_pos - s.pos).normalized()}
+	var to := target.pos - s.pos
+	var d := to.length()
+	var dir := to / maxf(d, 1.0)
+	var keep := 560.0 if target.kind == "boss" else 380.0
+	var mv := VMath.right_of(dir)
+	if d > keep + 80.0:
+		mv = dir
+	elif d < keep - 120.0:
+		mv = (-dir + VMath.right_of(dir) * 0.6).normalized()
+	mv = w.steer_around_rocks(s.pos, s.radius, mv)
+	return {"move": mv, "aim": target.pos + (target.vel - s.vel) * (d / 760.0), "fire": d < 720.0,
+		"boost": d > keep + 300.0 and s.energy > s.stats.cap * 0.6}
