@@ -24,6 +24,43 @@ static func to_array(cells: Dictionary) -> Array:
 	return out
 
 
+## A short text code for sharing a design: "BS1:" then rows of one letter per part
+## ("." for empty), split by "/". Bow at the top, as in the shipyard.
+static func to_code(cells: Dictionary) -> String:
+	if cells.is_empty():
+		return ""
+	var letter := {}
+	for ch in EnemyDesigner.GLYPHS:
+		letter[EnemyDesigner.GLYPHS[ch]] = ch
+	var lo := Vector2i(999, 999)
+	var hi := Vector2i(-999, -999)
+	for c in cells:
+		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+	var rows := PackedStringArray()
+	for y in range(lo.y, hi.y + 1):
+		var row := ""
+		for x in range(lo.x, hi.x + 1):
+			var id: String = cells.get(Vector2i(x, y), "")
+			row += str(letter.get(id, ".")) if id != "" else "."
+		rows.append(row)
+	return "BS1:" + "/".join(rows)
+
+
+## Reads a code from to_code. Returns an empty design if it isn't one.
+static func from_code(code: String) -> Dictionary:
+	code = code.strip_edges()
+	if not code.begins_with("BS1:"):
+		return {}
+	var rows := code.substr(4).split("/")
+	if rows.size() > HALF * 2 + 3:
+		return {}
+	var d := EnemyDesigner.from_rows(Array(rows))
+	if count(d, "bridge") != 1 or d.size() > 200:
+		return {}
+	return d
+
+
 static func from_array(arr: Array) -> Dictionary:
 	var out := {}
 	for e in arr:

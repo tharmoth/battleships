@@ -173,6 +173,8 @@ func _debug_args() -> void:
 						break
 					world._skip_contract(me)
 		_sync_screens(true)
+		if "--share" in args:
+			shipyard._open_share.call_deferred()
 		if "--launch" in args:
 			var ld := []
 			if "--drones" in args:

@@ -805,3 +805,23 @@ func test_deep_parts_are_valid_and_found_deep() -> void:
 		check(not (id in EnemyDesigner.parts_for_tier(2.0)), "but not near home")
 	var st := ShipDesign.stats({Vector2i(0, 0): "bridge", Vector2i(0, 1): "fusion"})
 	check(float(st.gen) > 25.0, "a fusion core makes a lot of energy")
+
+
+func test_design_codes_round_trip() -> void:
+	var d := ShipDesign.starter()
+	d[Vector2i(0, -2)] = "drone_bay"
+	d[Vector2i(-2, 0)] = "plate"
+	var code := ShipDesign.to_code(d)
+	check(code.begins_with("BS1:"), code)
+	var back := ShipDesign.from_code(code)
+	check_eq(back.size(), d.size(), "same number of parts")
+	for c in d:
+		check_eq(str(back.get(c, "")), str(d[c]), "part at %s" % [c])
+	check(ShipDesign.from_code("hello").is_empty(), "junk is rejected")
+	check(ShipDesign.from_code("BS1:HHH").is_empty(), "no bridge, no ship")
+	# Every part the shipyard offers has a letter.
+	var letters := {}
+	for ch in EnemyDesigner.GLYPHS:
+		letters[EnemyDesigner.GLYPHS[ch]] = true
+	for id in Parts.ORDER:
+		check(letters.has(id), "%s has a code letter" % id)

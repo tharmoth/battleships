@@ -106,6 +106,7 @@ func _ready() -> void:
 	tools.add_child(UiTheme.button("Revert", _revert, 14))
 	tools.add_child(UiTheme.button("Clear", _clear, 14))
 	tools.add_child(UiTheme.button("Starter ship", _starter, 14))
+	tools.add_child(UiTheme.button("Share", _open_share, 14))
 	tools.add_child(UiTheme.button("Menu", func(): menu_requested.emit(), 14))
 	slot_row = HBoxContainer.new()
 	slot_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -255,6 +256,73 @@ func _revert() -> void:
 	_refresh()
 
 
+var share_panel: PanelContainer
+var share_edit: LineEdit
+var share_note: Label
+
+
+## A small dialog with the current design's code, and a field to paste someone else's.
+func _open_share() -> void:
+	if share_panel == null:
+		share_panel = PanelContainer.new()
+		share_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		share_panel.custom_minimum_size = Vector2(620, 0)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.03, 0.05, 0.09, 0.97)
+		sb.border_color = Color(0.3, 0.9, 1.0, 0.6)
+		sb.set_border_width_all(2)
+		sb.set_content_margin_all(18)
+		share_panel.add_theme_stylebox_override("panel", sb)
+		add_child(share_panel)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 10)
+		share_panel.add_child(v)
+		v.add_child(UiTheme.label("SHARE A DESIGN", 20, UiTheme.ACCENT))
+		v.add_child(UiTheme.label("Copy this code to share your ship, or paste a friend's code and load it.", 14, UiTheme.MUTED))
+		share_edit = LineEdit.new()
+		share_edit.add_theme_font_size_override("font_size", 14)
+		share_edit.custom_minimum_size = Vector2(580, 36)
+		v.add_child(share_edit)
+		share_note = UiTheme.label("", 13, UiTheme.GOLD)
+		v.add_child(share_note)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_child(row)
+		row.add_child(UiTheme.button("Copy code", func():
+			DisplayServer.clipboard_set(share_edit.text)
+			share_note.text = "Copied."
+		, 14))
+		row.add_child(UiTheme.button("Load code", _load_code, 14))
+		row.add_child(UiTheme.button("Close", func(): share_panel.hide(), 14))
+		share_panel.position = (get_viewport_rect().size - share_panel.get_combined_minimum_size()) * 0.5
+	share_edit.text = ShipDesign.to_code(grid.design)
+	share_note.text = ""
+	share_panel.show()
+	share_panel.position = (get_viewport_rect().size - share_panel.get_combined_minimum_size()) * 0.5
+	share_edit.grab_focus()
+	share_edit.select_all()
+
+
+func _load_code() -> void:
+	var d := ShipDesign.from_code(share_edit.text)
+	if d.is_empty():
+		share_note.text = "That isn't a design code. Codes start with BS1:"
+		return
+	grid.push_undo()
+	grid.design = d
+	grid._update_bad()
+	_refresh()
+	var locked := 0
+	for c in d:
+		if not (d[c] in world.unlocks):
+			locked += 1
+	share_note.text = "Loaded." if locked == 0 else "Loaded, but %d part(s) need blueprints you haven't found." % locked
+	share_panel.hide()
+	if locked > 0:
+		set_notice("This design uses parts you haven't unlocked yet.")
+
+
 func _clear() -> void:
 	grid.push_undo()
 	grid.design = {Vector2i(0, 0): "bridge"}
@@ -380,6 +448,11 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		return
 	var k := e as InputEventKey
 	if k == null or not k.pressed or k.echo:
+		return
+	if share_panel != null and share_panel.visible:
+		if k.keycode == KEY_ESCAPE:
+			share_panel.hide()
+			get_viewport().set_input_as_handled()
 		return
 	if k.keycode == KEY_SPACE or k.keycode == KEY_ENTER:
 		_launch()

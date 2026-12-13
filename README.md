@@ -121,7 +121,8 @@ Ships turn more slowly as they get heavier, so gyros help.
 | Fusion Core | Nearly three reactors' worth of energy in one cell, with a much bigger explosion. |
 | Drone Bay | Launches a small escort drone that guards you and attacks nearby raiders. A lost drone is rebuilt after 8 seconds. Up to four bays. Some deep raiders fly carriers too. |
 
-The campaign saves itself whenever you dock. The shipyard keeps three design slots.
+The campaign saves itself whenever you dock. The shipyard keeps three design slots, and
+**Share** gives a short code (it starts `BS1:`) you can send a friend; paste theirs to load it.
 
 ## Online co-op
 
@@ -182,6 +183,7 @@ Or open `project.godot` in the editor and press F5.
 - `--near-ace`: start next to the first wanted ace's lair.
 - `--job=kind`: re-roll the station job until it is `kills`, `rocks`, `beacon` or `ace`.
 - `--deep-parts`: with `--launch`, fly a starter ship fitted with a fusion core, ion cannons and heavy plate.
+- `--share`: open the shipyard's Share dialog.
 - `--near-fort`: start next to the nearest outpost.
 - `--near-job`: start near the survey beacon (with `--job=beacon`).
 - `--drones`: with `--launch`, add two drone bays to the starter ship.
