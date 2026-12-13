@@ -13,6 +13,8 @@ var look: int = 0
 var sector := Vector2i.ZERO
 var tier: float = 0.0
 var alive: bool = true
+## Veined with metal: worth four times the scrap.
+var rich: bool = false
 
 
 static func hp_for(r: float) -> float:

@@ -342,6 +342,16 @@ func _draw_rock(rk: SimRock) -> void:
 			var p0 := rk.pos + Vector2(cos(a), sin(a)) * rk.radius * 0.95
 			var p1 := rk.pos + Vector2(cos(a + 0.4), sin(a + 0.4)) * rk.radius * r.range_f(0.2, 0.5)
 			draw_line(p0, p1, Color(1.0, 0.75, 0.45, 0.35 + dmg * 0.4), 1.5)
+	if rk.rich:
+		# Glinting metal veins.
+		var vr := SimRng.new(rk.look + 99)
+		for i in 2 + int(rk.radius / 25.0):
+			var a := spin + vr.range_f(0.0, TAU)
+			var p0 := rk.pos + Vector2(cos(a), sin(a)) * rk.radius * vr.range_f(0.1, 0.5)
+			var p1 := p0 + Vector2(cos(a + 1.2), sin(a + 1.2)) * rk.radius * vr.range_f(0.25, 0.45)
+			var glint := 0.55 + 0.35 * sin(t * 3.0 + float(i) * 1.7 + float(rk.look % 11))
+			draw_line(p0, p1, Color(1.0, 0.82, 0.3, glint), 2.5)
+		draw_polyline(pts, Color(1.0, 0.8, 0.35, 0.35), 1.0, true)
 
 
 # ---------------------------------------------------------------- escape pods

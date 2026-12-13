@@ -383,6 +383,36 @@ func test_railgun_slugs_pass_through_parts() -> void:
 	check_eq(hits, 3, "a slug hits three parts in a line")
 
 
+func test_rich_fields_pay_four_times() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var rich: SimRock = null
+	for y in range(-8, 9):
+		for x in range(-8, 9):
+			w._spawn_rocks(Vector2i(x, y), (Vector2(x, y) + Vector2(0.5, 0.5)) * SimWorld.SECTOR)
+	for rk in w.rocks:
+		if rk.rich and rk.radius >= 45.0:
+			rich = rk
+			break
+	check(rich != null, "some fields are rich")
+	if rich == null:
+		return
+	var scrap_before := 0
+	for p in w.pickups:
+		scrap_before += p.value
+	w._damage_rock(rich, 99999.0, rich.pos, w.player_ship(0).id)
+	w._flush_rocks()
+	var dropped := -scrap_before
+	for p in w.pickups:
+		dropped += p.value
+	check(dropped >= int(rich.radius / 14.0 * (1.0 + rich.tier * 0.25)) * 3, "four times the scrap: %d" % dropped)
+	var kids := 0
+	for rk in w.rocks:
+		if rk.alive and rk.rich and (rk.pos - rich.pos).length() < rich.radius:
+			kids += 1
+	check(kids >= 2, "its pieces stay rich")
+
+
 func test_derelicts_drift_harmlessly() -> void:
 	var w := _world()
 	var found: SimShip = null

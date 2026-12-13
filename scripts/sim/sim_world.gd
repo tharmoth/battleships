@@ -1356,6 +1356,8 @@ func _spawn_rocks(sc: Vector2i, center: Vector2) -> void:
 	var field := center + Vector2(srng.range_f(-450.0, 450.0), srng.range_f(-450.0, 450.0))
 	var n := srng.range_i(5, 14)
 	var placed: Array[SimRock] = []
+	# One field in eight is veined with metal (decided apart from the layout).
+	var rich := SimRng.hash3(seed_value ^ 0x60D, sc.x, sc.y) % 8 == 0
 	for i in n:
 		var u := srng.rand_float()
 		var r := 22.0 + (ROCK_MAX_R - 22.0) * u * u
@@ -1373,7 +1375,9 @@ func _spawn_rocks(sc: Vector2i, center: Vector2) -> void:
 				break
 		if clash:
 			continue
-		placed.append(_add_rock(at, r, look, sc, tier))
+		var rk := _add_rock(at, r, look, sc, tier)
+		rk.rich = rich
+		placed.append(rk)
 
 
 func _add_rock(at: Vector2, r: float, look: int, sc: Vector2i, tier: float) -> SimRock:
@@ -1402,7 +1406,7 @@ func _damage_rock(rk: SimRock, dmg: float, at: Vector2, source: int) -> void:
 	rk.alive = false
 	_rocks_dirty = true
 	events.append({"t": "rock_break", "pos": rk.pos, "radius": rk.radius, "rock": rk.id})
-	var value := int(rk.radius / 14.0 * (1.0 + rk.tier * 0.25))
+	var value := int(rk.radius / 14.0 * (1.0 + rk.tier * 0.25) * (4.0 if rk.rich else 1.0))
 	var src := get_ship(source)
 	if src != null and src.kind == "player":
 		_drop_scrap(rk.pos, Vector2.ZERO, value)
@@ -1412,7 +1416,7 @@ func _damage_rock(rk: SimRock, dmg: float, at: Vector2, source: int) -> void:
 		for i in parts:
 			var cr := rk.radius * rng.range_f(0.45, 0.58)
 			var off := VMath.rotate(Vector2(0, -1), base + 6.283 * float(i) / float(parts)) * (rk.radius - cr * 0.6)
-			_rock_spawns.append([rk.pos + off, cr, (rk.look * 31 + i * 977) & 0xFFFFF, rk.sector, rk.tier])
+			_rock_spawns.append([rk.pos + off, cr, (rk.look * 31 + i * 977) & 0xFFFFF, rk.sector, rk.tier, rk.rich])
 	_rocks_changed = true
 
 
@@ -1423,7 +1427,7 @@ func _flush_rocks() -> void:
 	_rocks_changed = false
 	_compact_rocks()
 	for r in _rock_spawns:
-		_add_rock(r[0], r[1], r[2], r[3], r[4])
+		_add_rock(r[0], r[1], r[2], r[3], r[4]).rich = r[5]
 	_rock_spawns.clear()
 
 

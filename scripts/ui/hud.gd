@@ -225,7 +225,7 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 	for rk in world.rocks:
 		var d := (rk.pos - s.pos) * k
 		if d.length() < r:
-			draw_circle(c + d, maxf(1.2, rk.radius * k), Color(0.6, 0.55, 0.5, 0.45))
+			draw_circle(c + d, maxf(1.2, rk.radius * k), Color(1.0, 0.8, 0.3, 0.6) if rk.rich else Color(0.6, 0.55, 0.5, 0.45))
 	for p in world.pickups:
 		var d := (p.pos - s.pos) * k
 		if d.length() < r:

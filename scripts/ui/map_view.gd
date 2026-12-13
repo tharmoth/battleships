@@ -55,7 +55,7 @@ func _draw() -> void:
 	draw_string(font, c + Vector2(8, 14), "HOME", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.4, 1.0, 1.0))
 	# Rocks, wrecks and enemies near the captains (the only ones anyone can see).
 	for rk in world.rocks:
-		draw_circle(c + rk.pos * k, maxf(1.0, rk.radius * k), Color(0.6, 0.55, 0.5, 0.5))
+		draw_circle(c + rk.pos * k, maxf(1.0, rk.radius * k), Color(1.0, 0.8, 0.3, 0.7) if rk.rich else Color(0.6, 0.55, 0.5, 0.5))
 	for o in world.ships:
 		if o.team == 1 and o.kind != "boss":
 			draw_circle(c + o.pos * k, 2.5, ShipArt.team_tint(o.team, o.kind, o.owner, o.faction))
