@@ -5,15 +5,16 @@ class_name Music
 extends Node
 
 const RATE := 16000
-const BPM := 70.0
+const BPM := 64.0
 const BEAT := 60.0 / BPM
 ## Four chords, two bars each.
 const BARS := 8
+## Darker than it used to be: minor and suspended voicings over low roots.
 const CHORDS := [
-	[45, 52, 55, 59, 60],  # Am9
-	[41, 48, 52, 57],      # Fmaj7
-	[48, 55, 59, 64],      # Cmaj7
-	[43, 50, 52, 59],      # G6
+	[38, 45, 50, 53, 64],  # Dm(add9)
+	[34, 46, 50, 53, 57],  # Bbmaj7
+	[43, 50, 53, 58],      # Gm
+	[45, 52, 55, 57, 62],  # A7sus4
 ]
 const TABLE_SIZE := 1024
 ## Milliseconds of synthesis per frame.
@@ -121,6 +122,11 @@ func _note(kind: String, beat: float, secs: float, freq: float, amp: float) -> A
 	return [kind, int(beat * BEAT * RATE), int(secs * RATE), freq, amp]
 
 
+## A bass note an octave under the root, but never so low small speakers lose it.
+static func _low(root: int) -> int:
+	return root - 12 if root - 12 >= 31 else root
+
+
 static func _hz(midi: float) -> float:
 	return 440.0 * pow(2.0, (midi - 69.0) / 12.0)
 
@@ -132,7 +138,7 @@ func _calm_notes() -> Array:
 		var chord: Array = CHORDS[ci]
 		var start := ci * seg
 		var dur := seg * BEAT + 2.0
-		out.append(_note("bass", start, dur, _hz(chord[0] - 12), 0.12))
+		out.append(_note("bass", start, dur, _hz(_low(chord[0])), 0.12))
 		for m in chord:
 			out.append(_note("pad", start, dur, _hz(m) * 0.9975, 0.035))
 			out.append(_note("pad", start, dur, _hz(m) * 1.0025, 0.035))
@@ -156,7 +162,7 @@ func _combat_notes() -> Array:
 		var start := ci * seg
 		for k in int(seg * 2):
 			var b := start + k * 0.5
-			var root: int = chord[0] - 12
+			var root: int = _low(chord[0])
 			out.append(_note("pulse", b, 0.3, _hz(root + (12 if k % 4 == 3 else 0)), 0.16))
 			if k % 2 == 0:
 				out.append(_note("kick", b, 0.35, 0.0, 0.55))
