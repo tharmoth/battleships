@@ -1113,8 +1113,9 @@ func _separate_ships() -> void:
 				if -rel > bite and a.team != b.team:
 					# Ramming hurts the parts that touch.
 					var dmg := (-rel - bite * 0.75) * 0.08
-					var to_b := dmg * ma / (ma + mb) * 2.0 * (4.0 if pa else 1.0) * (0.25 if pb else 1.0)
-					var to_a := dmg * mb / (ma + mb) * 2.0 * (4.0 if pb else 1.0) * (0.25 if pa else 1.0)
+					# A captain's prow hits four times as hard; a raider's, two and a half.
+					var to_b := dmg * ma / (ma + mb) * 2.0 * ((4.0 if a.team == 0 else 2.5) if pa else 1.0) * (0.25 if pb else 1.0)
+					var to_a := dmg * mb / (ma + mb) * 2.0 * ((4.0 if b.team == 0 else 2.5) if pb else 1.0) * (0.25 if pa else 1.0)
 					_damage_cell(b, cb, to_b, "ram", a.id, hit)
 					_damage_cell(a, ca, to_a, "ram", b.id, hit)
 					events.append({"t": "bump", "pos": hit, "ship": a.id})
@@ -1275,6 +1276,17 @@ func _ai(s: SimShip) -> void:
 		s.boost = s.energy > 10.0
 		s.fire = dist < float(ai.get("range", 500.0)) + tgt.radius
 		return
+	# Rammers charge prow-first, peel off after the hit, then come round again.
+	var prow: Variant = ai.get("prow", null)
+	if prow != null and s.cells.has(prow) and int(ai.get("ram_cd", 0)) <= tick and dist < 1000.0:
+		var lead := tgt.pos + (tgt.vel - s.vel) * clampf(dist / 800.0, 0.0, 0.5)
+		s.face = (lead - s.pos).normalized()
+		s.thrust = 1.0 if s.f.dot(s.face) > 0.4 else 0.2
+		s.boost = s.f.dot(s.face) > 0.9 and dist < 600.0 and s.energy > 8.0
+		s.fire = dist < float(ai.get("range", 500.0)) + tgt.radius
+		if dist < s.radius + tgt.radius + 20.0:
+			ai["ram_cd"] = tick + int(2.5 * TICK_RATE)
+		return
 	var pref: float = ai.get("pref", 300.0)
 	var orbit: float = ai.get("orbit", 1.0)
 	if dist > pref * 1.3:
@@ -1310,6 +1322,9 @@ func _spawn_enemy(design: Dictionary, at: Vector2, kind: String, tier: float, se
 		lo = 300.0
 		hi = 300.0
 	s.ai = {"target": -1, "pref": lo * 0.7, "range": hi, "orbit": 1.0 if rng.chance(0.5) else -1.0, "n0": s.cells.size()}
+	for c in s.cells:
+		if s.cells[c].id == "prow":
+			s.ai["prow"] = c
 	return s
 
 

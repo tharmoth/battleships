@@ -72,7 +72,8 @@ On your first campaign, a **Goal** panel walks you through these steps.
 **What's out there**
 
 - **Three factions** hold regions of space, and each builds and fights its own way:
-  - **Scrappers** (rust red) work close to home with cannons and flak.
+  - **Scrappers** (rust red) work close to home with cannons and flak. Farther out,
+    some weld a ram prow to the bow and come straight at you.
   - **Corsairs** (magenta) are fast, and use lasers to hit and run.
   - **Bastion** (violet) hold the deep in slow, armoured ships with missiles and shields.
 
