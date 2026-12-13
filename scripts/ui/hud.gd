@@ -219,6 +219,11 @@ func _draw() -> void:
 		var lines := ["Left thumb fly   ·   Right thumb aim and fire   ·   Hold BOOST to sprint" if touch else
 			"WASD fly   ·   Mouse aim   ·   Left click fire   ·   Shift boost",
 			"Go farther for richer prizes. Blueprints (cyan ?) unlock new parts."]
+		# A dark band behind the hint so station labels and wreckage don't show through.
+		var bw := 0.0
+		for l in lines:
+			bw = maxf(bw, font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x)
+		draw_rect(Rect2(Vector2(size.x * 0.5 - bw * 0.5 - 16.0, size.y - 140.0), Vector2(bw + 32.0, 52.0)), Color(0.01, 0.015, 0.03, a * 0.7))
 		for i in lines.size():
 			_center_text(size.y - 120 + i * 22, lines[i], 15, Color(0.88, 0.86, 0.8, a))
 	if hint != "":
