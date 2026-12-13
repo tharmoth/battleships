@@ -52,6 +52,7 @@ static func step(world: SimWorld) -> void:
 	if killed > 0 and _defender(world) != null:
 		var bounty := int(r.bounty) * killed / maxi(r.ids.size(), 1)
 		world.bank += bounty
+		world.totals.raids = int(world.totals.get("raids", 0)) + 1
 		world.events.append({"t": "raid_over", "bounty": bounty, "n": killed})
 	else:
 		world.events.append({"t": "raid_gone"})

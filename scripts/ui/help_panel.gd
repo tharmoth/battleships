@@ -70,6 +70,7 @@ static func records_page(p: Dictionary) -> String:
 		["Hulks towed home", "%d" % int(t.get("tows", 0))],
 		["Ships rammed to death", "%d" % int(t.get("rams", 0))],
 		["Wingmen hired", "%d" % int(t.get("wings", 0))],
+		["Raids driven off", "%d" % int(t.get("raids", 0))],
 		["Blueprints found", "%d  (%d of %d parts known)" % [int(t.get("blueprints", 0)), maxi(unlocks.size(), Parts.starting_unlocks().size()), Parts.ORDER.size()]],
 		["Station jobs done", "%d" % int(p.get("contracts_done", 0))],
 		["Outposts razed", "%d" % forts.size()],

@@ -27,6 +27,8 @@ static func all(p: Dictionary) -> Array:
 		["Tug Pilot", "Tow a derelict home", tows >= 1],
 		["Salvage King", "Tow 10 derelicts home", tows >= 10],
 		["Contractor", "Finish 10 station jobs", jobs >= 10],
+		["Station Guard", "Drive off a raid on Kestrel-9", int(t.get("raids", 0)) >= 1],
+		["Lightning Rod", "Destroy 5 ships inside an ion storm", int(t.get("storm_kills", 0)) >= 5],
 		["Wing Commander", "Hire 5 wingmen", int(t.get("wings", 0)) >= 5],
 		["Bounty Hunter", "Claim an ace's bounty", aces.size() >= 1],
 		["Most Wanted", "Collect every ace", aces.size() >= SimWorld.ACES.size()],

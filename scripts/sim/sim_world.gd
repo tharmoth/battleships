@@ -125,7 +125,7 @@ func refit_cost(from: Dictionary, to: Dictionary) -> int:
 var sectors: Dictionary = {}
 var next_id: int = 1
 var station_cd: float = 0.0
-var totals := {"scrap": 0, "kills": 0, "deaths": 0, "blueprints": 0, "best_haul": 0, "deepest": 0, "flight_ticks": 0, "tows": 0, "rams": 0, "wings": 0}
+var totals := {"scrap": 0, "kills": 0, "deaths": 0, "blueprints": 0, "best_haul": 0, "deepest": 0, "flight_ticks": 0, "tows": 0, "rams": 0, "wings": 0, "storm_kills": 0, "raids": 0}
 var pending_blasts: Array = []
 ## 0 relaxed, 1 normal, 2 hard: scales the damage captains take and enemy aim.
 var difficulty: int = 1
@@ -1068,6 +1068,8 @@ func _kill(s: SimShip) -> void:
 			raid["killed"] = int(raid.get("killed", 0)) + 1
 		if crewed and s.last_hit_kind == "ram" and killer != null and killer.team == 0:
 			totals.rams = int(totals.get("rams", 0)) + 1
+		if crewed and killer != null and killer.team == 0 and storm_at_pos(s.pos):
+			totals.storm_kills = int(totals.get("storm_kills", 0)) + 1
 		if crewed and killer != null and killer.owner >= 0 and killer.owner < players.size():
 			players[killer.owner].kills += 1
 		if s.blueprint != "" and not (s.blueprint in unlocks):
