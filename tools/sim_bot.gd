@@ -1,5 +1,5 @@
 ## Headless playtest: a bot captain plays the full game loop at top speed.
-##   godot --headless --script res://tools/sim_bot.gd -- [minutes=20] [seed=1] [arena]
+##   godot --headless --script res://tools/sim_bot.gd -- [minutes=20] [seed=1] [arena] [wing]
 ## Prints progress every game minute, so balance changes can be checked in seconds.
 extends SceneTree
 
@@ -13,6 +13,7 @@ func _init() -> void:
 	if "arena" in args:
 		SimArena.setup(w)
 	var bot := BotPilot.new(0)
+	bot.wingmen = "wing" in args
 	var ticks := int(minutes * 60.0 * SimWorld.TICK_RATE)
 	var max_dist := 0.0
 	var t0 := Time.get_ticks_msec()
@@ -37,7 +38,7 @@ func _init() -> void:
 				print("  [%5.1f min] died at %.1f km (ship value %d)" % [w.tick / 3600.0, e.pos.length() / 1000.0, ShipDesign.cost(w.players[0].design)])
 			elif e.t in ["wave", "wave_clear", "arena_over"]:
 				print("  [%5.1f min] %s %d" % [w.tick / 3600.0, e.t, e.wave])
-			elif e.t in ["distress", "distress_saved", "distress_lost", "escort_start", "escort_done", "escort_lost"]:
+			elif e.t in ["distress", "distress_saved", "distress_lost", "escort_start", "escort_done", "escort_lost", "wing_launch", "wing_lost"]:
 				print("  [%5.1f min] %s %s" % [w.tick / 3600.0, e.t, "" if not e.has("name") else e.name])
 			elif e.t == "dock":
 				print("  [%5.1f min] docked with %d scrap, bank %d" % [w.tick / 3600.0, e.scrap, w.bank])

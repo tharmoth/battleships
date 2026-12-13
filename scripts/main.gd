@@ -412,6 +412,7 @@ func _process(_d: float) -> void:
 func _bot_input() -> Dictionary:
 	if pilot == null:
 		pilot = BotPilot.new(me)
+		pilot.wingmen = true
 	var r: Array = pilot.think(world)
 	pending_actions.append_array(r[1])
 	var inp: Dictionary = r[0]

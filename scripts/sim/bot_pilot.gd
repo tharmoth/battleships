@@ -6,6 +6,8 @@ class_name BotPilot
 extends RefCounted
 
 var player: int = 0
+## Hire a wingman for a sortie when flush (off by default, so balance runs compare).
+var wingmen := false
 var idle_since := 0
 var mode := "hunt"
 var chase_id := -1
@@ -33,6 +35,9 @@ func think(w: SimWorld) -> Array:
 			if not w.arena and not (uid in w.upgrades) and w.bank >= int(SimWorld.UPGRADES[uid].cost) + 250:
 				# Refit next tick, against the bank as it is after paying.
 				return [{}, [{"type": "buy_upgrade", "player": player, "id": uid}]]
+		if wingmen and not w.arena and int(pl.get("wing", 0)) == 0 and int(w.totals.kills) >= 5 \
+				and w.bank >= SimWingman.fee(w, player) + 400:
+			return [{}, [{"type": "hire_wingman", "player": player}]]
 		var d := refit(w)
 		actions.append({"type": "launch", "player": player, "design": ShipDesign.to_array(d)})
 		mode = "hunt"
