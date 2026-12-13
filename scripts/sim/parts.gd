@@ -122,7 +122,7 @@ const DEFS := {
 	"tractor": {
 		"name": "Tractor", "cost": 18, "mass": 1.3, "hp": 12, "magnet": 170.0,
 		"color": Color(0.3, 0.95, 0.8), "start": false,
-		"desc": "Pulls scrap in from farther away.",
+		"desc": "Pulls scrap in from farther away, and tows derelicts: fly close to latch on, dock to sell the hulk.",
 	},
 	"repair": {
 		"name": "Repair Bay", "cost": 40, "mass": 2.4, "hp": 16, "repair": 4.0, "drain": 2.0,

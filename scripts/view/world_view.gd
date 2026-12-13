@@ -215,7 +215,13 @@ func _draw_world() -> void:
 			ShipArt.draw_ship(self, s, t, flashes.get(s.id, 0.0))
 			if s.kind == "wreck":
 				var has_bp := s.blueprint != ""
-				draw_string(font, s.pos + Vector2(-70, -s.radius - 12), "DERELICT  ?" if has_bp else "DERELICT", HORIZONTAL_ALIGNMENT_CENTER, 140, 12,
+				var label := "DERELICT  ?" if has_bp else "DERELICT"
+				var mine := world.player_ship(me)
+				if world.towed_by(s.id) >= 0:
+					label = "IN TOW"
+				elif mine != null and float(mine.stats.get("magnet", 0.0)) > 0.0:
+					label += "  ·  fly close to tow"
+				draw_string(font, s.pos + Vector2(-110, -s.radius - 12), label, HORIZONTAL_ALIGNMENT_CENTER, 220, 12,
 					Color(0.45, 0.92, 0.86, 0.7) if has_bp else Color(0.7, 0.7, 0.75, 0.6))
 			elif s.kind == "boss" or s.team == 1:
 				_draw_health(s)
@@ -237,6 +243,7 @@ func _draw_world() -> void:
 				var col := ShipArt.team_tint(0, "", s.owner)
 				draw_string(font, s.pos + Vector2(-60, -s.radius - 12), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, col)
 				_draw_health(s)
+	_draw_tows()
 	for sh in world.shots:
 		if vis.has_point(sh.pos):
 			_draw_shot(sh)
@@ -429,6 +436,29 @@ func _draw_nebula(vis: Rect2) -> void:
 					continue
 				var col := Color(0.02, 0.02, 0.025, 0.4) if dark else Color(hue * r.range_f(0.7, 1.25), r.range_f(0.22, 0.4))
 				draw_texture_rect(smoke.glow, Rect2(p + drift - Vector2(rad, rad), Vector2(rad, rad) * 2.0), false, col)
+
+
+## Tow cables: a sagging line when slack, a straight one when taut.
+func _draw_tows() -> void:
+	for i in world.players.size():
+		var s := world.player_ship(i)
+		if s == null or s.tow < 0:
+			continue
+		var w := world.get_ship(s.tow)
+		if w == null:
+			continue
+		var a := s.pos - s.f * s.radius * 0.6
+		var b := w.pos
+		var d := b - a
+		var rope := s.radius + w.radius + SimWorld.TOW_SLACK
+		var sag := clampf(1.0 - d.length() / rope, 0.0, 1.0) * 40.0
+		var pts := PackedVector2Array()
+		for k in 13:
+			var u := float(k) / 12.0
+			pts.append(a + d * u + d.orthogonal().normalized() * sin(u * PI) * sag)
+		draw_polyline(pts, Color(0.05, 0.05, 0.05, 0.8), 4.0, true)
+		draw_polyline(pts, Color(0.62, 0.6, 0.55, 0.9), 1.6, true)
+		draw_circle(b, 4.0, Color(UiTheme.ACCENT, 0.6 + 0.3 * sin(t * 5.0)))
 
 
 ## Faint specks fixed in the world, so speed and drift are easy to feel.

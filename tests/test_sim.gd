@@ -1140,3 +1140,39 @@ func test_nebulae_lie_out_past_the_calm_band_and_blind_sensors() -> void:
 		spotted[neb] = int(e.ai.get("target", -1)) == me.id
 	check(spotted[false], "seen in clear space")
 	check(not spotted[true], "unseen in a nebula")
+
+
+func test_a_tractor_tows_a_derelict_home_for_salvage() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(0, -1500)
+	_quiet(w, me.pos)
+	var wd := EnemyDesigner.build(w.rng, 160, 1.0, "raider")
+	var wr := w._spawn_enemy(wd, me.pos + Vector2(0, -(me.radius + 60.0)), "wreck", 1.0, Vector2i(999, 999))
+	wr.ai = {"spin": 0.0}
+	wr.scrap = 20
+	for i in 5:
+		w.step([], [])
+	check_eq(me.tow, -1, "no tractor, no tow line")
+	me.stats.magnet = 170.0
+	wr.pos = me.pos + Vector2(0, -(me.radius + wr.radius + 30.0))
+	var latched := false
+	for i in 3:
+		w.step([], [])
+		for e in w.events:
+			if e.t == "tow":
+				latched = true
+	check(latched and me.tow == wr.id, "the line latches")
+	# Haul it home: the hulk follows.
+	for i in 400:
+		w.step([{"move": Vector2(0, 1)}], [])
+	check(me.pos.length() < 900.0, "the tug made it home (%.0f)" % me.pos.length())
+	check((wr.pos - me.pos).length() < me.radius + wr.radius + SimWorld.TOW_SLACK + 5.0, "the hulk came along")
+	me.pos = Vector2.ZERO
+	var expect := SimWorld.salvage_value(wr)
+	check(expect > 20, "worth more than its loose scrap")
+	var bank := w.bank
+	w.step([], [{"type": "dock", "player": 0}])
+	check_eq(w.bank, bank + expect, "the yard pays for it")
+	check(w.get_ship(wr.id) == null, "and strips it")

@@ -52,6 +52,8 @@ var aim := Vector2.ZERO
 var fire: bool = false
 var boost: bool = false
 var target_id: int = -1
+## The derelict this ship has in tow (players with a tractor), or -1.
+var tow: int = -1
 ## True while the engines are firing (the view draws flames).
 var burning: bool = false
 

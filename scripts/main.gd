@@ -19,6 +19,8 @@ var music_on := true
 var shake_on := true
 ## Tick before which faction pilots keep quiet on the comms (so the feed isn't spam).
 var chatter_quiet := 0
+## Set when a towed hulk is sold, shown in the sortie report.
+var salvage_note := ""
 ## Effects level: 0 = shake and film grade, 1 = film grade only, 2 = neither.
 var fx_level := 0
 var post: ColorRect
@@ -316,6 +318,12 @@ func _process(_d: float) -> void:
 		var pp := world.player_ship(me).pos
 		pending_actions.append({"type": "ping", "player": me, "x": int(pp.x + 250), "y": int(pp.y - 120)})
 		pending_actions.append({"type": "ping", "player": me, "x": int(pp.x - 2500), "y": int(pp.y)})
+	if frames == 60 and "--tow" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		var ts := world.player_ship(me)
+		ts.stats.magnet = 170.0
+		var wr := world._spawn_enemy(EnemyDesigner.build(world.rng, 200, 1.5, "raider"), ts.pos + Vector2(140, -60), "wreck", 1.5, Vector2i(999, 999))
+		wr.ai = {"spin": 0.1}
+		wr.blueprint = "laser"
 	if frames == 100 and "--kill-boss" in OS.get_cmdline_user_args() and world.get_ship(world.boss_id) != null:
 		world._kill(world.get_ship(world.boss_id))
 	if dock_frame > 0 and frames == dock_frame and world.players[me].state == "flying":
@@ -959,6 +967,9 @@ func _handle_events(events: Array) -> void:
 					elif int(e.scrap) > 0:
 						hud.message("Banked %d scrap." % e.scrap, UiTheme.GOLD)
 					sortie_report = _sortie_text("Sortie report", int(e.scrap))
+					if salvage_note != "":
+						sortie_report += "\n" + salvage_note
+						salvage_note = ""
 					_comm(Chatter.STATION, Chatter.pick(Chatter.DOCK if int(e.scrap) > 0 else Chatter.DOCK_EMPTY), UiTheme.ACCENT)
 					_save()
 			"boss_phase":
@@ -990,6 +1001,14 @@ func _handle_events(events: Array) -> void:
 			"distress_saved":
 				var extra: String = " and the plans for a %s" % Parts.get_def(e.part).name if str(e.part) != "" else ""
 				hud.message("%s: \"Bless you, Captain!\" They drop %d scrap%s." % [e.name, int(e.scrap), extra], ShipArt.CIVILIAN_TINT, 6.0)
+			"tow":
+				if e.player == me:
+					hud.message("Tow line fast. Haul it home and dock to sell the hulk.", UiTheme.ACCENT, 5.0)
+					_comm(Chatter.STATION, "We see your tow. Bring her in slow.", UiTheme.ACCENT)
+			"salvage":
+				if e.player == me:
+					var bp_note: String = "  The yard found plans for a %s aboard!" % Parts.display_name(e.part) if str(e.part) != "" else ""
+					salvage_note = "The yard stripped the hulk you towed in for %d scrap.%s" % [int(e.scrap), bp_note]
 			"distress_lost":
 				if not e.get("quiet", false):
 					hud.message("The freighter's signal goes dead.", Color(1.0, 0.5, 0.4), 5.0)

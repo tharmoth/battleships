@@ -211,6 +211,7 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 	for s in ships:
 		if s.alive:
 			_step_ship(s)
+	_step_tows()
 	_station_guns()
 	_step_shots()
 	_process_blasts()
@@ -300,6 +301,7 @@ func _apply_action(a: Dictionary) -> void:
 				return
 			if s.pos.length() > DOCK_RADIUS:
 				return
+			_salvage_tow(p, s)
 			bank += s.scrap
 			var best: bool = s.scrap > int(totals.best_haul) and int(totals.best_haul) > 0
 			totals.best_haul = maxi(int(totals.best_haul), s.scrap)
@@ -600,6 +602,88 @@ func _laser(s: SimShip, from: Vector2, dir: Vector2, w: Dictionary) -> void:
 		_damage_cell(hit_ship, hit_cell, float(w.damage), "laser", s.id, end)
 
 
+# ---------------------------------------------------------------- towing
+
+const TOW_SLACK := 60.0
+const TOW_REACH := 70.0
+## Docking with a derelict in tow pays this share of its parts' value (less damage).
+const TOW_VALUE := 0.7
+
+
+## Captains with a tractor can tow derelicts home: fly close and the line latches.
+## A taut line drags the hulk along, and its mass drags on the tug.
+func _step_tows() -> void:
+	for i in players.size():
+		var s := player_ship(i)
+		if s == null:
+			continue
+		if s.tow >= 0:
+			var w := get_ship(s.tow)
+			if w == null or not w.alive:
+				s.tow = -1
+				continue
+			var d := w.pos - s.pos
+			var dist := d.length()
+			var rope := s.radius + w.radius + TOW_SLACK
+			if dist > rope:
+				var n := d / dist
+				var ms: float = maxf(1.0, float(s.stats.mass))
+				var mw: float = maxf(1.0, float(w.stats.mass))
+				var excess := dist - rope
+				w.pos -= n * excess * ms / (ms + mw)
+				s.pos += n * excess * mw / (ms + mw)
+				var rel := (w.vel - s.vel).dot(n)
+				if rel > 0.0:
+					var imp := rel / (1.0 / ms + 1.0 / mw)
+					w.vel -= n * imp / mw
+					s.vel += n * imp / ms
+			continue
+		if float(s.stats.get("magnet", 0.0)) <= 0.0:
+			continue
+		for w in ships:
+			if w.alive and w.kind == "wreck" and towed_by(w.id) < 0 and (w.pos - s.pos).length() < s.radius + w.radius + TOW_REACH:
+				s.tow = w.id
+				events.append({"t": "tow", "player": i, "ship": w.id, "pos": w.pos})
+				break
+
+
+## The player towing ship `id`, or -1.
+func towed_by(id: int) -> int:
+	for i in players.size():
+		var s := player_ship(i)
+		if s != null and s.tow == id:
+			return i
+	return -1
+
+
+## What the yard would pay for a hulk: its parts (less damage) and the scrap aboard.
+static func salvage_value(w: SimShip) -> int:
+	var v := 0.0
+	for c in w.cells:
+		var cell: Dictionary = w.cells[c]
+		v += float(Parts.get_def(cell.id).cost) * clampf(float(cell.hp) / maxf(1.0, float(cell.max)), 0.0, 1.0)
+	return int(v * TOW_VALUE) + w.scrap
+
+
+func _salvage_tow(p: int, s: SimShip) -> void:
+	if s.tow < 0:
+		return
+	var w := get_ship(s.tow)
+	s.tow = -1
+	if w == null or not w.alive:
+		return
+	var value := salvage_value(w)
+	s.scrap += value
+	totals.scrap += value
+	var part := ""
+	if w.blueprint != "" and not (w.blueprint in unlocks):
+		part = w.blueprint
+		unlocks.append(part)
+		totals.blueprints += 1
+	events.append({"t": "salvage", "player": p, "scrap": value, "part": part, "pos": w.pos})
+	_remove_ship(w)
+
+
 func _station_guns() -> void:
 	station_cd -= DT
 	if station_cd > 0.0:
@@ -607,7 +691,7 @@ func _station_guns() -> void:
 	var best: SimShip = null
 	var bd := STATION_GUN_RANGE * STATION_GUN_RANGE
 	for o in ships:
-		if o.alive and o.team == 1:
+		if o.alive and o.team == 1 and o.kind != "wreck":
 			var d := o.pos.length_squared()
 			if d < bd:
 				bd = d
@@ -1628,7 +1712,7 @@ func state_hash() -> String:
 		buf.append(s.f.y)
 		buf.append(s.energy)
 		buf.append(s.shield)
-		buf.append(float(s.cells.size()))
+		buf.append(float(s.cells.size() + 1000 * (s.tow + 1)))
 		for c in s.cells:
 			buf.append(float(s.cells[c].hp))
 	for sh in shots:

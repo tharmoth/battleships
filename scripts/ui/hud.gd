@@ -110,7 +110,11 @@ func _draw() -> void:
 			_bar(Vector2(x, y + 40), 160, s.shield / sm, Color(0.45, 0.8, 0.85), "SHIELD %d" % int(s.shield))
 		else:
 			draw_string(font, Vector2(x, y + 51), "no shield", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.5, 0.55, 0.65))
-		draw_string(font, Vector2(x, y + 76), "CARGO  %d scrap" % s.scrap, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.85, 0.35))
+		var cargo_text := "CARGO  %d scrap" % s.scrap
+		var tw := world.get_ship(s.tow) if s.tow >= 0 else null
+		if tw != null:
+			cargo_text += "  + TOW ~%d" % SimWorld.salvage_value(tw)
+		draw_string(font, Vector2(x, y + 76), cargo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.85, 0.35))
 	draw_string(font, Vector2(x, y + 98), "BANKED %d scrap" % world.bank, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.85, 0.9))
 	if goals != null and goals.text(world) != "":
 		var gy := y + 120.0

@@ -95,7 +95,10 @@ On your first campaign, a **Goal** panel walks you through these steps.
   asteroids, reach a survey beacon, or claim an ace's bounty). Finish it and dock to
   collect the pay. Don't like the job? Ask for another in the shipyard before you start it.
 - **Derelicts** are drifting wrecks with no crew. They're free salvage, and some carry
-  blueprints.
+  blueprints. Shoot them apart for scrap, or, with a **Tractor** aboard, fly close and a
+  tow line latches on. The hulk's mass drags on you. Dock with it in tow and the yard
+  strips it for 70% of its parts' value (less damage), plus any plans aboard. That's
+  far more than shooting it apart.
 - The **Dreadnought** waits 9 km out with two escorts. Its red giant planet rises on
   the horizon as you get close. It's meant to take a big, well-built ship. Bring
   armour, energy and plenty of guns, use rocks for cover, and fall back when you
