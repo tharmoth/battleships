@@ -1,0 +1,18 @@
+## A projectile: cannon round, flak pellet, point-defence round or missile.
+class_name SimShot
+extends RefCounted
+
+var id: int = 0
+var team: int = 0
+var owner_id: int = -1
+## "cannon", "flak", "pdc", "missile".
+var kind: String = "cannon"
+var pos := Vector2.ZERO
+var vel := Vector2.ZERO
+var ttl: float = 1.0
+var damage: float = 1.0
+var splash: float = 0.0
+## Missiles home on this ship id.
+var target_id: int = -1
+var speed: float = 0.0
+var alive: bool = true

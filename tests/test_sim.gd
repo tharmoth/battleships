@@ -1,0 +1,205 @@
+extends TestCase
+
+
+func test_rng_is_repeatable() -> void:
+	var a := SimRng.new(42)
+	var b := SimRng.new(42)
+	for i in 100:
+		check_eq(a.next_u32(), b.next_u32())
+	var c := SimRng.new(0)
+	check(c.next_u32() != 0, "zero seed still produces numbers")
+
+
+func test_rng_values_in_range() -> void:
+	var r := SimRng.new(7)
+	for i in 1000:
+		var f := r.rand_float()
+		check(f >= 0.0 and f < 1.0)
+		var n := r.range_i(-3, 5)
+		check(n >= -3 and n <= 5)
+
+
+func test_mul32_matches_wrapping_multiply() -> void:
+	check_eq(SimRng.mul32(0xFFFFFFFF, 0xFFFFFFFF), 1)
+	check_eq(SimRng.mul32(123456789, 987654321), (123456789 * 987654321) & 0xFFFFFFFF)
+
+
+func test_rotate_matches_trig() -> void:
+	var v := VMath.rotate(Vector2(1, 0), 2.0)
+	check_near(v.x, cos(2.0), 1e-5)
+	check_near(v.y, sin(2.0), 1e-5)
+
+
+func test_starter_design_is_valid() -> void:
+	var d := ShipDesign.starter()
+	check_eq(ShipDesign.errors(d, Parts.starting_unlocks()).size(), 0, str(ShipDesign.errors(d)))
+	var st := ShipDesign.stats(d)
+	check(st.top_speed > 250.0, "starter is quick enough: %s" % st.top_speed)
+	check(st.gen > 0.0)
+
+
+func test_design_errors() -> void:
+	var d := ShipDesign.starter()
+	d[Vector2i(5, 5)] = "hull"
+	check(ShipDesign.errors(d).size() > 0, "disconnected part")
+	d = ShipDesign.starter()
+	d[Vector2i(1, 3)] = "hull"
+	check(ShipDesign.errors(d).size() > 0, "blocked engine")
+	d = ShipDesign.starter()
+	d[Vector2i(0, -1)] = "laser"
+	check(ShipDesign.errors(d, Parts.starting_unlocks()).size() > 0, "locked part")
+	check_eq(ShipDesign.errors(d, null).size(), 0)
+
+
+func test_design_round_trips() -> void:
+	var d := ShipDesign.starter()
+	var back := ShipDesign.from_array(ShipDesign.to_array(d))
+	check_eq(back, d)
+
+
+func test_enemy_designs_are_valid() -> void:
+	for tier in [0.0, 1.0, 2.5, 4.0, 6.0]:
+		for i in 25:
+			var r := SimRng.new(i * 31 + int(tier * 10))
+			for role in ["raider", "hauler"]:
+				var budget := int(40 + tier * 45)
+				var d := EnemyDesigner.build(r, budget, tier, role)
+				var errs := ShipDesign.errors(d, null, false)
+				check(errs.is_empty(), "tier %s %s: %s" % [tier, role, errs])
+				check(ShipDesign.cost(d) <= budget + 30, "budget kept: %d > %d" % [ShipDesign.cost(d), budget])
+	var boss := EnemyDesigner.build(SimRng.new(5), 1500, 6.0, "boss")
+	check(ShipDesign.errors(boss, null, false).is_empty())
+	check(boss.size() > 40, "boss is big: %d" % boss.size())
+
+
+func _world() -> SimWorld:
+	var w := SimWorld.new(1234)
+	w.add_player("Tester")
+	return w
+
+
+func test_launch_and_dock() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(ShipDesign.starter())}])
+	check_eq(w.players[0].state, "flying")
+	var s := w.player_ship(0)
+	check(s != null)
+	s.scrap = 30
+	s.pos = Vector2(0, 50)
+	w.step([], [{"type": "dock", "player": 0}])
+	check_eq(w.players[0].state, "docked")
+	check_eq(w.bank, 30)
+
+
+func test_launch_charges_for_upgrades() -> void:
+	var w := _world()
+	var d := ShipDesign.starter()
+	d[Vector2i(0, -1)] = "hull"
+	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(d)}])
+	check_eq(w.players[0].state, "docked", "can't afford")
+	w.bank = 10
+	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(d)}])
+	check_eq(w.players[0].state, "flying")
+	check_eq(w.bank, 5)
+
+
+func test_thrust_moves_ship() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var y0 := w.player_ship(0).pos.y
+	for i in 60:
+		w.step([{"thrust": 1.0}])
+	check(w.player_ship(0).pos.y < y0 - 150.0, "moved forward (up)")
+
+
+func test_shooting_destroys_enemy_and_drops_scrap() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(3000, 0)
+	var e := w._spawn_enemy(ShipDesign.from_array([[0, 0, "bridge"], [0, 1, "engine"]]), Vector2(3000, -200), "raider", 1.0, Vector2i(50, 50))
+	var killed := false
+	for i in 600:
+		w.step([{"aim": e.pos, "fire": true}])
+		for ev in w.events:
+			if ev.t == "kill":
+				killed = true
+		if killed:
+			break
+	check(killed, "enemy destroyed")
+	check(w.pickups.size() > 0, "scrap dropped")
+
+
+func test_scrap_is_collected() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	w._drop_scrap(me.pos + Vector2(60, 0), Vector2.ZERO, 12)
+	for i in 120:
+		w.step([{}])
+	check_eq(me.scrap, 12)
+
+
+func test_detached_parts_fall_off() -> void:
+	var w := _world()
+	var e := w._spawn_enemy(ShipDesign.from_array([[0, 0, "bridge"], [1, 0, "hull"], [2, 0, "cannon"], [0, 1, "engine"]]), Vector2(4000, 0), "raider", 1.0, Vector2i(50, 50))
+	w._destroy_cell(e, Vector2i(1, 0), -1)
+	w._structure()
+	check_eq(e.cells.size(), 2, "cannon fell off with the hull")
+	w._destroy_cell(e, Vector2i(0, 0), -1)
+	w._structure()
+	check(not e.alive, "bridge loss kills")
+
+
+func test_player_death_and_respawn() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.scrap = 50
+	w._destroy_cell(me, me.bridge_cell(), -1)
+	w.step([{}])
+	check_eq(w.players[0].state, "dead")
+	for i in 200:
+		w.step([{}])
+	check_eq(w.players[0].state, "docked")
+	check_eq(w.bank, 0, "carried scrap was lost")
+
+
+func _bot_input(w: SimWorld) -> Dictionary:
+	var me := w.player_ship(0)
+	if me == null:
+		return {}
+	var best: SimShip = null
+	for s in w.ships:
+		if s.team == 1 and (best == null or (s.pos - me.pos).length() < (best.pos - me.pos).length()):
+			best = s
+	if best == null or (best.pos - me.pos).length() > 1500.0:
+		return {"move": Vector2(1, -0.3).normalized(), "aim": me.pos + me.f * 100.0}
+	var to := best.pos - me.pos
+	var mv := to.normalized() if to.length() > 350.0 else VMath.right_of(to.normalized())
+	return {"move": mv, "aim": best.pos + best.vel * 0.4, "fire": to.length() < 700.0}
+
+
+func _run_bot(seed_value: int, ticks: int) -> SimWorld:
+	var w := SimWorld.new(seed_value)
+	w.add_player("Bot")
+	for i in ticks:
+		var actions: Array = []
+		if w.players[0].state == "docked":
+			actions.append({"type": "launch", "player": 0, "design": []})
+		w.step([_bot_input(w)], actions)
+	return w
+
+
+func test_same_inputs_same_world() -> void:
+	var a := _run_bot(99, 1800)
+	var b := _run_bot(99, 1800)
+	check_eq(a.state_hash(), b.state_hash())
+	var c := _run_bot(100, 1800)
+	check(a.state_hash() != c.state_hash(), "different seed differs")
+
+
+func test_bot_finds_fights() -> void:
+	var w := _run_bot(5, 60 * 90)
+	check(w.totals.kills + w.totals.deaths > 0, "something happened in 90 s: %s" % str(w.totals))
+	check(w.ships.size() < 40, "world stays small: %d ships" % w.ships.size())

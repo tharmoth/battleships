@@ -1,0 +1,148 @@
+## The part catalogue: every part a ship can be built from, as data.
+## The simulation, the shipyard and the enemy designer all read this one table.
+##
+## Fields (all optional except name/cost/mass/hp):
+##   cost      scrap to build it; destroyed parts drop a share of it
+##   mass      slows acceleration and turning
+##   hp        health of the cell
+##   gen       energy generated per second
+##   cap       energy storage
+##   thrust    forward force (engines)
+##   torque    turning force
+##   drain     energy per second while thrusting (engines) or working (repair, shield regen)
+##   weapon    a weapon block (see WEAPON fields below)
+##   shield    shield capacity added to the ship's bubble
+##   magnet    extra scrap pull radius
+##   repair    hit points repaired per second to nearby parts
+##   armor     kinetic damage is multiplied by (1 - armor), lasers and blasts by (1 - armor/2)
+##   explode   [radius, damage] when destroyed
+##   start     unlocked at the start of a campaign (others are blueprints found on enemies)
+##
+## WEAPON fields: kind (cannon, laser, missile, pdc, flak), cooldown (s), damage,
+##   speed (shot speed), ttl (s), spread (rad), energy (per shot), range, turn (turret rad/s),
+##   splash (radius), auto (fires on its own at nearby threats).
+class_name Parts
+extends RefCounted
+
+## World units per grid cell.
+const CELL := 24.0
+
+const DEFS := {
+	"bridge": {
+		"name": "Bridge", "cost": 0, "mass": 3.0, "hp": 40, "gen": 4.0, "cap": 30.0, "torque": 6.0,
+		"color": Color(0.35, 0.85, 1.0), "start": true,
+		"desc": "Command. Exactly one per ship. Lose it and the ship is lost.",
+	},
+	"hull": {
+		"name": "Hull", "cost": 5, "mass": 1.2, "hp": 22,
+		"color": Color(0.55, 0.62, 0.72), "start": true,
+		"desc": "Cheap structure. Spreads parts out and soaks hits.",
+	},
+	"armor": {
+		"name": "Armor", "cost": 12, "mass": 3.5, "hp": 60, "armor": 0.5,
+		"color": Color(0.75, 0.68, 0.5), "start": false,
+		"desc": "Heavy plating. Halves cannon and flak damage; lasers and blasts cut through better.",
+	},
+	"engine": {
+		"name": "Engine", "cost": 14, "mass": 2.0, "hp": 18, "thrust": 5200.0, "torque": 2.0, "drain": 1.2,
+		"color": Color(1.0, 0.55, 0.2), "start": true,
+		"desc": "Thrust. Speed is total thrust divided by total mass.",
+	},
+	"gyro": {
+		"name": "Gyro", "cost": 10, "mass": 1.0, "hp": 14, "torque": 9.0,
+		"color": Color(0.6, 0.9, 0.5), "start": false,
+		"desc": "Turns the ship faster.",
+	},
+	"reactor": {
+		"name": "Reactor", "cost": 24, "mass": 3.0, "hp": 18, "gen": 9.0, "explode": [70.0, 30.0],
+		"color": Color(0.4, 1.0, 0.6), "start": true,
+		"desc": "Generates energy for guns and engines. Explodes when destroyed.",
+	},
+	"battery": {
+		"name": "Battery", "cost": 14, "mass": 1.5, "hp": 16, "cap": 60.0,
+		"color": Color(0.95, 0.9, 0.3), "start": true,
+		"desc": "Stores energy so weapons can fire in bursts.",
+	},
+	"cannon": {
+		"name": "Cannon", "cost": 16, "mass": 2.0, "hp": 18,
+		"weapon": {"kind": "cannon", "cooldown": 0.32, "damage": 6.0, "speed": 760.0, "ttl": 0.85,
+			"spread": 0.035, "energy": 1.4, "range": 620.0, "turn": 5.0},
+		"color": Color(0.95, 0.75, 0.35), "start": true,
+		"desc": "Fast turret shots. The workhorse.",
+	},
+	"laser": {
+		"name": "Laser", "cost": 32, "mass": 2.0, "hp": 14,
+		"weapon": {"kind": "laser", "cooldown": 1.1, "damage": 16.0, "energy": 7.0, "range": 560.0, "turn": 3.5},
+		"color": Color(1.0, 0.3, 0.45), "start": false,
+		"desc": "Instant beam with long reach. Cuts through armor.",
+	},
+	"missile": {
+		"name": "Missile Rack", "cost": 38, "mass": 2.8, "hp": 16,
+		"weapon": {"kind": "missile", "cooldown": 2.4, "damage": 22.0, "speed": 330.0, "ttl": 3.6,
+			"energy": 4.0, "range": 760.0, "turn": 3.0, "splash": 46.0},
+		"color": Color(0.9, 0.45, 1.0), "start": false,
+		"desc": "Homing missiles with splash damage. Point defence can shoot them down.",
+	},
+	"flak": {
+		"name": "Flak", "cost": 26, "mass": 2.6, "hp": 20,
+		"weapon": {"kind": "flak", "cooldown": 0.9, "damage": 4.0, "speed": 620.0, "ttl": 0.55,
+			"spread": 0.22, "energy": 3.0, "range": 340.0, "turn": 4.0, "pellets": 5},
+		"color": Color(1.0, 0.85, 0.55), "start": false,
+		"desc": "A short-range shotgun burst. Shreds hulls up close.",
+	},
+	"pdc": {
+		"name": "Point Defence", "cost": 24, "mass": 1.4, "hp": 12,
+		"weapon": {"kind": "pdc", "cooldown": 0.09, "damage": 1.5, "speed": 900.0, "ttl": 0.32,
+			"spread": 0.05, "energy": 0.25, "range": 280.0, "turn": 9.0, "auto": true},
+		"color": Color(0.5, 1.0, 1.0), "start": false,
+		"desc": "Fires on its own at missiles, then at nearby ships.",
+	},
+	"shield": {
+		"name": "Shield", "cost": 42, "mass": 2.5, "hp": 16, "shield": 45.0, "drain": 3.0,
+		"color": Color(0.35, 0.6, 1.0), "start": false,
+		"desc": "Adds to a bubble that absorbs shots. Recharges after a pause.",
+	},
+	"tractor": {
+		"name": "Tractor", "cost": 18, "mass": 1.3, "hp": 12, "magnet": 170.0,
+		"color": Color(0.3, 0.95, 0.8), "start": false,
+		"desc": "Pulls scrap in from farther away.",
+	},
+	"repair": {
+		"name": "Repair Bay", "cost": 40, "mass": 2.4, "hp": 16, "repair": 4.0, "drain": 2.0,
+		"color": Color(0.4, 1.0, 0.4), "start": false,
+		"desc": "Slowly repairs nearby parts during a sortie.",
+	},
+	"cargo": {
+		"name": "Cargo Pod", "cost": 8, "mass": 2.0, "hp": 26,
+		"color": Color(0.6, 0.5, 0.35), "start": false, "hidden": true,
+		"desc": "Haulers carry these. Full of scrap.",
+	},
+}
+
+## The order parts appear in the shipyard palette.
+const ORDER := ["bridge", "hull", "armor", "engine", "gyro", "reactor", "battery",
+	"cannon", "flak", "laser", "missile", "pdc", "shield", "tractor", "repair"]
+
+## Parts unlocked at the start of a new campaign.
+static func starting_unlocks() -> Array:
+	var out: Array = []
+	for id in ORDER:
+		if DEFS[id].get("start", false):
+			out.append(id)
+	return out
+
+
+static func get_def(id: String) -> Dictionary:
+	return DEFS.get(id, DEFS["hull"])
+
+
+static func weapon(id: String) -> Dictionary:
+	return DEFS.get(id, {}).get("weapon", {})
+
+
+static func is_weapon(id: String) -> bool:
+	return DEFS.get(id, {}).has("weapon")
+
+
+static func display_name(id: String) -> String:
+	return get_def(id).get("name", id)

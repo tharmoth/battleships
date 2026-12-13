@@ -1,0 +1,1035 @@
+## The whole game world, as pure data. No Nodes, no rendering, no wall clock:
+## call step(inputs, actions) sixty times a second and read `events` afterwards.
+##
+## The same seed and the same inputs always give the same world, on desktop and
+## on the web, so a game can be replayed, tested headless or run in lockstep online.
+class_name SimWorld
+extends RefCounted
+
+const DT := 1.0 / 60.0
+const TICK_RATE := 60
+const SECTOR := 1800.0
+## No enemies spawn this close to the station; its guns cover the area.
+const SAFE_RADIUS := 950.0
+const DOCK_RADIUS := 260.0
+const STATION_GUN_RANGE := 820.0
+## Every TIER_DIST units from home the enemies get one tier tougher.
+const TIER_DIST := 1500.0
+const BOSS_DIST := 9000.0
+const DESPAWN_DIST := 4200.0
+const RESPAWN_TIME := 3.0
+const SECTOR_RESPAWN := 75.0
+const PICKUP_RADIUS := 140.0
+
+var seed_value: int = 1
+var tick: int = 0
+var rng := SimRng.new(1)
+
+var ships: Array[SimShip] = []
+var ship_by_id: Dictionary = {}
+var shots: Array[SimShot] = []
+var pickups: Array[SimPickup] = []
+## Things that happened this tick, for the view, sounds and tests.
+var events: Array = []
+
+## One entry per player: {name, state ("docked", "flying", "dead"), ship_id,
+## design (Dictionary), respawn (seconds), kills, deaths}.
+var players: Array = []
+## Scrap banked at the station (shared by everyone on the crew).
+var bank: int = 0
+## Parts the crew can build.
+var unlocks: Array = []
+var boss_defeated: bool = false
+var boss_id: int = -1
+var boss_pos := Vector2.ZERO
+var sectors: Dictionary = {}
+var next_id: int = 1
+var station_cd: float = 0.0
+var totals := {"scrap": 0, "kills": 0, "deaths": 0, "blueprints": 0}
+var pending_blasts: Array = []
+
+
+func _init(world_seed: int = 1) -> void:
+	seed_value = world_seed
+	rng.reseed(world_seed)
+	unlocks = Parts.starting_unlocks()
+	var angle := float(SimRng.mix(world_seed ^ 0xB055) % 6283) / 1000.0
+	boss_pos = VMath.rotate(Vector2(0, -1), angle) * BOSS_DIST
+
+
+## Adds a player (docked at the station). Returns their index.
+func add_player(player_name: String = "Captain") -> int:
+	players.append({
+		"name": player_name, "state": "docked", "ship_id": -1,
+		"design": ShipDesign.starter(), "respawn": 0.0, "kills": 0, "deaths": 0,
+	})
+	return players.size() - 1
+
+
+func player_ship(p: int) -> SimShip:
+	if p < 0 or p >= players.size():
+		return null
+	return ship_by_id.get(players[p].ship_id, null)
+
+
+func get_ship(id: int) -> SimShip:
+	return ship_by_id.get(id, null)
+
+
+## Danger tier at a point: 0 near home, rising with distance.
+static func tier_at(p: Vector2) -> float:
+	return p.length() / TIER_DIST
+
+
+# ---------------------------------------------------------------- the step
+
+## inputs: Array indexed by player of Dictionary or null:
+##   {thrust, strafe, turn, move (Vector2), aim (Vector2), fire, boost}
+## actions: Array of {type: "launch"|"dock", player, design?}
+func step(inputs: Array = [], actions: Array = []) -> void:
+	tick += 1
+	events.clear()
+	for a in actions:
+		_apply_action(a)
+	for i in players.size():
+		_control_player(i, inputs[i] if i < inputs.size() else null)
+	for s in ships:
+		if s.team == 1 and s.alive:
+			_ai(s)
+	for s in ships:
+		if s.alive:
+			_step_ship(s)
+	_station_guns()
+	_step_shots()
+	_process_blasts()
+	_separate_ships()
+	_step_pickups()
+	_structure()
+	_respawns()
+	if tick % 30 == 1:
+		_manage_sectors()
+
+
+func _apply_action(a: Dictionary) -> void:
+	var p: int = a.get("player", 0)
+	if p < 0 or p >= players.size():
+		return
+	var pl: Dictionary = players[p]
+	match a.get("type", ""):
+		"launch":
+			if pl.state != "docked":
+				return
+			var d := ShipDesign.from_array(a.get("design", []))
+			if d.is_empty():
+				d = pl.design
+			var errs := ShipDesign.errors(d, unlocks)
+			if not errs.is_empty():
+				events.append({"t": "launch_failed", "player": p, "reason": errs[0]})
+				return
+			var diff := ShipDesign.cost(d) - ShipDesign.cost(pl.design)
+			if diff > bank:
+				events.append({"t": "launch_failed", "player": p, "reason": "Not enough scrap (%d more needed)." % (diff - bank)})
+				return
+			bank -= diff
+			pl.design = d
+			var s := _spawn_ship(d, Vector2(float(p) * 70.0 - float(players.size() - 1) * 35.0, -40.0), Vector2(0, -1), 0, "player")
+			s.owner = p
+			s.name = pl.name
+			s.vel = Vector2(0, -160)
+			pl.ship_id = s.id
+			pl.state = "flying"
+			events.append({"t": "launch", "player": p, "ship": s.id, "spent": diff})
+		"dock":
+			var s := player_ship(p)
+			if s == null or pl.state != "flying":
+				return
+			if s.pos.length() > DOCK_RADIUS:
+				return
+			bank += s.scrap
+			events.append({"t": "dock", "player": p, "scrap": s.scrap})
+			s.scrap = 0
+			_remove_ship(s)
+			pl.ship_id = -1
+			pl.state = "docked"
+
+
+func _control_player(p: int, inp) -> void:
+	var s := player_ship(p)
+	if s == null:
+		return
+	s.clear_controls()
+	if inp == null or not (inp is Dictionary):
+		return
+	var mv: Vector2 = inp.get("move", Vector2.ZERO)
+	if mv.length_squared() > 0.01:
+		# Twin-stick: point the ship where we want to go, thrust once roughly facing it.
+		var want := mv.normalized()
+		s.face = want
+		var dot := s.f.dot(want)
+		s.thrust = clampf((dot - 0.2) / 0.6, 0.0, 1.0) * minf(mv.length(), 1.0)
+	else:
+		s.thrust = clampf(float(inp.get("thrust", 0.0)), -1.0, 1.0)
+		s.turn = clampf(float(inp.get("turn", 0.0)), -1.0, 1.0)
+	s.strafe = clampf(float(inp.get("strafe", 0.0)), -1.0, 1.0)
+	s.aim = inp.get("aim", s.pos + s.f * 300.0)
+	s.fire = bool(inp.get("fire", false))
+	s.boost = bool(inp.get("boost", false))
+	# Missiles lock onto the enemy nearest the cursor.
+	if tick % 6 == 0 or get_ship(s.target_id) == null:
+		s.target_id = _nearest_enemy_to(s.aim, 1, 420.0)
+
+
+func _nearest_enemy_to(p: Vector2, team: int, max_dist: float) -> int:
+	var best := -1
+	var bd := max_dist * max_dist
+	for o in ships:
+		if o.alive and o.team == team:
+			var d := (o.pos - p).length_squared()
+			if d < bd:
+				bd = d
+				best = o.id
+	return best
+
+
+# ---------------------------------------------------------------- ships
+
+func _spawn_ship(design: Dictionary, at: Vector2, heading: Vector2, team: int, kind: String) -> SimShip:
+	var s := SimShip.new()
+	s.id = next_id
+	next_id += 1
+	s.team = team
+	s.kind = kind
+	s.setup(design, at, heading)
+	s.home = at
+	s.aim = at + heading * 300.0
+	ships.append(s)
+	ship_by_id[s.id] = s
+	return s
+
+
+func _remove_ship(s: SimShip) -> void:
+	s.alive = false
+	ships.erase(s)
+	ship_by_id.erase(s.id)
+
+
+func _step_ship(s: SimShip) -> void:
+	var st := s.stats
+	var gen: float = st.gen
+	s.energy = minf(float(st.cap), s.energy + gen * DT)
+	# Shields recharge after a short pause, paid for with energy.
+	var smax: float = st.shield
+	if smax > 0.0:
+		if s.shield_wait > 0.0:
+			s.shield_wait -= DT
+		elif s.shield < smax and s.energy > 2.0:
+			var add := minf(smax * 0.18 * DT, smax - s.shield)
+			s.shield += add
+			s.energy -= add * 0.6
+	# Repair bays mend the most damaged part, a little at a time.
+	var rep: float = st.repair
+	if rep > 0.0 and tick % 15 == 0 and s.energy > 4.0:
+		var worst = null
+		var wr := 1.0
+		for c in s.cells:
+			var cell: Dictionary = s.cells[c]
+			var r: float = cell.hp / cell.max
+			if r < wr:
+				wr = r
+				worst = c
+		if worst != null:
+			var cell: Dictionary = s.cells[worst]
+			cell.hp = minf(cell.max, cell.hp + rep * 0.25)
+			s.energy -= rep * 0.25 * 0.5
+	# Turning.
+	var rate := s.turn_rate()
+	var before := s.f
+	if s.face != Vector2.ZERO:
+		s.f = VMath.turn_toward(s.f, s.face.normalized(), rate * DT)
+	elif s.turn != 0.0:
+		s.f = VMath.rotate_small(s.f, s.turn * rate * DT).normalized()
+	s.turning = VMath.side(before, s.f) / DT
+	# Thrust.
+	var t := clampf(s.thrust, -0.5, 1.0)
+	var mult := 1.0
+	var power := absf(t) + absf(s.strafe) * 0.5
+	if s.boost and t > 0.0:
+		mult = 1.8
+	var drain: float = float(st.engine_drain) * power * (3.0 if mult > 1.0 else 1.0) * DT
+	if drain > 0.0:
+		if s.energy >= drain:
+			s.energy -= drain
+		else:
+			mult *= 0.35
+			s.energy = 0.0
+	s.burning = power > 0.05
+	var mass: float = maxf(float(st.mass), 0.5)
+	var acc := (s.f * t + VMath.right_of(s.f) * s.strafe * 0.5) * float(st.thrust) * mult / mass
+	s.vel += acc * DT
+	s.vel -= s.vel * ShipDesign.DRAG * DT
+	s.pos += s.vel * DT
+	_ship_weapons(s)
+
+
+func _ship_weapons(s: SimShip) -> void:
+	var target := get_ship(s.target_id)
+	if target != null and not target.alive:
+		target = null
+	var keys := s.cells.keys()
+	for c in keys:
+		if not s.cells.has(c):
+			continue
+		var cell: Dictionary = s.cells[c]
+		var w := Parts.weapon(cell.id)
+		if w.is_empty():
+			continue
+		cell.cd = maxf(0.0, float(cell.cd) - DT)
+		var wp := s.cell_world(c)
+		var rng_w: float = w.get("range", 500.0)
+		var speed: float = w.get("speed", 0.0)
+		var desired: Vector2
+		var want_fire := false
+		if w.get("auto", false):
+			var aim_at = _pdc_target(s, wp, rng_w)
+			if aim_at == null:
+				continue
+			desired = (aim_at - wp).normalized()
+			want_fire = true
+		elif s.team == 0 and s.kind == "player":
+			desired = (s.aim - wp)
+			if desired.length_squared() < 1.0:
+				desired = s.f
+			desired = desired.normalized()
+			want_fire = s.fire
+		else:
+			if target == null:
+				continue
+			var at := target.pos
+			if speed > 0.0 and w.kind != "missile":
+				at = VMath.lead(wp, target.pos, target.vel - s.vel * 0.5, speed)
+			var err: float = maxf(0.0, 0.1 - s.tier * 0.015)
+			desired = VMath.rotate_small((at - wp).normalized(), err * (rng.rand_float() - 0.5) * 2.0)
+			want_fire = s.fire and (target.pos - wp).length() < rng_w + target.radius
+		var turn_step: float = float(w.get("turn", 4.0)) * DT
+		var aim_now: Vector2 = cell.aim
+		cell.aim = VMath.turn_toward(aim_now, desired, turn_step)
+		if not want_fire or cell.cd > 0.0:
+			continue
+		var energy_cost: float = w.get("energy", 0.0)
+		if s.energy < energy_cost:
+			continue
+		var aimed: Vector2 = cell.aim
+		if aimed.dot(desired) < 0.96:
+			continue
+		s.energy -= energy_cost
+		cell.cd = float(w.cooldown)
+		_fire(s, wp, aimed, w, target)
+
+
+## What a point-defence turret should shoot at: the nearest enemy missile, else the nearest enemy ship.
+func _pdc_target(s: SimShip, wp: Vector2, rng_w: float) -> Variant:
+	var best = null
+	var bd := rng_w * rng_w
+	for m in shots:
+		if m.alive and m.kind == "missile" and m.team != s.team:
+			var d := (m.pos - wp).length_squared()
+			if d < bd:
+				bd = d
+				best = m.pos + m.vel * ((m.pos - wp).length() / 900.0)
+	if best != null:
+		return best
+	bd = rng_w * rng_w
+	for o in ships:
+		if o.alive and o.team != s.team:
+			var d := (o.pos - wp).length_squared()
+			if d < bd + o.radius * o.radius:
+				bd = d
+				best = o.pos
+	return best
+
+
+func _fire(s: SimShip, wp: Vector2, dir: Vector2, w: Dictionary, target: SimShip) -> void:
+	var kind: String = w.kind
+	if kind == "laser":
+		_laser(s, wp, dir, w)
+		return
+	var pellets: int = w.get("pellets", 1)
+	var spread: float = w.get("spread", 0.0)
+	var speed: float = w.speed
+	for i in pellets:
+		var sh := SimShot.new()
+		sh.id = next_id
+		next_id += 1
+		sh.team = s.team
+		sh.owner_id = s.id
+		sh.kind = kind
+		sh.pos = wp + dir * 10.0
+		var d := VMath.rotate_small(dir, spread * (rng.rand_float() - 0.5) * 2.0)
+		sh.speed = speed * (1.0 + (rng.rand_float() - 0.5) * (0.15 if pellets > 1 else 0.0))
+		sh.ttl = float(w.ttl)
+		sh.damage = float(w.damage)
+		sh.splash = float(w.get("splash", 0.0))
+		if kind == "missile":
+			sh.vel = d * speed * 0.45 + s.vel
+			sh.target_id = target.id if target != null else s.target_id
+		else:
+			sh.vel = d * sh.speed + s.vel
+		shots.append(sh)
+	if kind != "pdc":
+		events.append({"t": "fire", "kind": kind, "pos": wp, "dir": dir, "team": s.team, "ship": s.id})
+
+
+func _laser(s: SimShip, from: Vector2, dir: Vector2, w: Dictionary) -> void:
+	var length: float = w.range
+	var hit_ship: SimShip = null
+	var hit_cell := Vector2i.ZERO
+	var hit_t := length
+	for o in ships:
+		if not o.alive or o.team == s.team:
+			continue
+		# Does the beam pass near this ship at all?
+		var rel := o.pos - from
+		var along := rel.dot(dir)
+		if along < -o.radius or along > length + o.radius:
+			continue
+		var perp := absf(VMath.side(dir, rel))
+		if perp > o.radius:
+			continue
+		var t0 := maxf(0.0, along - o.radius)
+		var t1 := minf(length, along + o.radius)
+		var t := t0
+		while t <= t1 and t < hit_t:
+			var c := o.cell_at(from + dir * t)
+			if o.cells.has(c):
+				hit_t = t
+				hit_ship = o
+				hit_cell = c
+				break
+			t += Parts.CELL * 0.4
+	var end := from + dir * hit_t
+	events.append({"t": "laser", "from": from, "to": end, "team": s.team, "ship": s.id})
+	if hit_ship != null:
+		_damage_cell(hit_ship, hit_cell, float(w.damage), "laser", s.id, end)
+
+
+func _station_guns() -> void:
+	station_cd -= DT
+	if station_cd > 0.0:
+		return
+	var best: SimShip = null
+	var bd := STATION_GUN_RANGE * STATION_GUN_RANGE
+	for o in ships:
+		if o.alive and o.team == 1:
+			var d := o.pos.length_squared()
+			if d < bd:
+				bd = d
+				best = o
+	if best == null:
+		return
+	station_cd = 0.22
+	var speed := 900.0
+	var from := best.pos.normalized() * 70.0
+	var at := VMath.lead(from, best.pos, best.vel, speed)
+	var dir := (at - from).normalized()
+	var sh := SimShot.new()
+	sh.id = next_id
+	next_id += 1
+	sh.team = 0
+	sh.kind = "cannon"
+	sh.pos = from
+	sh.vel = dir * speed
+	sh.speed = speed
+	sh.ttl = 1.1
+	sh.damage = 9.0
+	shots.append(sh)
+	events.append({"t": "fire", "kind": "station", "pos": from, "dir": dir, "team": 0, "ship": -1})
+
+
+# ---------------------------------------------------------------- projectiles
+
+func _step_shots() -> void:
+	var missiles: Array[SimShot] = []
+	for sh in shots:
+		if sh.kind == "missile" and sh.alive:
+			missiles.append(sh)
+	for sh in shots:
+		if not sh.alive:
+			continue
+		if sh.kind == "missile":
+			_steer_missile(sh)
+		var prev := sh.pos
+		sh.pos += sh.vel * DT
+		sh.ttl -= DT
+		if sh.ttl <= 0.0:
+			sh.alive = false
+			if sh.kind == "missile":
+				_blast(sh.pos, sh.splash, sh.damage * 0.6, sh.team, sh.owner_id)
+			continue
+		# Point-defence rounds (and any bullet) can knock missiles down.
+		if sh.kind != "missile" and not missiles.is_empty():
+			for m in missiles:
+				if m.alive and m.team != sh.team and (m.pos - sh.pos).length_squared() < 196.0:
+					m.alive = false
+					sh.alive = false
+					events.append({"t": "explode", "pos": m.pos, "size": 0.6, "team": m.team})
+					break
+			if not sh.alive:
+				continue
+		_shot_hits(sh, prev)
+	var keep: Array[SimShot] = []
+	for sh in shots:
+		if sh.alive:
+			keep.append(sh)
+	shots = keep
+
+
+func _steer_missile(sh: SimShot) -> void:
+	var t := get_ship(sh.target_id)
+	var speed := sh.vel.length()
+	var dir := sh.vel / maxf(speed, 1.0)
+	if t != null and t.alive:
+		var at := VMath.lead(sh.pos, t.pos, t.vel, maxf(speed, 200.0))
+		var want := (at - sh.pos).normalized()
+		dir = VMath.turn_toward(dir, want, 3.2 * DT)
+	speed = minf(sh.speed, speed + sh.speed * 1.5 * DT)
+	sh.vel = dir * speed
+
+
+func _shot_hits(sh: SimShot, prev: Vector2) -> void:
+	for o in ships:
+		if not o.alive or o.team == sh.team:
+			continue
+		var r := o.radius + 20.0
+		if (o.pos - sh.pos).length_squared() > r * r:
+			continue
+		for k in 3:
+			var p := prev.lerp(sh.pos, float(k + 1) / 3.0)
+			var c := o.cell_at(p)
+			if o.cells.has(c):
+				sh.alive = false
+				if sh.splash > 0.0:
+					_blast(p, sh.splash, sh.damage, sh.team, sh.owner_id)
+				else:
+					_damage_cell(o, c, sh.damage, sh.kind, sh.owner_id, p)
+				return
+
+
+## Queues an explosion; applied after the projectile pass so chains don't recurse.
+func _blast(at: Vector2, radius: float, damage: float, team: int, source: int) -> void:
+	pending_blasts.append([at, radius, damage, team, source])
+	events.append({"t": "explode", "pos": at, "size": radius / 40.0, "team": team})
+
+
+func _process_blasts() -> void:
+	var guard := 0
+	while not pending_blasts.is_empty() and guard < 64:
+		guard += 1
+		var b: Array = pending_blasts.pop_front()
+		var at: Vector2 = b[0]
+		var radius: float = b[1]
+		var damage: float = b[2]
+		var team: int = b[3]
+		for o in ships:
+			if not o.alive or o.team == team:
+				continue
+			if (o.pos - at).length() > radius + o.radius:
+				continue
+			var keys := o.cells.keys()
+			for c in keys:
+				if not o.cells.has(c):
+					continue
+				var d := (o.cell_world(c) - at).length()
+				if d < radius:
+					_damage_cell(o, c, damage * (1.0 - 0.5 * d / radius), "blast", b[4], at)
+	pending_blasts.clear()
+
+
+func _damage_cell(o: SimShip, c: Vector2i, dmg: float, kind: String, source: int, at: Vector2) -> void:
+	if not o.cells.has(c):
+		return
+	o.last_hit_by = source
+	if o.team == 1 and o.ai.get("target", -1) == -1:
+		var src := get_ship(source)
+		if src != null and src.team == 0:
+			o.ai["target"] = source
+	if o.shield > 0.0:
+		var absorb := minf(o.shield, dmg)
+		o.shield -= absorb
+		dmg -= absorb
+		o.shield_wait = 2.5
+		events.append({"t": "shield", "pos": at, "ship": o.id})
+		if dmg <= 0.0:
+			return
+	o.shield_wait = 2.5
+	var cell: Dictionary = o.cells[c]
+	var armor: float = Parts.get_def(cell.id).get("armor", 0.0)
+	if armor > 0.0:
+		dmg *= (1.0 - armor) if (kind == "cannon" or kind == "flak" or kind == "pdc") else (1.0 - armor * 0.5)
+	cell.hp = float(cell.hp) - dmg
+	events.append({"t": "hit", "pos": at, "ship": o.id, "dmg": dmg, "team": o.team})
+	if cell.hp <= 0.0:
+		_destroy_cell(o, c, source)
+
+
+func _destroy_cell(o: SimShip, c: Vector2i, source: int) -> void:
+	var cell: Dictionary = o.cells[c]
+	var part: String = cell.id
+	var wp := o.cell_world(c)
+	o.cells.erase(c)
+	o.dirty = true
+	var d := Parts.get_def(part)
+	events.append({"t": "explode", "pos": wp, "size": 1.0 if part != "reactor" else 2.2, "team": o.team, "part": part})
+	if o.team == 1:
+		_drop_scrap(wp, o.vel, int(float(d.cost) * 0.25) + 1)
+	if d.has("explode"):
+		var ex: Array = d.explode
+		pending_blasts.append([wp, float(ex[0]), float(ex[1]), -1, source])
+
+
+# ---------------------------------------------------------------- structure and deaths
+
+func _structure() -> void:
+	var dead: Array[SimShip] = []
+	for s in ships:
+		if not s.dirty or not s.alive:
+			continue
+		s.dirty = false
+		var b = s.bridge_cell()
+		if b == null:
+			dead.append(s)
+			continue
+		var conn := ShipDesign.connected(s.design(), b)
+		if conn.size() != s.cells.size():
+			var keys := s.cells.keys()
+			for c in keys:
+				if not conn.has(c):
+					var wp := s.cell_world(c)
+					var part: String = s.cells[c].id
+					s.cells.erase(c)
+					events.append({"t": "explode", "pos": wp, "size": 0.7, "team": s.team, "part": part})
+					if s.team == 1:
+						_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * 0.6))
+		s.recompute()
+	for s in dead:
+		_kill(s)
+
+
+func _kill(s: SimShip) -> void:
+	var killer := get_ship(s.last_hit_by)
+	for c in s.cells.keys():
+		var wp := s.cell_world(c)
+		var part: String = s.cells[c].id
+		events.append({"t": "explode", "pos": wp, "size": 0.8, "team": s.team, "part": part})
+		if s.team == 1:
+			_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * 0.6))
+	events.append({"t": "explode", "pos": s.pos, "size": 2.5 + s.radius / 60.0, "team": s.team})
+	if s.scrap > 0:
+		_drop_scrap(s.pos, s.vel, s.scrap)
+		s.scrap = 0
+	if s.team == 1:
+		totals.kills += 1
+		if killer != null and killer.owner >= 0 and killer.owner < players.size():
+			players[killer.owner].kills += 1
+		if s.blueprint != "" and not (s.blueprint in unlocks):
+			var bp := SimPickup.new()
+			bp.id = next_id
+			next_id += 1
+			bp.kind = "blueprint"
+			bp.part = s.blueprint
+			bp.pos = s.pos
+			bp.vel = s.vel * 0.5
+			bp.ttl = 120.0
+			pickups.append(bp)
+		events.append({"t": "kill", "ship": s.id, "kind": s.kind, "pos": s.pos, "by": s.last_hit_by})
+		var sec: Dictionary = sectors.get(s.sector, {})
+		if sec.has("ids"):
+			sec.ids.erase(s.id)
+			if sec.ids.is_empty():
+				sec.state = "cleared"
+				sec.until = tick + int(SECTOR_RESPAWN * TICK_RATE)
+		if s.id == boss_id:
+			boss_defeated = true
+			boss_id = -1
+			events.append({"t": "victory", "pos": s.pos})
+	else:
+		totals.deaths += 1
+		if s.owner >= 0:
+			var pl: Dictionary = players[s.owner]
+			pl.state = "dead"
+			pl.ship_id = -1
+			pl.respawn = RESPAWN_TIME
+			pl.deaths += 1
+		events.append({"t": "died", "player": s.owner, "pos": s.pos})
+	_remove_ship(s)
+
+
+func _respawns() -> void:
+	for i in players.size():
+		var pl: Dictionary = players[i]
+		if pl.state == "dead":
+			pl.respawn -= DT
+			if pl.respawn <= 0.0:
+				pl.state = "docked"
+				events.append({"t": "respawn", "player": i})
+
+
+func _separate_ships() -> void:
+	var n := ships.size()
+	for i in n:
+		var a := ships[i]
+		for j in range(i + 1, n):
+			var b := ships[j]
+			var d := b.pos - a.pos
+			var r := (a.radius + b.radius) * 0.72
+			var d2 := d.length_squared()
+			if d2 >= r * r or d2 < 0.0001:
+				continue
+			var dist := sqrt(d2)
+			var nrm := d / dist
+			var ma: float = a.stats.mass
+			var mb: float = b.stats.mass
+			var push := (r - dist)
+			a.pos -= nrm * push * mb / (ma + mb)
+			b.pos += nrm * push * ma / (ma + mb)
+			var rel := (b.vel - a.vel).dot(nrm)
+			if rel < 0.0:
+				var imp := -rel * 1.3 / (1.0 / ma + 1.0 / mb)
+				a.vel -= nrm * imp / ma
+				b.vel += nrm * imp / mb
+				if -rel > 160.0 and a.team != b.team:
+					# Ramming hurts the parts that touch.
+					var dmg := (-rel - 120.0) * 0.08
+					_damage_cell(b, b.cell_at(a.pos + nrm * dist * 0.5), dmg * ma / (ma + mb) * 2.0, "ram", a.id, a.pos + nrm * dist * 0.5)
+					_damage_cell(a, a.cell_at(a.pos + nrm * dist * 0.5), dmg * mb / (ma + mb) * 2.0, "ram", b.id, a.pos + nrm * dist * 0.5)
+
+
+# ---------------------------------------------------------------- scrap and blueprints
+
+func _drop_scrap(at: Vector2, base_vel: Vector2, value: int) -> void:
+	if value <= 0:
+		return
+	var pieces := clampi(int(ceil(float(value) / 6.0)), 1, 6)
+	var left := value
+	for i in pieces:
+		var v := left / (pieces - i)
+		left -= v
+		var p := SimPickup.new()
+		p.id = next_id
+		next_id += 1
+		p.kind = "scrap"
+		p.value = v
+		p.pos = at
+		p.vel = base_vel * 0.6 + VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28)) * rng.range_f(30.0, 120.0)
+		p.ttl = 45.0 + rng.range_f(0.0, 10.0)
+		pickups.append(p)
+
+
+func _step_pickups() -> void:
+	var collectors: Array[SimShip] = []
+	for s in ships:
+		if s.alive and s.kind == "player":
+			collectors.append(s)
+	for p in pickups:
+		if not p.alive:
+			continue
+		p.ttl -= DT
+		if p.ttl <= 0.0:
+			p.alive = false
+			continue
+		p.vel -= p.vel * 1.6 * DT
+		for s in collectors:
+			var d := s.pos - p.pos
+			var pull: float = PICKUP_RADIUS + float(s.stats.magnet) + s.radius
+			var d2 := d.length_squared()
+			if d2 > pull * pull:
+				continue
+			var dist := sqrt(d2)
+			if dist < s.radius * 0.6 + 12.0:
+				p.alive = false
+				if p.kind == "scrap":
+					s.scrap += p.value
+					totals.scrap += p.value
+					events.append({"t": "pickup", "player": s.owner, "value": p.value, "pos": p.pos})
+				else:
+					if not (p.part in unlocks):
+						unlocks.append(p.part)
+						totals.blueprints += 1
+					events.append({"t": "blueprint", "player": s.owner, "part": p.part, "pos": p.pos})
+				break
+			p.vel += d / maxf(dist, 1.0) * 1500.0 * DT
+			break
+		p.pos += p.vel * DT
+	var keep: Array[SimPickup] = []
+	for p in pickups:
+		if p.alive:
+			keep.append(p)
+	pickups = keep
+
+
+# ---------------------------------------------------------------- enemies
+
+func _ai(s: SimShip) -> void:
+	s.clear_controls()
+	var ai := s.ai
+	var tgt := get_ship(ai.get("target", -1))
+	if tgt != null and (not tgt.alive or (tgt.pos - s.pos).length() > 1700.0):
+		tgt = null
+		ai["target"] = -1
+	if (tick + s.id) % 20 == 0:
+		var aggro: float = 820.0 + s.tier * 40.0
+		if s.kind == "boss":
+			aggro = 1400.0
+		var best: SimShip = null
+		var bd := aggro * aggro
+		for o in ships:
+			if o.alive and o.team == 0:
+				var d := (o.pos - s.pos).length_squared()
+				if d < bd:
+					bd = d
+					best = o
+		if best != null and tgt == null:
+			ai["target"] = best.id
+			tgt = best
+			events.append({"t": "alert", "ship": s.id, "pos": s.pos})
+	# Never into the station's guns: turn back at the edge of the safe zone.
+	var from_home := s.pos.length()
+	if from_home < SAFE_RADIUS:
+		s.face = s.pos.normalized() if from_home > 1.0 else Vector2(0, -1)
+		s.thrust = 1.0
+		s.fire = tgt != null
+		s.target_id = tgt.id if tgt != null else -1
+		return
+	var leash := 1900.0 if s.kind != "boss" else 2600.0
+	if (s.pos - s.home).length() > leash:
+		ai["target"] = -1
+		tgt = null
+	if tgt == null:
+		s.target_id = -1
+		var wp: Vector2 = ai.get("wp", s.home)
+		if (wp - s.pos).length() < 120.0 or not ai.has("wp"):
+			wp = s.home + VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28)) * rng.range_f(80.0, 520.0)
+			ai["wp"] = wp
+		s.face = (wp - s.pos).normalized()
+		s.thrust = 0.45 if s.f.dot(s.face) > 0.6 else 0.1
+		return
+	s.target_id = tgt.id
+	var to := tgt.pos - s.pos
+	var dist := to.length()
+	var dir := to / maxf(dist, 1.0)
+	if s.kind == "hauler":
+		s.face = -dir
+		s.thrust = 1.0 if s.f.dot(s.face) > 0.3 else 0.3
+		s.boost = dist < 400.0
+		s.fire = true
+		return
+	var pref: float = ai.get("pref", 300.0)
+	var orbit: float = ai.get("orbit", 1.0)
+	if dist > pref * 1.3:
+		var lead_pt := tgt.pos + tgt.vel * 0.4
+		s.face = (lead_pt - s.pos).normalized()
+		s.thrust = 1.0 if s.f.dot(s.face) > 0.5 else 0.25
+	elif dist < pref * 0.65:
+		s.face = (-dir + VMath.right_of(dir) * orbit * 0.6).normalized()
+		s.thrust = 0.9 if s.f.dot(s.face) > 0.3 else 0.2
+	else:
+		s.face = (VMath.right_of(dir) * orbit + dir * ((dist - pref) / pref)).normalized()
+		s.thrust = 0.75 if s.f.dot(s.face) > 0.4 else 0.2
+	if (tick + s.id * 7) % 300 == 0:
+		ai["orbit"] = -orbit
+	s.fire = dist < float(ai.get("range", 500.0)) + tgt.radius + 60.0
+
+
+func _spawn_enemy(design: Dictionary, at: Vector2, kind: String, tier: float, sector: Vector2i) -> SimShip:
+	var heading := VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28))
+	var s := _spawn_ship(design, at, heading, 1, kind)
+	s.tier = tier
+	s.sector = sector
+	s.home = at
+	var lo := 10000.0
+	var hi := 0.0
+	for c in s.cells:
+		var w := Parts.weapon(s.cells[c].id)
+		if w.is_empty() or w.get("auto", false):
+			continue
+		lo = minf(lo, float(w.range))
+		hi = maxf(hi, float(w.range))
+	if hi == 0.0:
+		lo = 300.0
+		hi = 300.0
+	s.ai = {"target": -1, "pref": lo * 0.7, "range": hi, "orbit": 1.0 if rng.chance(0.5) else -1.0}
+	return s
+
+
+func _manage_sectors() -> void:
+	var anchors: Array[Vector2] = []
+	for i in players.size():
+		var s := player_ship(i)
+		if s != null:
+			anchors.append(s.pos)
+	if anchors.is_empty():
+		return
+	# Spawn the sectors around each player.
+	for a in anchors:
+		var sc := Vector2i(int(floor(a.x / SECTOR)), int(floor(a.y / SECTOR)))
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				_ensure_sector(sc + Vector2i(dx, dy))
+	# The boss waits far out.
+	if not boss_defeated and boss_id == -1:
+		for a in anchors:
+			if (a - boss_pos).length() < 2600.0:
+				_spawn_boss()
+				break
+	# Forget enemies nobody is near, so the world stays small.
+	var gone: Array[SimShip] = []
+	for s in ships:
+		if s.team != 1:
+			continue
+		var near := false
+		for a in anchors:
+			if (s.pos - a).length() < DESPAWN_DIST:
+				near = true
+				break
+		if not near:
+			gone.append(s)
+	for s in gone:
+		var sec: Dictionary = sectors.get(s.sector, {})
+		if sec.has("ids"):
+			sec.ids.erase(s.id)
+			sec.state = "idle"
+		if s.id == boss_id:
+			boss_id = -1
+		_remove_ship(s)
+
+
+func _ensure_sector(sc: Vector2i) -> void:
+	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
+	if center.length() < SAFE_RADIUS + 600.0:
+		return
+	var sec: Dictionary = sectors.get(sc, {"state": "idle", "visits": 0, "ids": [], "until": 0})
+	sectors[sc] = sec
+	if sec.state == "active":
+		return
+	if sec.state == "cleared" and tick < int(sec.until):
+		return
+	if not sec.ids.is_empty():
+		return
+	sec.visits += 1
+	var srng := SimRng.new(SimRng.hash3(seed_value, sc.x, sc.y) ^ (sec.visits * 7919))
+	var tier := tier_at(center)
+	var n := 1 + srng.range_i(0, 1 + int(tier / 2.0))
+	if tier < 1.0:
+		n = 1 + srng.range_i(0, 1)
+	n = mini(n, 4)
+	# Some sectors are empty space.
+	if srng.chance(0.18):
+		n = 0
+	sec.ids = []
+	for i in n:
+		var role := "hauler" if srng.chance(0.12) else "raider"
+		var budget := int((40.0 + tier * 45.0) * srng.range_f(0.8, 1.2))
+		if role == "hauler":
+			budget = int(budget * 0.8)
+		var design := EnemyDesigner.build(srng, budget, tier, role)
+		var at := center + Vector2(srng.range_f(-550.0, 550.0), srng.range_f(-550.0, 550.0))
+		var s := _spawn_enemy(design, at, role, tier, sc)
+		if role == "hauler":
+			s.scrap = int(25.0 + tier * 18.0)
+		s.blueprint = _pick_blueprint(srng, design, tier, 0.75 if role == "hauler" else 0.4)
+		sec.ids.append(s.id)
+	sec.state = "active" if n > 0 else "cleared"
+	sec.until = tick + int(SECTOR_RESPAWN * TICK_RATE)
+
+
+## A part the crew hasn't unlocked yet that this ship could carry plans for.
+func _pick_blueprint(srng: SimRng, design: Dictionary, tier: float, p: float) -> String:
+	if not srng.chance(p):
+		return ""
+	var options: Array = []
+	for c in design:
+		var id: String = design[c]
+		if id in Parts.ORDER and not (id in unlocks) and not (id in options):
+			options.append(id)
+	if options.is_empty():
+		for id in EnemyDesigner.parts_for_tier(tier + 1.0):
+			if id in Parts.ORDER and not (id in unlocks):
+				options.append(id)
+	if options.is_empty():
+		return ""
+	return srng.pick(options)
+
+
+func _spawn_boss() -> void:
+	var srng := SimRng.new(SimRng.hash3(seed_value, 777, 777))
+	var design := EnemyDesigner.build(srng, 1500, 6.0, "boss")
+	var s := _spawn_enemy(design, boss_pos, "boss", 6.0, Vector2i(999999, 999999))
+	s.name = "Dreadnought"
+	s.ai.pref = 380.0
+	s.scrap = 400
+	boss_id = s.id
+	for i in 2:
+		var ed := EnemyDesigner.build(srng, 360, 5.0, "raider")
+		var e := _spawn_enemy(ed, boss_pos + Vector2(-300.0 + 600.0 * i, 250.0), "escort", 5.0, Vector2i(999999, 999999))
+		e.home = boss_pos
+	events.append({"t": "boss", "pos": boss_pos})
+
+
+# ---------------------------------------------------------------- saving and checking
+
+## The parts of the world that outlive a sortie (saved to disk between sessions).
+func profile() -> Dictionary:
+	var designs: Array = []
+	for pl in players:
+		designs.append(ShipDesign.to_array(pl.design))
+	return {"seed": seed_value, "bank": bank, "unlocks": unlocks.duplicate(),
+		"boss_defeated": boss_defeated, "designs": designs, "totals": totals.duplicate()}
+
+
+func load_profile(p: Dictionary) -> void:
+	bank = int(p.get("bank", 0))
+	var u: Array = p.get("unlocks", [])
+	unlocks = Parts.starting_unlocks()
+	for id in u:
+		if Parts.DEFS.has(str(id)) and not (str(id) in unlocks):
+			unlocks.append(str(id))
+	boss_defeated = bool(p.get("boss_defeated", false))
+	var designs: Array = p.get("designs", [])
+	for i in mini(designs.size(), players.size()):
+		var d := ShipDesign.from_array(designs[i])
+		if not d.is_empty():
+			players[i].design = d
+	var t: Dictionary = p.get("totals", {})
+	for k in totals:
+		totals[k] = int(t.get(k, 0))
+
+
+## A digest of everything that matters, to compare two runs (or two peers online).
+func state_hash() -> String:
+	var buf := PackedFloat64Array()
+	buf.append(float(tick))
+	buf.append(float(bank))
+	buf.append(float(next_id))
+	for s in ships:
+		buf.append(float(s.id))
+		buf.append(s.pos.x)
+		buf.append(s.pos.y)
+		buf.append(s.vel.x)
+		buf.append(s.vel.y)
+		buf.append(s.f.x)
+		buf.append(s.f.y)
+		buf.append(s.energy)
+		buf.append(s.shield)
+		buf.append(float(s.cells.size()))
+		for c in s.cells:
+			buf.append(float(s.cells[c].hp))
+	for sh in shots:
+		buf.append(sh.pos.x)
+		buf.append(sh.pos.y)
+	for p in pickups:
+		buf.append(p.pos.x)
+		buf.append(p.pos.y)
+	buf.append(float(rng.state))
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_MD5)
+	ctx.update(buf.to_byte_array())
+	return ctx.finish().hex_encode()

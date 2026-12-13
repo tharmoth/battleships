@@ -1,0 +1,167 @@
+## Builds enemy ships from the same parts the player uses, on a scrap budget.
+## Designs are mirror-symmetric and always valid (connected, engines can vent).
+class_name EnemyDesigner
+extends RefCounted
+
+## Parts that become available to enemies as the danger tier rises.
+const TIER_PARTS := [
+	["hull", "engine", "cannon", "reactor", "battery"],
+	["armor", "gyro"],
+	["flak", "laser"],
+	["missile", "tractor"],
+	["pdc", "shield"],
+	["repair"],
+]
+
+
+static func parts_for_tier(tier: float) -> Array:
+	var out: Array = []
+	for i in TIER_PARTS.size():
+		if tier + 0.001 >= float(i):
+			out.append_array(TIER_PARTS[i])
+	return out
+
+
+## role: "raider", "hauler", "boss", "escort".
+static func build(rng: SimRng, budget: int, tier: float, role: String) -> Dictionary:
+	var allowed := parts_for_tier(tier)
+	var cells := {Vector2i(0, 0): "bridge"}
+	var half := 4 + int(budget / 220)
+	if role == "boss":
+		half = 9
+	half = mini(half, 9)
+	var remaining := budget
+	var guard := 0
+	var want_speed := 300.0 + rng.range_f(-40.0, 60.0)
+	if role == "boss":
+		want_speed = 150.0
+	elif role == "hauler":
+		want_speed = 230.0
+	# Each ship gets a personality: which weapon it favours.
+	var weapons: Array = []
+	for w in ["cannon", "flak", "laser", "missile"]:
+		if w in allowed:
+			weapons.append(w)
+	var fav: String = rng.pick(weapons)
+	while remaining > 0 and guard < 400:
+		guard += 1
+		var st := ShipDesign.stats(cells)
+		var part := _choose(rng, st, allowed, role, fav, want_speed, cells)
+		var c: Variant = _place(rng, cells, part, half)
+		if c == null:
+			# Nowhere fits this part; try a plain hull to grow the frame.
+			part = "hull"
+			c = _place(rng, cells, part, half)
+			if c == null:
+				break
+		var cell: Vector2i = c
+		var n := 1 if cell.x == 0 else 2
+		var cost := int(Parts.get_def(part).cost) * n
+		if cost > remaining and ShipDesign.count(cells, "engine") > 0:
+			# Try something cheaper once before giving up.
+			if remaining >= 10:
+				cells[cell] = "hull"
+				if n == 2:
+					cells[ShipDesign.mirrored(cell)] = "hull"
+				remaining -= 5 * n
+				continue
+			break
+		cells[cell] = part
+		if n == 2:
+			cells[ShipDesign.mirrored(cell)] = part
+		remaining -= cost
+	if ShipDesign.count(cells, "engine") == 0:
+		var c2: Variant = _place(rng, cells, "engine", half + 2)
+		if c2 != null:
+			cells[c2] = "engine"
+			if c2.x != 0:
+				cells[ShipDesign.mirrored(c2)] = "engine"
+	return cells
+
+
+static func _choose(rng: SimRng, st: Dictionary, allowed: Array, role: String, fav: String,
+		want_speed: float, cells: Dictionary) -> String:
+	var speed: float = ShipDesign.top_speed(st.thrust, st.mass + 4.0)
+	if speed < want_speed:
+		return "engine"
+	if role != "hauler" and st.gen < st.upkeep * 0.75 + st.engine_drain * 0.5:
+		return "reactor"
+	if role == "hauler":
+		var r := rng.rand_float()
+		if r < 0.55:
+			return "cargo"
+		if r < 0.7 and "armor" in allowed:
+			return "armor"
+		if r < 0.8 and st.weapons < 2:
+			return "cannon"
+		return "hull"
+	var roll := rng.rand_float()
+	if st.weapons == 0 or roll < 0.34:
+		if rng.chance(0.6):
+			return fav
+		var weapons: Array = []
+		for w in ["cannon", "flak", "laser", "missile", "pdc"]:
+			if w in allowed:
+				weapons.append(w)
+		return rng.pick(weapons)
+	if roll < 0.52:
+		return "armor" if ("armor" in allowed and rng.chance(0.5)) else "hull"
+	if roll < 0.6 and st.cap < 40.0 + st.upkeep * 2.0:
+		return "battery"
+	if roll < 0.68 and "gyro" in allowed and st.turn < 2.0:
+		return "gyro"
+	if roll < 0.74 and "shield" in allowed and ShipDesign.count(cells, "shield") < 2:
+		return "shield"
+	if roll < 0.78 and "repair" in allowed and ShipDesign.count(cells, "repair") < 1:
+		return "repair"
+	if roll < 0.82 and "pdc" in allowed and ShipDesign.count(cells, "pdc") < 2:
+		return "pdc"
+	if roll < 0.86 and "tractor" in allowed and ShipDesign.count(cells, "tractor") < 1:
+		return "tractor"
+	return "hull"
+
+
+## Picks a free cell on the right half (x >= 0) of the ship for a part, or null.
+static func _place(rng: SimRng, cells: Dictionary, part: String, half: int) -> Variant:
+	var options: Array = []
+	var scores: Array = []
+	var seen := {}
+	for c in cells:
+		for n in ShipDesign.NEIGHBOURS:
+			var m: Vector2i = c + n
+			if m.x < 0 or seen.has(m) or cells.has(m):
+				continue
+			seen[m] = true
+			if absi(m.x) > half or absi(m.y) > half:
+				continue
+			# Never cover an engine's exhaust.
+			var above: Vector2i = m - Vector2i(0, 1)
+			if cells.get(above, "") == "engine":
+				continue
+			if cells.get(ShipDesign.mirrored(above), "") == "engine":
+				continue
+			if part == "engine" and (cells.has(m + Vector2i(0, 1)) or cells.has(ShipDesign.mirrored(m + Vector2i(0, 1)))):
+				continue
+			# A mirrored pair must not touch across the centre line in a way that
+			# blocks the other's exhaust; covered by the checks above.
+			var s := rng.rand_float() * 2.0
+			match part:
+				"engine":
+					s += float(m.y) * 1.5
+				"cannon", "laser", "flak", "missile", "pdc":
+					s += -float(m.y) * 1.0 + float(m.x) * 0.6
+				"armor":
+					s += -float(m.y) * 0.8 + float(m.x) * 0.8
+				"reactor", "battery", "shield", "repair", "gyro", "cargo":
+					s += -float(m.x) * 1.0 - absf(float(m.y)) * 0.3
+				_:
+					s += float(m.x) * 0.4
+			options.append(m)
+			scores.append(s)
+	if options.is_empty():
+		return null
+	var best := 0
+	for i in options.size():
+		if scores[i] > scores[best]:
+			best = i
+	return options[best]
