@@ -21,6 +21,10 @@ const TABLE_SIZE := 1024
 const BUDGET_US := 3500
 
 var intensity: float = 0.0
+## 0..1: how deep in the black the captain is. Fades in a low drone and wind.
+var depth: float = 0.0
+var _depth_level := 0.0
+var _wind := 0.0
 var muted := false:
 	set(v):
 		muted = v
@@ -42,6 +46,7 @@ func _ready() -> void:
 		_table[i] = sin(TAU * float(i) / TABLE_SIZE)
 	_tracks.append(_new_track(_calm_notes()))
 	_tracks.append(_new_track(_combat_notes()))
+	_tracks.append(_new_track(_deep_notes()))
 
 
 func _new_track(notes: Array) -> Dictionary:
@@ -64,18 +69,22 @@ func _process(delta: float) -> void:
 	var calm: AudioStreamPlayer = _tracks[0].player
 	if _tracks[0].ready and not calm.playing:
 		calm.play()
-	if _tracks[1].ready and calm.playing and not _tracks[1].player.playing:
-		_tracks[1].player.play(calm.get_playback_position())
+	for k in range(1, _tracks.size()):
+		if _tracks[k].ready and calm.playing and not _tracks[k].player.playing:
+			_tracks[k].player.play(calm.get_playback_position())
 	_level = lerpf(_level, clampf(intensity, 0.0, 1.0), minf(1.0, delta * 0.8))
+	_depth_level = lerpf(_depth_level, clampf(depth, 0.0, 1.0), minf(1.0, delta * 0.25))
 	_apply_volume()
 
 
 func _apply_volume() -> void:
-	if _tracks.size() < 2:
+	if _tracks.size() < 3:
 		return
 	var calm: AudioStreamPlayer = _tracks[0].player
 	var combat: AudioStreamPlayer = _tracks[1].player
-	calm.volume_db = -80.0 if muted else volume_db - 3.0 * _level
+	var deep: AudioStreamPlayer = _tracks[2].player
+	deep.volume_db = -80.0 if muted else volume_db + linear_to_db(maxf(_depth_level * 0.9, 0.0001))
+	calm.volume_db = -80.0 if muted else volume_db - 3.0 * _level - 4.0 * _depth_level
 	combat.volume_db = -80.0 if muted else volume_db + linear_to_db(maxf(_level, 0.0001))
 
 
@@ -175,6 +184,21 @@ func _combat_notes() -> Array:
 	return out
 
 
+## Deep space: an open fifth far down, slowly beating, and a wash of wind.
+func _deep_notes() -> Array:
+	var out: Array = []
+	var seg := 8.0
+	for ci in CHORDS.size():
+		var chord: Array = CHORDS[ci]
+		var start := ci * seg
+		var dur := seg * BEAT + 2.5
+		var root := _low(chord[0])
+		out.append(_note("drone", start, dur, _hz(root), 0.09))
+		out.append(_note("drone", start, dur, _hz(root + 7) * 1.003, 0.05))
+		out.append(_note("wind", start, dur, 0.0, 0.05))
+	return out
+
+
 func _sine(phase: float) -> float:
 	var x := fposmod(phase, 1.0) * TABLE_SIZE
 	var i := int(x)
@@ -215,6 +239,13 @@ func _render(buf: PackedFloat32Array, n: Array, from: int, to: int) -> void:
 				v = _sine((50.0 * t + 2.4 * (1.0 - exp(-30.0 * t)))) * exp(-7.0 * t) * minf(1.0, (secs - t) * 100.0)
 			"hat":
 				v = _noise() * exp(-60.0 * t)
+			"drone":
+				var env3 := minf(1.0, t / 3.0) * minf(1.0, (secs - t) / 2.5)
+				v = (_sine(f * t) + 0.35 * _sine(2.0 * f * t + 0.5 * _sine(0.07 * t)) + 0.2 * _sine(3.0 * f * t)) * env3
+			"wind":
+				_wind += (_noise() - _wind) * 0.02
+				var env4 := minf(1.0, t / 3.0) * minf(1.0, (secs - t) / 2.5)
+				v = _wind * 4.0 * (0.6 + 0.4 * _sine(0.11 * t)) * env4
 			"snare":
 				v = (_noise() * 0.8 * exp(-18.0 * t) + _sine(185.0 * t) * 0.5 * exp(-25.0 * t)) * minf(1.0, (secs - t) * 100.0)
 		var at := (start + i) % _len

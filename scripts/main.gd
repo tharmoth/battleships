@@ -916,6 +916,7 @@ func _after_step() -> void:
 		sfx.play("alarm", -6.0, 1.2, 1.0)
 	was_critical = critical
 	music.intensity = _threat(s)
+	music.depth = clampf((SimWorld.tier_at(s.pos) - 1.8) / 2.5, 0.0, 1.0) if s != null and not world.arena else 0.0
 	_band_warning(s)
 	# The shipyard's goal line counts down to the next Dreadnought.
 	if frames % 30 == 0 and goals != null and world.players[me].state == "docked":
