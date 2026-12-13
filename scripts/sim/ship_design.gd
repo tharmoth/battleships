@@ -39,6 +39,7 @@ static func copy(cells: Dictionary) -> Dictionary:
 ## The design every new captain starts with.
 static func starter() -> Dictionary:
 	return from_array([
+		[0, -1, "hull"],
 		[0, 0, "bridge"],
 		[-1, 0, "cannon"], [1, 0, "cannon"],
 		[0, 1, "reactor"],
@@ -69,13 +70,19 @@ static func find_bridge(cells: Dictionary) -> Variant:
 	return null
 
 
-## Cells reachable from `start` through 4-neighbours.
-static func connected(cells: Dictionary, start: Vector2i) -> Dictionary:
+## Corners count too once a ship is built: damaged hulls hang on by a weld.
+const NEIGHBOURS8 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+	Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
+
+
+## Cells reachable from `start` through 4-neighbours (or 8 with `corners`).
+static func connected(cells: Dictionary, start: Vector2i, corners := false) -> Dictionary:
 	var seen := {start: true}
 	var stack: Array[Vector2i] = [start]
+	var dirs: Array = NEIGHBOURS8 if corners else NEIGHBOURS
 	while not stack.is_empty():
 		var c: Vector2i = stack.pop_back()
-		for n in NEIGHBOURS:
+		for n in dirs:
 			var m: Vector2i = c + n
 			if cells.has(m) and not seen.has(m):
 				seen[m] = true

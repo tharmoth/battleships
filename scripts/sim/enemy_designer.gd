@@ -14,6 +14,49 @@ const TIER_PARTS := [
 ]
 
 
+## The Dreadnought, drawn by hand: bow at the top, one character per cell.
+const DREADNOUGHT := [
+	".....ALA.....",
+	"....AAHAA....",
+	"...AHHPHHA...",
+	"..AHMHHHMHA..",
+	".AHCHSRSHCHA.",
+	"AHAHRTBTRHAHA",
+	"AHHQRGRGRQHHA",
+	"FHAHHSTSHHAHF",
+	"PHHHHRRRHHHHP",
+	".AHHHHGHHHHA.",
+	"..HEHHHHHEH..",
+	"..F.HEHEH.F..",
+	"....E.E.E....",
+]
+const GLYPHS := {"A": "armor", "B": "bridge", "H": "hull", "E": "engine", "G": "gyro",
+	"R": "reactor", "T": "battery", "C": "cannon", "L": "laser", "M": "missile",
+	"F": "flak", "P": "pdc", "S": "shield", "X": "tractor", "Q": "repair"}
+
+
+## Turns rows of glyphs into a design, centred on the bridge.
+static func from_rows(rows: Array) -> Dictionary:
+	var cells := {}
+	var bridge := Vector2i.ZERO
+	for y in rows.size():
+		var row: String = rows[y]
+		for x in row.length():
+			var ch := row[x]
+			if GLYPHS.has(ch):
+				cells[Vector2i(x, y)] = GLYPHS[ch]
+				if ch == "B":
+					bridge = Vector2i(x, y)
+	var out := {}
+	for c in cells:
+		out[c - bridge] = cells[c]
+	return out
+
+
+static func dreadnought() -> Dictionary:
+	return from_rows(DREADNOUGHT)
+
+
 static func parts_for_tier(tier: float) -> Array:
 	var out: Array = []
 	for i in TIER_PARTS.size():

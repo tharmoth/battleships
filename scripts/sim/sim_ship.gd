@@ -32,6 +32,8 @@ var energy: float = 0.0
 var shield: float = 0.0
 ## Seconds until the shield starts recharging after a hit.
 var shield_wait: float = 0.0
+## Seconds since this ship was last hit.
+var calm: float = 0.0
 
 ## Control for this tick: set by the player's input or the AI.
 var thrust: float = 0.0

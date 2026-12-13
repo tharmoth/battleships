@@ -1,0 +1,191 @@
+## A computer captain that plays the whole loop: refit, launch, hunt, salvage, go home.
+## Used by the headless playtest tool, the tests and the game's --bot flag.
+## It reads the world like a player would and returns inputs and actions; it never
+## changes the world itself.
+class_name BotPilot
+extends RefCounted
+
+var player: int = 0
+var mode := "hunt"
+var explore_dir := Vector2(1, -0.4).normalized()
+var last_refit := ""
+## How bold the bot is: the cargo it carries before heading home.
+var cargo_goal := 60
+
+
+func _init(p: int = 0) -> void:
+	player = p
+
+
+## Returns [input Dictionary, actions Array] for this tick.
+func think(w: SimWorld) -> Array:
+	var pl: Dictionary = w.players[player]
+	var actions: Array = []
+	if pl.state == "docked":
+		var d := refit(w)
+		actions.append({"type": "launch", "player": player, "design": ShipDesign.to_array(d)})
+		mode = "hunt"
+		explore_dir = VMath.rotate(explore_dir, 0.9)
+		return [{}, actions]
+	var s := w.player_ship(player)
+	if s == null:
+		return [{}, actions]
+	var full: Dictionary = pl.design
+	var worth := ShipDesign.cost(full)
+	cargo_goal = 40 + int(worth * 0.4)
+	if s.cells.size() < full.size() * 0.7:
+		mode = "home"
+	if ShipDesign.count(s.design(), "engine") == 0 and s.pos.length() > 2500.0:
+		actions.append({"type": "eject", "player": player})
+		return [{}, actions]
+	if s.hp_fraction() < 0.45 or s.scrap >= cargo_goal:
+		mode = "home"
+	var inp := {"aim": s.pos + s.f * 200.0}
+	if mode == "home":
+		var to := -s.pos
+		inp["move"] = to.normalized()
+		inp["boost"] = s.energy > s.stats.cap * 0.5
+		var threat := _nearest_enemy(w, s, 700.0)
+		if threat != null:
+			inp["aim"] = threat.pos + threat.vel * 0.3
+			inp["fire"] = true
+		if s.pos.length() < SimWorld.DOCK_RADIUS * 0.8:
+			actions.append({"type": "dock", "player": player})
+		return [inp, actions]
+	var e := _nearest_enemy(w, s, 1600.0)
+	# Don't chase into water deeper than the ship can handle.
+	var max_tier := float(worth) / 70.0
+	if e != null and SimWorld.tier_at(e.pos) > max_tier and (e.pos - s.pos).length() > 500.0:
+		e = null
+	var boss := w.get_ship(w.boss_id)
+	if boss != null and (boss.pos - s.pos).length() < 1400.0:
+		e = boss
+	var pick := _nearest_pickup(w, s, 600.0)
+	if e != null and (pick == null or (e.pos - s.pos).length() < 650.0):
+		var to := e.pos - s.pos
+		var d := to.length()
+		var dir := to / maxf(d, 1.0)
+		var keep := 520.0 if e.kind == "boss" else 380.0
+		if d > keep + 60.0:
+			inp["move"] = dir
+		elif d < keep - 140.0:
+			inp["move"] = (-dir + VMath.right_of(dir)).normalized()
+		else:
+			inp["move"] = VMath.right_of(dir)
+		inp["aim"] = e.pos + (e.vel - s.vel) * (d / 760.0)
+		inp["fire"] = d < 680.0
+	elif pick != null:
+		inp["move"] = (pick.pos - s.pos).normalized()
+	else:
+		# Explore outward, but only as far as the ship is strong.
+		var reach := SimWorld.SAFE_RADIUS + max_tier * SimWorld.TIER_DIST
+		var here := s.pos.length()
+		var out := explore_dir
+		if s.value() >= 700 and not w.boss_defeated:
+			out = (w.boss_pos - s.pos).normalized()
+			reach = 99999.0
+		if here > reach:
+			out = (-s.pos.normalized() + VMath.right_of(s.pos.normalized())).normalized()
+		inp["move"] = (out + VMath.right_of(s.pos.normalized()) * 0.3).normalized()
+	return [inp, actions]
+
+
+func _nearest_enemy(w: SimWorld, s: SimShip, r: float) -> SimShip:
+	var best: SimShip = null
+	var bd := r * r
+	for o in w.ships:
+		if o.team == 1 and o.alive:
+			var d := (o.pos - s.pos).length_squared()
+			if d < bd:
+				bd = d
+				best = o
+	return best
+
+
+func _nearest_pickup(w: SimWorld, s: SimShip, r: float) -> SimPickup:
+	var best: SimPickup = null
+	var bd := r * r
+	for p in w.pickups:
+		var d := (p.pos - s.pos).length_squared()
+		if d < bd:
+			bd = d
+			best = p
+	return best
+
+
+# ---------------------------------------------------------------- refitting
+
+const CANDIDATES := ["cannon", "reactor", "engine", "armor", "hull", "laser", "missile",
+	"shield", "flak", "pdc", "battery", "gyro", "repair"]
+
+
+## A rough number for how good a design is in a fight.
+static func score(d: Dictionary) -> float:
+	var st := ShipDesign.stats(d)
+	var use: float = st.upkeep + st.engine_drain * 0.6
+	var eff := 1.0 if use <= 0.0 else clampf((st.gen * 1.25 + st.cap * 0.02) / use, 0.0, 1.0)
+	var hp: float = st.hp + st.shield * 1.5
+	var mob := clampf(st.top_speed / 300.0, 0.25, 1.0) * clampf(st.turn / 1.6, 0.5, 1.0)
+	# Reactors and the bridge on the outside of the hull get shot first.
+	var exposed := 0.0
+	for c in d:
+		var id: String = d[c]
+		if id == "reactor" or id == "bridge":
+			for n in ShipDesign.NEIGHBOURS:
+				if not d.has(c + n):
+					exposed += 1.0 if id == "reactor" else 2.0
+	return st.dps * eff * sqrt(hp) * mob * maxf(0.3, 1.0 - exposed * 0.03)
+
+
+## Greedily adds the part that improves the score most per scrap, until the bank runs dry.
+func refit(w: SimWorld) -> Dictionary:
+	var d: Dictionary = w.players[player].design.duplicate()
+	var budget: int = w.bank
+	var guard := 0
+	while guard < 40:
+		guard += 1
+		var base := score(d)
+		var best_gain := 0.0
+		var best: Dictionary = {}
+		var best_cost := 0
+		for part in CANDIDATES:
+			if not (part in w.unlocks):
+				continue
+			var cost := int(Parts.get_def(part).cost)
+			for c in _frontier(d):
+				var n := 1 if c.x == 0 else 2
+				if cost * n > budget:
+					continue
+				var nd := d.duplicate()
+				nd[c] = part
+				if c.x != 0:
+					nd[ShipDesign.mirrored(c)] = part
+				if nd.size() > ShipDesign.MAX_CELLS or not ShipDesign.errors(nd, w.unlocks).is_empty():
+					continue
+				# Compact ships hold together better than long spines.
+				var gain := (score(nd) - base) / float(cost * n) / (1.0 + 0.25 * Vector2(c).length())
+				if gain > best_gain:
+					best_gain = gain
+					best = nd
+					best_cost = cost * n
+		if best.is_empty():
+			break
+		d = best
+		budget -= best_cost
+	last_refit = "%d parts, %d spent" % [d.size(), w.bank - budget]
+	return d
+
+
+func _frontier(d: Dictionary) -> Array:
+	var out: Array = []
+	var seen := {}
+	for c in d:
+		for n in ShipDesign.NEIGHBOURS:
+			var m: Vector2i = c + n
+			if m.x < 0 or seen.has(m) or d.has(m):
+				continue
+			if absi(m.x) > ShipDesign.HALF or absi(m.y) > ShipDesign.HALF:
+				continue
+			seen[m] = true
+			out.append(m)
+	return out

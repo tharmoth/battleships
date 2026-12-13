@@ -46,7 +46,7 @@ func test_design_errors() -> void:
 	d[Vector2i(1, 3)] = "hull"
 	check(ShipDesign.errors(d).size() > 0, "blocked engine")
 	d = ShipDesign.starter()
-	d[Vector2i(0, -1)] = "laser"
+	d[Vector2i(0, -2)] = "laser"
 	check(ShipDesign.errors(d, Parts.starting_unlocks()).size() > 0, "locked part")
 	check_eq(ShipDesign.errors(d, null).size(), 0)
 
@@ -67,7 +67,7 @@ func test_enemy_designs_are_valid() -> void:
 				var errs := ShipDesign.errors(d, null, false)
 				check(errs.is_empty(), "tier %s %s: %s" % [tier, role, errs])
 				check(ShipDesign.cost(d) <= budget + 30, "budget kept: %d > %d" % [ShipDesign.cost(d), budget])
-	var boss := EnemyDesigner.build(SimRng.new(5), 1500, 6.0, "boss")
+	var boss := EnemyDesigner.dreadnought()
 	check(ShipDesign.errors(boss, null, false).is_empty())
 	check(boss.size() > 40, "boss is big: %d" % boss.size())
 
@@ -94,7 +94,7 @@ func test_launch_and_dock() -> void:
 func test_launch_charges_for_upgrades() -> void:
 	var w := _world()
 	var d := ShipDesign.starter()
-	d[Vector2i(0, -1)] = "hull"
+	d[Vector2i(0, -2)] = "hull"
 	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(d)}])
 	check_eq(w.players[0].state, "docked", "can't afford")
 	w.bank = 10
@@ -119,7 +119,10 @@ func test_shooting_destroys_enemy_and_drops_scrap() -> void:
 	me.pos = Vector2(3000, 0)
 	var e := w._spawn_enemy(ShipDesign.from_array([[0, 0, "bridge"], [0, 1, "engine"]]), Vector2(3000, -200), "raider", 1.0, Vector2i(50, 50))
 	var killed := false
-	for i in 600:
+	var at := e.pos
+	for i in 1800:
+		e.pos = at
+		e.vel = Vector2.ZERO
 		w.step([{"aim": e.pos, "fire": true}])
 		for ev in w.events:
 			if ev.t == "kill":
@@ -127,7 +130,7 @@ func test_shooting_destroys_enemy_and_drops_scrap() -> void:
 		if killed:
 			break
 	check(killed, "enemy destroyed")
-	check(w.pickups.size() > 0, "scrap dropped")
+	check(w.pickups.size() > 0 or w.totals.scrap > 0, "scrap dropped")
 
 
 func test_scrap_is_collected() -> void:

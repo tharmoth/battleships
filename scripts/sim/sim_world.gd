@@ -16,10 +16,17 @@ const STATION_GUN_RANGE := 820.0
 ## Every TIER_DIST units beyond the safe zone the enemies get one tier tougher.
 const TIER_DIST := 1700.0
 const BOSS_DIST := 9000.0
+const BOSS_PLATING := 1.35
 const DESPAWN_DIST := 4200.0
 const RESPAWN_TIME := 3.0
 const SECTOR_RESPAWN := 75.0
 const PICKUP_RADIUS := 140.0
+## Share of a part's cost dropped as scrap when it is shot away, or falls off whole.
+const DROP_DESTROYED := 0.12
+const DROP_DETACHED := 0.3
+## Seconds without being hit before the crew starts patching the hull, and how fast.
+const CALM_TIME := 6.0
+const SELF_REPAIR := 3.0
 
 var seed_value: int = 1
 var tick: int = 0
@@ -139,6 +146,13 @@ func _apply_action(a: Dictionary) -> void:
 			pl.ship_id = s.id
 			pl.state = "flying"
 			events.append({"t": "launch", "player": p, "ship": s.id, "spent": diff})
+		"eject":
+			# Abandon ship: the escape pod flies home, the wreck stays behind.
+			var s := player_ship(p)
+			if s != null and pl.state == "flying":
+				var b = s.bridge_cell()
+				if b != null:
+					_destroy_cell(s, b, -1)
 		"dock":
 			var s := player_ship(p)
 			if s == null or pl.state != "flying":
@@ -226,8 +240,12 @@ func _step_ship(s: SimShip) -> void:
 			var add := minf(smax * 0.18 * DT, smax - s.shield)
 			s.shield += add
 			s.energy -= add * 0.6
-	# Repair bays mend the most damaged part, a little at a time.
+	# Repair bays mend the most damaged part, a little at a time. Out of combat the
+	# crew patches the hull too (but only enough to limp home, not to rebuild).
+	s.calm += DT
 	var rep: float = st.repair
+	if s.calm > CALM_TIME:
+		rep += SELF_REPAIR
 	if rep > 0.0 and tick % 15 == 0 and s.energy > 4.0:
 		var worst = null
 		var wr := 1.0
@@ -307,7 +325,7 @@ func _ship_weapons(s: SimShip) -> void:
 			var at := target.pos
 			if speed > 0.0 and w.kind != "missile":
 				at = VMath.lead(wp, target.pos, target.vel - s.vel * 0.5, speed)
-			var err: float = maxf(0.0, 0.1 - s.tier * 0.015)
+			var err: float = maxf(0.02, 0.2 - s.tier * 0.04)
 			desired = VMath.rotate_small((at - wp).normalized(), err * (rng.rand_float() - 0.5) * 2.0)
 			want_fire = s.fire and (target.pos - wp).length() < rng_w + target.radius
 		var turn_step: float = float(w.get("turn", 4.0)) * DT
@@ -561,12 +579,13 @@ func _damage_cell(o: SimShip, c: Vector2i, dmg: float, kind: String, source: int
 		if dmg <= 0.0:
 			return
 	o.shield_wait = 2.5
+	o.calm = 0.0
 	var cell: Dictionary = o.cells[c]
 	var armor: float = Parts.get_def(cell.id).get("armor", 0.0)
 	if armor > 0.0:
 		dmg *= (1.0 - armor) if (kind == "cannon" or kind == "flak" or kind == "pdc") else (1.0 - armor * 0.5)
 	cell.hp = float(cell.hp) - dmg
-	events.append({"t": "hit", "pos": at, "ship": o.id, "dmg": dmg, "team": o.team})
+	events.append({"t": "hit", "pos": at, "ship": o.id, "dmg": dmg, "team": o.team, "kind": kind, "part": cell.id})
 	if cell.hp <= 0.0:
 		_destroy_cell(o, c, source)
 
@@ -580,7 +599,7 @@ func _destroy_cell(o: SimShip, c: Vector2i, source: int) -> void:
 	var d := Parts.get_def(part)
 	events.append({"t": "explode", "pos": wp, "size": 1.0 if part != "reactor" else 2.2, "team": o.team, "part": part})
 	if o.team == 1:
-		_drop_scrap(wp, o.vel, int(float(d.cost) * 0.25) + 1)
+		_drop_scrap(wp, o.vel, int(float(d.cost) * DROP_DESTROYED + rng.rand_float()))
 	if d.has("explode"):
 		var ex: Array = d.explode
 		pending_blasts.append([wp, float(ex[0]), float(ex[1]), -1, source])
@@ -598,7 +617,7 @@ func _structure() -> void:
 		if b == null:
 			dead.append(s)
 			continue
-		var conn := ShipDesign.connected(s.design(), b)
+		var conn := ShipDesign.connected(s.design(), b, true)
 		if conn.size() != s.cells.size():
 			var keys := s.cells.keys()
 			for c in keys:
@@ -608,7 +627,7 @@ func _structure() -> void:
 					s.cells.erase(c)
 					events.append({"t": "explode", "pos": wp, "size": 0.7, "team": s.team, "part": part})
 					if s.team == 1:
-						_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * 0.6))
+						_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * DROP_DETACHED))
 		s.recompute()
 	for s in dead:
 		_kill(s)
@@ -621,7 +640,7 @@ func _kill(s: SimShip) -> void:
 		var part: String = s.cells[c].id
 		events.append({"t": "explode", "pos": wp, "size": 0.8, "team": s.team, "part": part})
 		if s.team == 1:
-			_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * 0.6))
+			_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * DROP_DETACHED))
 	events.append({"t": "explode", "pos": s.pos, "size": 2.5 + s.radius / 60.0, "team": s.team})
 	if s.scrap > 0:
 		_drop_scrap(s.pos, s.vel, s.scrap)
@@ -776,7 +795,8 @@ func _ai(s: SimShip) -> void:
 		tgt = null
 		ai["target"] = -1
 	if (tick + s.id) % 20 == 0:
-		var aggro: float = 820.0 + s.tier * 40.0
+		# Ships in the low-danger band near home only fight when crowded or shot.
+		var aggro: float = 650.0 + s.tier * 60.0 if s.tier >= 1.0 else 320.0
 		if s.kind == "boss":
 			aggro = 1400.0
 		var best: SimShip = null
@@ -906,6 +926,9 @@ func _ensure_sector(sc: Vector2i) -> void:
 	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
 	if center.length() < SAFE_RADIUS + 600.0:
 		return
+	# The Dreadnought's waters hold only the Dreadnought and its escort.
+	if not boss_defeated and (center - boss_pos).length() < 2700.0:
+		return
 	var sec: Dictionary = sectors.get(sc, {"state": "idle", "visits": 0, "ids": [], "until": 0})
 	sectors[sc] = sec
 	if sec.state == "active":
@@ -919,39 +942,40 @@ func _ensure_sector(sc: Vector2i) -> void:
 	var tier := tier_at(center)
 	var n := 1 + srng.range_i(0, 1 + int(tier / 2.0))
 	if tier < 1.5:
-		n = 1 if srng.chance(0.7) else 2
-	n = mini(n, 4)
-	# Some sectors are empty space.
-	if srng.chance(0.18):
+		n = 1 if srng.chance(0.8) else 2
+	n = mini(n, 3)
+	# Some sectors are empty space (more of them near home).
+	if srng.chance(0.3 if tier >= 1.5 else 0.45):
 		n = 0
 	sec.ids = []
 	for i in n:
 		var role := "hauler" if srng.chance(0.12) else "raider"
-		var budget := int((40.0 + tier * 45.0) * srng.range_f(0.8, 1.2))
+		var budget := int((25.0 + tier * 35.0 + tier * tier * 6.0) * srng.range_f(0.85, 1.15))
 		if role == "hauler":
 			budget = int(budget * 0.8)
 		var design := EnemyDesigner.build(srng, budget, tier, role)
 		var at := center + Vector2(srng.range_f(-550.0, 550.0), srng.range_f(-550.0, 550.0))
 		var s := _spawn_enemy(design, at, role, tier, sc)
 		if role == "hauler":
-			s.scrap = int(25.0 + tier * 18.0)
-		s.blueprint = _pick_blueprint(srng, design, tier, 0.75 if role == "hauler" else 0.4)
+			s.scrap = int(15.0 + tier * 12.0)
+		s.blueprint = _pick_blueprint(srng, design, tier, role)
 		sec.ids.append(s.id)
 	sec.state = "active" if n > 0 else "cleared"
 	sec.until = tick + int(SECTOR_RESPAWN * TICK_RATE)
 
 
 ## A part the crew hasn't unlocked yet that this ship could carry plans for.
-func _pick_blueprint(srng: SimRng, design: Dictionary, tier: float, p: float) -> String:
-	if not srng.chance(p):
+## Raiders carry plans for parts they are built from; haulers carry plans in their holds.
+func _pick_blueprint(srng: SimRng, design: Dictionary, tier: float, role: String) -> String:
+	if not srng.chance(0.6 if role == "hauler" else 0.3):
 		return ""
 	var options: Array = []
 	for c in design:
 		var id: String = design[c]
 		if id in Parts.ORDER and not (id in unlocks) and not (id in options):
 			options.append(id)
-	if options.is_empty():
-		for id in EnemyDesigner.parts_for_tier(tier + 1.0):
+	if options.is_empty() and (role == "hauler" or srng.chance(0.4)):
+		for id in EnemyDesigner.parts_for_tier(tier + (0.5 if role == "hauler" else 0.0)):
 			if id in Parts.ORDER and not (id in unlocks):
 				options.append(id)
 	if options.is_empty():
@@ -961,15 +985,20 @@ func _pick_blueprint(srng: SimRng, design: Dictionary, tier: float, p: float) ->
 
 func _spawn_boss() -> void:
 	var srng := SimRng.new(SimRng.hash3(seed_value, 777, 777))
-	var design := EnemyDesigner.build(srng, 1500, 6.0, "boss")
-	var s := _spawn_enemy(design, boss_pos, "boss", 6.0, Vector2i(999999, 999999))
+	var s := _spawn_enemy(EnemyDesigner.dreadnought(), boss_pos, "boss", 6.0, Vector2i(999999, 999999))
 	s.name = "Dreadnought"
-	s.ai.pref = 380.0
-	s.scrap = 400
+	# Capital-ship plating: every part is much tougher than its small-ship version.
+	for c in s.cells:
+		s.cells[c].hp = float(s.cells[c].hp) * BOSS_PLATING
+		s.cells[c].max = float(s.cells[c].max) * BOSS_PLATING
+	s.ai.pref = 420.0
+	s.scrap = 500
+	# Big guns are slow to track: aim like a mid-tier crew.
+	s.tier = 3.0
 	boss_id = s.id
 	for i in 2:
-		var ed := EnemyDesigner.build(srng, 360, 5.0, "raider")
-		var e := _spawn_enemy(ed, boss_pos + Vector2(-300.0 + 600.0 * i, 250.0), "escort", 5.0, Vector2i(999999, 999999))
+		var ed := EnemyDesigner.build(srng, 160, 3.0, "raider")
+		var e := _spawn_enemy(ed, boss_pos + Vector2(-320.0 + 640.0 * i, 260.0), "escort", 4.0, Vector2i(999999, 999999))
 		e.home = boss_pos
 	events.append({"t": "boss", "pos": boss_pos})
 

@@ -29,9 +29,9 @@ const CELL := 24.0
 
 const DEFS := {
 	"bridge": {
-		"name": "Bridge", "cost": 0, "mass": 3.0, "hp": 40, "gen": 4.0, "cap": 30.0, "torque": 6.0,
+		"name": "Bridge", "cost": 0, "mass": 3.0, "hp": 100, "armor": 0.4, "gen": 4.0, "cap": 30.0, "torque": 6.0, "thrust": 900.0,
 		"color": Color(0.35, 0.85, 1.0), "start": true,
-		"desc": "Command. Exactly one per ship. Lose it and the ship is lost.",
+		"desc": "Command, light armour and weak thrusters to limp home on. Exactly one per ship. Lose it and the ship is lost: bury it deep.",
 	},
 	"hull": {
 		"name": "Hull", "cost": 5, "mass": 1.2, "hp": 22,
@@ -54,7 +54,7 @@ const DEFS := {
 		"desc": "Turns the ship faster.",
 	},
 	"reactor": {
-		"name": "Reactor", "cost": 24, "mass": 3.0, "hp": 18, "gen": 9.0, "explode": [70.0, 30.0],
+		"name": "Reactor", "cost": 24, "mass": 3.0, "hp": 30, "gen": 9.0, "explode": [50.0, 16.0],
 		"color": Color(0.4, 1.0, 0.6), "start": true,
 		"desc": "Generates energy for guns and engines. Explodes when destroyed.",
 	},
@@ -78,8 +78,8 @@ const DEFS := {
 	},
 	"missile": {
 		"name": "Missile Rack", "cost": 38, "mass": 2.8, "hp": 16,
-		"weapon": {"kind": "missile", "cooldown": 2.4, "damage": 22.0, "speed": 330.0, "ttl": 3.6,
-			"energy": 4.0, "range": 760.0, "turn": 3.0, "splash": 46.0},
+		"weapon": {"kind": "missile", "cooldown": 2.4, "damage": 12.0, "speed": 330.0, "ttl": 3.6,
+			"energy": 4.0, "range": 760.0, "turn": 3.0, "splash": 38.0},
 		"color": Color(0.9, 0.45, 1.0), "start": false,
 		"desc": "Homing missiles with splash damage. Point defence can shoot them down.",
 	},
