@@ -16,6 +16,8 @@ var pending_actions: Array = []
 var tank_controls := false
 var muted := false
 var music_on := true
+## 0 relaxed, 1 normal, 2 hard (applies to every campaign you host).
+var difficulty := 1
 
 var starfield: Starfield
 var view: WorldView
@@ -71,6 +73,7 @@ func _ready() -> void:
 	menu.quit_to_title.connect(_quit_to_title)
 	menu.controls_toggled.connect(_toggle_controls)
 	menu.sound_toggled.connect(_cycle_sound)
+	menu.difficulty_toggled.connect(_cycle_difficulty)
 	menu.online_pressed.connect(func():
 		menu.hide()
 		online_panel.open(relay_url))
@@ -86,6 +89,7 @@ func _ready() -> void:
 	online_panel.start_requested.connect(_start_online)
 	menu.set_controls_label(_controls_text())
 	menu.set_sound_label(_sound_text())
+	menu.set_difficulty_label(_difficulty_text())
 	sfx = Sfx.new()
 	add_child(sfx)
 	sfx.muted = muted
@@ -293,6 +297,7 @@ func _start(resume: bool) -> void:
 	me = world.add_player("Captain")
 	if resume:
 		world.load_profile(prof)
+	world.difficulty = difficulty
 	net = null
 	_enter_game(prof, resume)
 
@@ -302,17 +307,20 @@ func _start_online(session: NetSession) -> void:
 	online_panel.session = null
 	online_panel.hide()
 	var prof := {}
+	var resume := false
 	if session.is_host():
 		prof = _read_save()
 		var world_seed := int(prof.get("seed", 0))
 		if world_seed == 0:
 			world_seed = int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
 			prof = {}
+		resume = not prof.is_empty()
+		prof["difficulty"] = difficulty
 		session.start(world_seed, prof)
 	net = session
 	world = session.world
 	me = session.player_index()
-	_enter_game(prof, not prof.is_empty())
+	_enter_game(prof, resume)
 	hud.message("Online with %d captains. Room %s." % [session.order.size(), session.code], UiTheme.ACCENT, 6.0)
 
 
@@ -400,6 +408,22 @@ func _cycle_sound() -> void:
 	music.muted = muted or not music_on
 	menu.set_sound_label(_sound_text())
 	_save_settings()
+
+
+func _cycle_difficulty() -> void:
+	if net != null:
+		hud.message("Difficulty is set by the host when the online game starts.", UiTheme.MUTED)
+		return
+	difficulty = (difficulty + 1) % 3
+	if mode == Mode.PLAYING:
+		world.difficulty = difficulty
+		_save()
+	menu.set_difficulty_label(_difficulty_text())
+	_save_settings()
+
+
+func _difficulty_text() -> String:
+	return "Difficulty: " + ["Relaxed (enemies hit softer)", "Normal", "Hard (enemies hit harder)"][difficulty]
 
 
 func _sound_text() -> String:
@@ -583,7 +607,7 @@ func _read_save() -> Dictionary:
 func _save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "music": music_on, "relay": relay_url}))
+		f.store_string(JSON.stringify({"tank": tank_controls, "muted": muted, "music": music_on, "difficulty": difficulty, "relay": relay_url}))
 
 
 func _load_settings() -> void:
@@ -595,4 +619,5 @@ func _load_settings() -> void:
 		tank_controls = bool(data.get("tank", false))
 		muted = bool(data.get("muted", false))
 		music_on = bool(data.get("music", true))
+		difficulty = clampi(int(data.get("difficulty", 1)), 0, 2)
 		relay_url = str(data.get("relay", relay_url))

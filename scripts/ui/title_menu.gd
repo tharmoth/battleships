@@ -9,6 +9,7 @@ signal quit_to_title
 signal controls_toggled
 signal online_pressed
 signal sound_toggled
+signal difficulty_toggled
 
 var buttons: VBoxContainer
 var title: Label
@@ -21,6 +22,7 @@ var online := false
 var has_save := false
 var controls_label := "Controls: Twin-stick"
 var sound_label := "Sound: music and effects"
+var difficulty_label := "Difficulty: Normal"
 
 
 func _ready() -> void:
@@ -39,7 +41,7 @@ func _ready() -> void:
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(subtitle)
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 200)
+	spacer.custom_minimum_size = Vector2(0, 170)
 	v.add_child(spacer)
 	buttons = VBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 8)
@@ -70,6 +72,12 @@ func show_pause(is_online := false) -> void:
 	show()
 
 
+func set_difficulty_label(text: String) -> void:
+	difficulty_label = text
+	if visible:
+		_rebuild()
+
+
 func set_sound_label(text: String) -> void:
 	sound_label = text
 	if visible:
@@ -87,8 +95,9 @@ func _rebuild() -> void:
 		c.queue_free()
 	if paused_mode:
 		buttons.add_child(_big("Resume", func(): resume_pressed.emit()))
-		buttons.add_child(_big(controls_label, func(): controls_toggled.emit()))
-		buttons.add_child(_big(sound_label, func(): sound_toggled.emit()))
+		buttons.add_child(_small(controls_label, func(): controls_toggled.emit()))
+		buttons.add_child(_small(sound_label, func(): sound_toggled.emit()))
+		buttons.add_child(_small(difficulty_label, func(): difficulty_toggled.emit()))
 		buttons.add_child(_big("Leave game" if online else "Save and quit to title", func(): quit_to_title.emit()))
 		footer.text = "Twin-stick: WASD moves the way you press, the ship turns to follow.\nClassic: W/S thrust, A/D turn.\nEither way: mouse aims, left click fires, Shift boosts, E docks, wheel zooms."
 	else:
@@ -96,9 +105,17 @@ func _rebuild() -> void:
 			buttons.add_child(_big("Continue campaign  [C]", func(): continue_pressed.emit()))
 		buttons.add_child(_big("New campaign  [N]", func(): new_game_pressed.emit()))
 		buttons.add_child(_big("Online co-op  [O]", func(): online_pressed.emit()))
-		buttons.add_child(_big(controls_label, func(): controls_toggled.emit()))
-		buttons.add_child(_big(sound_label, func(): sound_toggled.emit()))
+		buttons.add_child(_small(controls_label, func(): controls_toggled.emit()))
+		buttons.add_child(_small(sound_label, func(): sound_toggled.emit()))
+		buttons.add_child(_small(difficulty_label, func(): difficulty_toggled.emit()))
 		footer.text = "WASD fly · Mouse aim · Click fire · Shift boost · E dock · Esc pause\nA Dreadnought waits in the dark. Build a ship that can kill it."
+
+
+## Settings: quieter than the main actions.
+func _small(text: String, cb: Callable) -> Button:
+	var b := UiTheme.button(text, cb, 15)
+	b.custom_minimum_size = Vector2(0, 32)
+	return b
 
 
 func _big(text: String, cb: Callable) -> Button:

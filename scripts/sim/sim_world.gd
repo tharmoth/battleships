@@ -62,6 +62,10 @@ var next_id: int = 1
 var station_cd: float = 0.0
 var totals := {"scrap": 0, "kills": 0, "deaths": 0, "blueprints": 0}
 var pending_blasts: Array = []
+## 0 relaxed, 1 normal, 2 hard: scales the damage captains take and enemy aim.
+var difficulty: int = 1
+const DIFF_DAMAGE := [0.55, 1.0, 1.35]
+const DIFF_AIM := [1.6, 1.0, 0.7]
 
 
 func _init(world_seed: int = 1) -> void:
@@ -343,7 +347,7 @@ func _ship_weapons(s: SimShip) -> void:
 			var at := target.pos
 			if speed > 0.0 and w.kind != "missile":
 				at = VMath.lead(wp, target.pos, target.vel - s.vel * 0.5, speed)
-			var err: float = maxf(0.02, 0.2 - s.tier * 0.04)
+			var err: float = maxf(0.02, 0.2 - s.tier * 0.04) * DIFF_AIM[clampi(difficulty, 0, 2)]
 			desired = VMath.rotate_small((at - wp).normalized(), err * (rng.rand_float() - 0.5) * 2.0)
 			want_fire = s.fire and (target.pos - wp).length() < rng_w + target.radius
 		var turn_step: float = float(w.get("turn", 4.0)) * DT
@@ -614,6 +618,8 @@ func _damage_cell(o: SimShip, c: Vector2i, dmg: float, kind: String, source: int
 	if not o.cells.has(c):
 		return
 	o.last_hit_by = source
+	if o.team == 0:
+		dmg *= DIFF_DAMAGE[clampi(difficulty, 0, 2)]
 	if o.team == 1 and o.ai.get("target", -1) == -1:
 		var src := get_ship(source)
 		if src != null and src.team == 0:
@@ -1101,7 +1107,7 @@ func profile() -> Dictionary:
 	for pl in players:
 		designs.append(ShipDesign.to_array(pl.design))
 	return {"seed": seed_value, "bank": bank, "unlocks": unlocks.duplicate(),
-		"boss_defeated": boss_defeated, "designs": designs, "totals": totals.duplicate()}
+		"boss_defeated": boss_defeated, "designs": designs, "totals": totals.duplicate(), "difficulty": difficulty}
 
 
 func load_profile(p: Dictionary) -> void:
@@ -1112,6 +1118,7 @@ func load_profile(p: Dictionary) -> void:
 		if Parts.DEFS.has(str(id)) and not (str(id) in unlocks):
 			unlocks.append(str(id))
 	boss_defeated = bool(p.get("boss_defeated", false))
+	difficulty = clampi(int(p.get("difficulty", 1)), 0, 2)
 	var designs: Array = p.get("designs", [])
 	for i in mini(designs.size(), players.size()):
 		var d := ShipDesign.from_array(designs[i])
@@ -1128,6 +1135,7 @@ func state_hash() -> String:
 	buf.append(float(tick))
 	buf.append(float(bank))
 	buf.append(float(next_id))
+	buf.append(float(difficulty))
 	for s in ships:
 		buf.append(float(s.id))
 		buf.append(s.pos.x)

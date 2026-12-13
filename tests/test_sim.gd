@@ -291,3 +291,17 @@ func test_derelicts_drift_harmlessly() -> void:
 		w._step_ship(found)
 	check_eq(w.shots.size(), 0, "derelicts never fire")
 	check_eq(found.energy, e0, "nothing aboard works")
+
+
+func test_difficulty_scales_damage_to_captains() -> void:
+	var hp := []
+	for diff in [0, 1, 2]:
+		var w := _world()
+		w.difficulty = diff
+		w.step([], [{"type": "launch", "player": 0, "design": []}])
+		var me := w.player_ship(0)
+		var c := Vector2i(0, -1)
+		var before: float = me.cells[c].hp
+		w._damage_cell(me, c, 10.0, "laser", -1, me.pos)
+		hp.append(before - float(me.cells[c].hp))
+	check(hp[0] < hp[1] and hp[1] < hp[2], "relaxed < normal < hard: %s" % [hp])
