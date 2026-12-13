@@ -228,6 +228,11 @@ func _draw_world() -> void:
 					label += "  ·  fly close to tow"
 				draw_string(font, s.pos + Vector2(-110, -s.radius - 12), label, HORIZONTAL_ALIGNMENT_CENTER, 220, 12,
 					Color(0.45, 0.92, 0.86, 0.7) if has_bp else Color(0.7, 0.7, 0.75, 0.6))
+			elif s.kind == "mine" and s.ai.has("ttl"):
+				# A laid mine: a faint ring while it arms, a pulsing red one once live.
+				var armed: bool = int(s.ai.ttl) - world.tick <= int(38.5 * SimWorld.TICK_RATE)
+				var a := (0.35 + 0.25 * sin(t * 8.0)) if armed else 0.12
+				draw_arc(s.pos, 34.0, 0.0, TAU, 24, Color(1.0, 0.3, 0.22, a), 1.5)
 			elif s.kind == "boss" or s.team == 1:
 				_draw_health(s)
 				if s.name == "Warlord":
