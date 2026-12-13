@@ -9,6 +9,7 @@ var me: int = 0
 var t: float = 0.0
 var camera: Camera2D
 var fx: FxLayer
+var smoke: SmokeLayer
 var zoom_target := 1.0
 var shake: float = 0.0
 ## 0 turns screen shake off (a setting).
@@ -25,6 +26,10 @@ func _ready() -> void:
 	camera.position_smoothing_speed = 7.0
 	add_child(camera)
 	camera.make_current()
+	smoke = SmokeLayer.new()
+	smoke.view = self
+	smoke.show_behind_parent = true
+	add_child(smoke)
 	fx = FxLayer.new()
 	fx.view = self
 	var mat := CanvasItemMaterial.new()
@@ -38,6 +43,7 @@ func set_world(w: SimWorld, player: int) -> void:
 	me = player
 	flashes.clear()
 	fx.clear()
+	smoke.clear()
 	var s := w.player_ship(player)
 	camera.position = s.pos if s != null else Vector2.ZERO
 	camera.reset_smoothing()
@@ -81,6 +87,8 @@ func _process(delta: float) -> void:
 			rock_flash.erase(k)
 	queue_redraw()
 	fx.step(delta)
+	smoke.step(delta)
+	smoke.queue_redraw()
 	fx.queue_redraw()
 
 
@@ -116,6 +124,7 @@ func on_events(events: Array) -> void:
 				if near:
 					var size: float = e.get("size", 1.0)
 					fx.explosion(p, size, e.get("team", 1))
+					smoke.explosion(p, size, e.get("vel", Vector2.ZERO))
 					if my != null and (p - my.pos).length() < 500.0:
 						shake = minf(1.0, shake + 0.08 * size)
 			"laser":
@@ -339,7 +348,10 @@ func _draw_shot(sh: SimShot) -> void:
 	var dir := sh.vel.normalized()
 	match sh.kind:
 		"cannon":
-			draw_line(sh.pos - dir * 12.0, sh.pos, col, 3.0)
+			# A tracer: a long dim tail and a short hot head.
+			var tc := Color(1.0, 0.78, 0.45) if sh.team == 0 else Color(1.0, 0.42, 0.28)
+			draw_line(sh.pos - dir * 30.0, sh.pos - dir * 8.0, Color(tc, 0.3), 2.0)
+			draw_line(sh.pos - dir * 9.0, sh.pos, Color(1.0, 0.95, 0.85) if sh.team == 0 else tc.lightened(0.3), 3.0)
 		"flak":
 			draw_circle(sh.pos, 2.5, col)
 		"pdc":
@@ -360,7 +372,8 @@ func _draw_shot(sh: SimShot) -> void:
 		"missile":
 			var p := dir.orthogonal()
 			var tri := PackedVector2Array([sh.pos + dir * 8.0, sh.pos - dir * 6.0 + p * 4.0, sh.pos - dir * 6.0 - p * 4.0])
-			draw_colored_polygon(tri, Color(0.9, 0.5, 1.0) if sh.team == 0 else Color(1.0, 0.4, 0.8))
+			draw_colored_polygon(tri, Color(0.62, 0.62, 0.6))
+			draw_circle(sh.pos - dir * 7.0, 2.5, Color(1.0, 0.75, 0.4) if sh.team == 0 else Color(1.0, 0.4, 0.3))
 		_:
 			draw_circle(sh.pos, 2.0, col)
 
@@ -417,11 +430,19 @@ func _draw_rock(rk: SimRock) -> void:
 		pts.append(rk.pos + Vector2(v.x * c - v.y * sn, v.x * sn + v.y * c))
 	var fl: float = rock_flash.get(rk.id, 0.0)
 	var deep := clampf(rk.tier / 5.0, 0.0, 1.0)
-	var fill := Color(0.11, 0.1, 0.11).lerp(Color(0.16, 0.08, 0.1), deep).lerp(Color(0.35, 0.3, 0.28), fl * 0.5)
-	var edge := Color(0.55, 0.5, 0.47).lerp(Color(0.75, 0.45, 0.42), deep).lerp(Color(1, 0.9, 0.8), fl)
+	var fill := Color(0.1, 0.095, 0.09).lerp(Color(0.13, 0.08, 0.07), deep).lerp(Color(0.35, 0.3, 0.28), fl * 0.5)
+	var edge := Color(0.3, 0.28, 0.26).lerp(Color(0.4, 0.26, 0.22), deep).lerp(Color(1, 0.9, 0.8), fl)
+	var lit := Color(0.62, 0.57, 0.5).lerp(Color(0.7, 0.48, 0.38), deep).lerp(Color(1, 0.9, 0.8), fl)
 	draw_colored_polygon(pts, fill)
 	pts.append(pts[0])
-	draw_polyline(pts, edge, 2.0, true)
+	draw_polyline(pts, edge, 1.5, true)
+	# Sunlit rim on the faces turned toward the star (upper left, like the planets).
+	for i in pts.size() - 1:
+		var seg := pts[i + 1] - pts[i]
+		var n := Vector2(seg.y, -seg.x).normalized()
+		var k := n.dot(Vector2(-0.6, -0.8))
+		if k > 0.2:
+			draw_line(pts[i], pts[i + 1], Color(lit, k), 2.0, true)
 	# A few craters, then cracks as it takes damage.
 	var r := SimRng.new(rk.look + 7)
 	for i in 1 + int(rk.radius / 30.0):

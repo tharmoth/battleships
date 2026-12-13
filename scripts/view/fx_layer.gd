@@ -111,7 +111,7 @@ func step(delta: float) -> void:
 			if sh.kind == "rocket" and randf() < 0.6:
 				_add(sh.pos - sh.vel.normalized() * 10.0, -sh.vel * 0.15, 0.25, Color(1.0, 0.7, 0.4, 0.7), 2.0)
 			if sh.kind == "missile" and randf() < 0.8:
-				_add(sh.pos - sh.vel.normalized() * 6.0, -sh.vel * 0.1, 0.35, Color(1.0, 0.6, 0.9, 0.7), 2.5)
+				_add(sh.pos - sh.vel.normalized() * 6.0, -sh.vel * 0.1, 0.35, Color(1.0, 0.7, 0.4, 0.6), 2.5)
 		# Exhaust: a short smoky wake behind every burning engine on screen.
 		var vis: Rect2 = view._visible_rect().grow(200.0)
 		for s in view.world.ships:

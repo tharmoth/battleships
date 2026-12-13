@@ -6,7 +6,7 @@ render_mode unshaded;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform float grain = 0.045;
 uniform float vignette = 0.42;
-uniform float fringe = 0.0016;
+uniform float fringe = 0.0009;
 
 float hash(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
