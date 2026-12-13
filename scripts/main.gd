@@ -515,6 +515,9 @@ func _make_focusable(n: Node) -> void:
 func _pad_focus() -> void:
 	if not pad_mode or frames % 10 != 0:
 		return
+	# Buttons built since (design slots, upgrades) need focus too.
+	if frames % 30 == 0 and shipyard.is_visible_in_tree():
+		_make_focusable(shipyard)
 	var owner := get_viewport().gui_get_focus_owner()
 	if owner != null and owner.is_visible_in_tree():
 		return
