@@ -305,6 +305,7 @@ Or open `project.godot` in the editor and press F5.
 - `--load-hulk`: with `--hulk`, put the hulk's layout on the yard's grid (shows stat changes).
 - `--raid`: a raid on the station starts a second after launch.
 - `--prize`: put a Dreadnought prize on offer in the shipyard.
+- `--engines-off`: shoot off your engines a second after launch (to see Abandon ship).
 - `--pause`: open the pause menu about twenty seconds in (for screenshots).
 - `--autopilot`: engage the autopilot just after launch.
 - `--wingman`: with `--autostart`, a wingman is already hired (add `--launch` to fly with them).

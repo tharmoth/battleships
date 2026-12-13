@@ -451,6 +451,11 @@ func _process(_d: float) -> void:
 		var wr := world._spawn_enemy(EnemyDesigner.build(world.rng, 200, 1.5, "raider"), ts.pos + Vector2(140, -60), "wreck", 1.5, Vector2i(999, 999))
 		wr.ai = {"spin": 0.1}
 		wr.blueprint = "laser"
+	if frames == 60 and net == null and "--engines-off" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		var es := world.player_ship(me)
+		for c in es.cells.keys():
+			if es.cells.has(c) and es.cells[c].id == "engine":
+				world._destroy_cell(es, c, -1)
 	if frames == 30 and net == null and "--prize" in OS.get_cmdline_user_args() and world != null:
 		SimPerks.earn(world)
 		shipyard.refresh_prize()
