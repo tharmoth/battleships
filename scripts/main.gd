@@ -98,6 +98,7 @@ func _ready() -> void:
 var shot_path := ""
 var shot_frame := -1
 var bot := false
+var pilot: BotPilot = null
 var frames := 0
 
 
@@ -118,6 +119,7 @@ func _debug_args() -> void:
 				world.bank = int(a.substr(7))
 			elif a == "--unlock-all":
 				world.unlocks = Parts.ORDER.duplicate()
+		_sync_screens(true)
 		if "--launch" in args:
 			pending_actions.append({"type": "launch", "player": me, "design": []})
 		for a in args:
@@ -143,20 +145,16 @@ func _process(_d: float) -> void:
 		get_tree().quit()
 
 
+## The headless playtest pilot flies (and refits) the local ship.
 func _bot_input() -> Dictionary:
-	var s := world.player_ship(me)
-	if s == null:
-		return {}
-	var best: SimShip = null
-	for o in world.ships:
-		if o.team == 1 and (best == null or (o.pos - s.pos).length() < (best.pos - s.pos).length()):
-			best = o
-	if best == null or (best.pos - s.pos).length() > 1500.0:
-		return {"move": Vector2(1, -0.3).normalized(), "aim": s.pos + s.f * 200.0}
-	var to := best.pos - s.pos
-	var mv := to.normalized() if to.length() > 350.0 else VMath.right_of(to.normalized())
-	view.aim_world = best.pos
-	return {"move": mv, "aim": best.pos + best.vel * 0.4, "fire": to.length() < 700.0}
+	if pilot == null:
+		pilot = BotPilot.new(me)
+	var r: Array = pilot.think(world)
+	pending_actions.append_array(r[1])
+	var inp: Dictionary = r[0]
+	if inp.has("aim"):
+		view.aim_world = inp["aim"]
+	return inp
 
 
 # ---------------------------------------------------------------- input
@@ -360,8 +358,10 @@ func _physics_process(_delta: float) -> void:
 	if paused:
 		return
 	var inp := {}
-	if world.players[me].state == "flying" and not menu_open:
-		inp = _bot_input() if bot else _local_input()
+	if bot:
+		inp = _bot_input()
+	elif world.players[me].state == "flying" and not menu_open:
+		inp = _local_input()
 	var acts := pending_actions
 	pending_actions = []
 	if net != null:
@@ -408,9 +408,9 @@ func _title_attract() -> void:
 	view.camera.position += Vector2(30, -12) * get_physics_process_delta_time()
 
 
-func _sync_screens() -> void:
+func _sync_screens(force := false) -> void:
 	var state: String = world.players[me].state
-	if state == last_state:
+	if state == last_state and not force:
 		return
 	last_state = state
 	hud.visible = state != "docked"
