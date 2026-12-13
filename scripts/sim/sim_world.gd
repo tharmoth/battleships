@@ -1060,6 +1060,17 @@ func _ai(s: SimShip) -> void:
 		s.boost = dist < 400.0
 		s.fire = true
 		return
+	# Seasoned crews break off once when badly hurt, then turn back to fight.
+	if s.kind == "raider" and s.tier >= 1.5 and not hunting and s.ace < 0 and not ai.has("fled") \
+			and s.cells.size() < int(ai.get("n0", 0)) / 2:
+		ai["fled"] = tick + int(6.0 * TICK_RATE)
+		events.append({"t": "flee", "ship": s.id, "pos": s.pos})
+	if int(ai.get("fled", 0)) > tick:
+		s.face = (-dir + VMath.right_of(dir) * 0.3).normalized()
+		s.thrust = 1.0 if s.f.dot(s.face) > 0.3 else 0.4
+		s.boost = s.energy > 10.0
+		s.fire = dist < float(ai.get("range", 500.0)) + tgt.radius
+		return
 	var pref: float = ai.get("pref", 300.0)
 	var orbit: float = ai.get("orbit", 1.0)
 	if dist > pref * 1.3:
@@ -1094,7 +1105,7 @@ func _spawn_enemy(design: Dictionary, at: Vector2, kind: String, tier: float, se
 	if hi == 0.0:
 		lo = 300.0
 		hi = 300.0
-	s.ai = {"target": -1, "pref": lo * 0.7, "range": hi, "orbit": 1.0 if rng.chance(0.5) else -1.0}
+	s.ai = {"target": -1, "pref": lo * 0.7, "range": hi, "orbit": 1.0 if rng.chance(0.5) else -1.0, "n0": s.cells.size()}
 	return s
 
 

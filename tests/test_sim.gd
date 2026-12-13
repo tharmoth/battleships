@@ -825,3 +825,33 @@ func test_design_codes_round_trip() -> void:
 		letters[EnemyDesigner.GLYPHS[ch]] = true
 	for id in Parts.ORDER:
 		check(letters.has(id), "%s has a code letter" % id)
+
+
+func test_hurt_veterans_break_off_then_return() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(7000, 0)
+	_quiet(w, me.pos)
+	w.rocks.clear()
+	var foe := w._spawn_enemy(EnemyDesigner.build(SimRng.new(9), 160, 2.5, "raider"), me.pos + Vector2(500, 0), "raider", 2.5, Vector2i(3, 0))
+	foe.ai["target"] = me.id
+	# Knock off over half its parts (never the bridge).
+	var keys := foe.cells.keys()
+	var cut := 0
+	for c in keys:
+		if foe.cells.size() <= int(foe.ai.n0) / 2 - 1:
+			break
+		if foe.cells[c].id != "bridge":
+			foe.cells.erase(c)
+			cut += 1
+	foe.dirty = true
+	var fled := false
+	for i in 30:
+		w.step([{}])
+		for e in w.events:
+			if e.t == "flee" and e.ship == foe.id:
+				fled = true
+	check(fled, "it breaks off")
+	if foe.alive:
+		check(foe.face.dot((me.pos - foe.pos).normalized()) < 0.0, "heading away")
