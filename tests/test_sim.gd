@@ -1407,3 +1407,28 @@ func test_late_upgrades_discount_refits_and_raise_job_pay() -> void:
 	var bank := w.bank
 	SimContracts.pay(w, 0)
 	check_eq(w.bank, bank + base * 3 / 2, "the bounty office pays out")
+
+
+func _ram(bow: String) -> float:
+	var w := _world()
+	_quiet(w, Vector2(3000, 3000))
+	var a := w._spawn_ship({Vector2i(0, -1): bow, Vector2i(0, 0): "bridge", Vector2i(0, 1): "engine"}, Vector2(3000, 3000), Vector2(0, -1), 0, "player")
+	var b := w._spawn_ship({Vector2i(0, -1): "hull", Vector2i(0, 0): "bridge", Vector2i(0, 1): "engine"}, Vector2(3000, 2930), Vector2(0, 1), 1, "raider")
+	b.ai = {"spin": 0.0}
+	var hp0 := 0.0
+	for c in b.cells:
+		hp0 += float(b.cells[c].hp)
+	a.vel = Vector2(0, -140)
+	for i in 40:
+		w._separate_ships()
+		a.pos += a.vel * SimWorld.DT
+		b.pos += b.vel * SimWorld.DT
+	var hp1 := 0.0
+	for c in b.cells:
+		hp1 += float(b.cells[c].hp)
+	return hp0 - hp1
+
+
+func test_a_ram_prow_bites_where_a_plain_bow_bounces() -> void:
+	check_eq(_ram("hull"), 0.0, "a plain bow just bounces at this speed")
+	check(_ram("prow") > 5.0, "a prow bites (%.1f)" % _ram("prow"))

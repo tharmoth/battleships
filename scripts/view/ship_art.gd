@@ -109,6 +109,15 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 			ci.draw_rect(rect.grow(-h * 0.35), Color(0, 0, 0, 0.3), false, 1.0)
 			for k in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 				ci.draw_rect(Rect2(c + k * h * 0.66 - Vector2(1, 1) * s, Vector2(2, 2) * s), Color(0.55, 0.53, 0.48))
+		"prow":
+			# A steel wedge pointing at the bow, with a bright cutting edge.
+			var wedge := PackedVector2Array([c + Vector2(-h, h), c + Vector2(-h, -h * 0.1), c + Vector2(0, -h * 1.15),
+				c + Vector2(h, -h * 0.1), c + Vector2(h, h)])
+			ci.draw_colored_polygon(wedge, base.lerp(col, 0.3).darkened(0.1))
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-h, -h * 0.1), c + Vector2(0, -h * 1.15), c + Vector2(h, -h * 0.1)]), col.lightened(0.35), 2.0 * s)
+			ci.draw_line(c + Vector2(0, -h * 0.9), c + Vector2(0, h), Color(0, 0, 0, 0.35), 1.0 * s)
+			wedge.append(wedge[0])
+			ci.draw_polyline(wedge, edge.darkened(0.1), 1.2 * s)
 		"plate":
 			_plate(ci, rect, base.lerp(col, 0.25).darkened(0.15), s)
 			ci.draw_rect(rect, edge.darkened(0.1), false, 2.0 * s)

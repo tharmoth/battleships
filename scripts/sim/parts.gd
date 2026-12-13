@@ -144,6 +144,11 @@ const DEFS := {
 		"color": Color(1.0, 0.95, 0.5), "start": false,
 		"desc": "Fire control: every turret on the ship turns 40% faster (up to three trackers).",
 	},
+	"prow": {
+		"name": "Ram Prow", "cost": 20, "mass": 2.5, "hp": 70, "armor": 0.4, "ram": true,
+		"color": Color(0.8, 0.72, 0.6), "start": false,
+		"desc": "A wedge of hardened steel for ramming. Hit something with it and it deals four times the damage, takes a quarter, and bites at lower speeds. Shrugs off rocks too. Put it at the bow.",
+	},
 	"plate": {
 		"name": "Heavy Plate", "cost": 30, "mass": 7.0, "hp": 120, "armor": 0.7,
 		"color": Color(0.85, 0.6, 0.45), "start": false,
@@ -176,7 +181,7 @@ const DEFS := {
 ## The order parts appear in the shipyard palette.
 const ORDER := ["bridge", "hull", "armor", "engine", "gyro", "reactor", "battery",
 	"cannon", "flak", "laser", "rocket", "ion", "missile", "railgun", "pdc", "shield", "tractor", "repair",
-	"drone_bay", "antenna", "tracker", "plate", "fusion"]
+	"drone_bay", "antenna", "tracker", "plate", "prow", "fusion"]
 
 ## Parts unlocked at the start of a new campaign.
 static func starting_unlocks() -> Array:

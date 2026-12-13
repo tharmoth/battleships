@@ -1103,11 +1103,21 @@ func _separate_ships() -> void:
 				var imp := -rel * 1.3 / (1.0 / ma + 1.0 / mb)
 				a.vel -= nrm * imp / ma
 				b.vel += nrm * imp / mb
-				if -rel > 160.0 and a.team != b.team:
+				var hit := a.pos + nrm * dist * 0.5
+				var ca := a.cell_at(hit)
+				var cb := b.cell_at(hit)
+				# A ram prow at the point of contact: bites sooner, hits harder, takes less.
+				var pa: bool = a.cells.has(ca) and Parts.get_def(a.cells[ca].id).get("ram", false)
+				var pb: bool = b.cells.has(cb) and Parts.get_def(b.cells[cb].id).get("ram", false)
+				var bite := 100.0 if (pa or pb) else 160.0
+				if -rel > bite and a.team != b.team:
 					# Ramming hurts the parts that touch.
-					var dmg := (-rel - 120.0) * 0.08
-					_damage_cell(b, b.cell_at(a.pos + nrm * dist * 0.5), dmg * ma / (ma + mb) * 2.0, "ram", a.id, a.pos + nrm * dist * 0.5)
-					_damage_cell(a, a.cell_at(a.pos + nrm * dist * 0.5), dmg * mb / (ma + mb) * 2.0, "ram", b.id, a.pos + nrm * dist * 0.5)
+					var dmg := (-rel - bite * 0.75) * 0.08
+					var to_b := dmg * ma / (ma + mb) * 2.0 * (4.0 if pa else 1.0) * (0.25 if pb else 1.0)
+					var to_a := dmg * mb / (ma + mb) * 2.0 * (4.0 if pb else 1.0) * (0.25 if pa else 1.0)
+					_damage_cell(b, cb, to_b, "ram", a.id, hit)
+					_damage_cell(a, ca, to_a, "ram", b.id, hit)
+					events.append({"t": "bump", "pos": hit, "ship": a.id})
 
 
 # ---------------------------------------------------------------- scrap and blueprints
@@ -2027,6 +2037,9 @@ func _rock_collisions() -> void:
 				s.vel -= best_n * vn * 1.4
 				if -vn > 150.0:
 					var dmg := (-vn - 110.0) * 0.12
-					_damage_cell(s, best_cell, dmg, "ram", -1, s.cell_world(best_cell))
+					var prow: bool = Parts.get_def(s.cells[best_cell].id).get("ram", false)
+					_damage_cell(s, best_cell, dmg * (0.25 if prow else 1.0), "ram", -1, s.cell_world(best_cell))
+					if prow:
+						dmg *= 3.0
 					_damage_rock(rk, dmg * 2.0, rk.pos + best_n * rk.radius, s.id)
 					events.append({"t": "bump", "pos": rk.pos + best_n * rk.radius, "ship": s.id})

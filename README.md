@@ -151,6 +151,7 @@ Ships turn more slowly as they get heavier, so gyros help.
 | Antenna | Each one (up to three) lets you zoom out farther and stretches the radar. |
 | Tracker | Every turret turns 40% faster (up to three trackers). |
 | Heavy Plate | Deep-space armour: twice Armor's hit points, blunts most kinetic damage, very heavy. |
+| Ram Prow | A steel wedge for ramming. Hit something with it and it deals four times the damage, takes a quarter, and bites at lower closing speeds. Shrugs off rocks. |
 | Fusion Core | Nearly three reactors' worth of energy in one cell, with a much bigger explosion. |
 | Drone Bay | Launches a small escort drone that guards you and attacks nearby raiders. A lost drone is rebuilt after 8 seconds. Up to four bays. Some deep raiders fly carriers too. |
 

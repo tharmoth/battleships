@@ -6,7 +6,7 @@ extends RefCounted
 ## Parts that become available to enemies as the danger tier rises.
 const TIER_PARTS := [
 	["hull", "engine", "cannon", "reactor", "battery"],
-	["armor", "gyro", "rocket"],
+	["armor", "gyro", "rocket", "prow"],
 	["flak", "laser", "antenna"],
 	["missile", "tractor", "tracker", "drone_bay"],
 	["pdc", "shield", "ion", "plate"],
@@ -67,7 +67,7 @@ static var force_layout := -1
 const DREADNOUGHT_NAMES := ["Dreadnought", "Carrier", "Lancer"]
 const GLYPHS := {"A": "armor", "B": "bridge", "H": "hull", "E": "engine", "G": "gyro",
 	"R": "reactor", "T": "battery", "C": "cannon", "L": "laser", "M": "missile",
-	"F": "flak", "P": "pdc", "S": "shield", "X": "tractor", "Q": "repair", "W": "railgun", "K": "rocket", "N": "antenna", "Y": "tracker", "I": "ion", "Z": "plate", "U": "fusion", "D": "drone_bay"}
+	"F": "flak", "P": "pdc", "S": "shield", "X": "tractor", "Q": "repair", "W": "railgun", "K": "rocket", "N": "antenna", "Y": "tracker", "I": "ion", "Z": "plate", "U": "fusion", "D": "drone_bay", "V": "prow"}
 
 
 ## Who flies out here. Each sector belongs to one faction; each builds and fights its own way.
