@@ -55,6 +55,9 @@ var design_slots: Array = [[], [], []]
 
 ## Small screens (phones held sideways, tiny windows) get a smaller design size,
 ## so text stays readable instead of shrinking to a few pixels.
+var rotate_note: ColorRect = null
+
+
 func _fit_screen() -> void:
 	var root := get_tree().root
 	var px := Vector2(DisplayServer.window_get_size())
@@ -67,6 +70,30 @@ func _fit_screen() -> void:
 		want = Vector2i(1088, 612)
 	if root.content_scale_size != want:
 		root.content_scale_size = want
+	# A phone held upright can't fit the yard or the HUD: ask for it sideways.
+	var upright := css.y > css.x * 1.1 and css.x < 700.0
+	if upright and rotate_note == null:
+		var layer := CanvasLayer.new()
+		layer.layer = 100
+		add_child(layer)
+		rotate_note = ColorRect.new()
+		rotate_note.color = Color(0.01, 0.015, 0.03, 0.96)
+		rotate_note.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		layer.add_child(rotate_note)
+		var l := Label.new()
+		l.text = "BATTLESHIPS\n\nTurn your phone sideways to play"
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_font_override("font", UiTheme.font())
+		l.add_theme_font_size_override("font_size", 44)
+		l.add_theme_color_override("font_color", Color(0.95, 0.68, 0.3))
+		l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		rotate_note.add_child(l)
+	if rotate_note != null:
+		if upright and not rotate_note.visible and mode == Mode.PLAYING and not menu_open and world != null:
+			_open_pause()
+		rotate_note.visible = upright
 
 
 func _ready() -> void:
