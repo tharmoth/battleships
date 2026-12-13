@@ -78,6 +78,10 @@ var contracts_done: int = 0
 var contract_skips: int = 0
 ## Outposts destroyed for good, by sector (as "x,y" strings so they save as JSON).
 var forts_dead: Array = []
+## A freighter under attack, if one is calling for help (see SimDistress); not saved.
+var distress := {}
+## The tick the next distress call may come in (-1: not scheduled yet).
+var distress_next: int = -1
 ## Hull licenses bought at the station: each raises the part limit.
 var license: int = 0
 const LICENSE_CELLS := [64, 80, 100, 124]
@@ -191,6 +195,8 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 		elif s.kind == "mine":
 			_mine_ai(s)
 			continue
+		elif s.kind == "civilian":
+			SimDistress.think(self, s)
 		elif s.team == 1 and s.kind != "wreck":
 			_ai(s)
 		else:
@@ -213,6 +219,7 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 		_manage_sectors()
 		SimContracts.check_beacon(self)
 		_boss_phases()
+		SimDistress.step(self)
 		var flying := false
 		for pl in players:
 			var ps := get_ship(pl.ship_id) if pl.ship_id >= 0 else null
@@ -843,8 +850,8 @@ func _kill(s: SimShip) -> void:
 		if s.team == 1:
 			_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * DROP_DETACHED))
 	events.append({"t": "explode", "pos": s.pos, "size": 2.5 + s.radius / 60.0, "team": s.team})
-	if s.kind == "drone" or s.kind == "mine":
-		# Only a drone (its bay builds another) or a spent mine.
+	if s.kind == "drone" or s.kind == "mine" or s.kind == "civilian":
+		# Only a drone (its bay builds another), a spent mine or a freighter (SimDistress notices).
 		_remove_ship(s)
 		return
 	if s.scrap > 0:
@@ -1573,6 +1580,7 @@ func state_hash() -> String:
 	buf.append(float(contracts_done + contract_skips * 1000))
 	buf.append(float(forts_dead.size()))
 	buf.append(float(license))
+	buf.append(float(distress_next))
 	buf.append(float(contract.get("have", 0)))
 	for s in ships:
 		buf.append(float(s.id))

@@ -214,6 +214,11 @@ func _debug_args() -> void:
 			pending_actions.append({"type": "launch", "player": me, "design": ld})
 		if "--near-boss" in args:
 			_debug_pos = world.boss_pos - world.boss_pos.normalized() * 1000.0
+		if "--distress" in args:
+			# A call comes in two seconds after launch, a few km out.
+			world.distress_next = world.tick + 120
+			if _debug_pos == Vector2.INF:
+				_debug_pos = Vector2(0, -3200)
 		if "--near-mines" in args:
 			for r in range(1, 12):
 				for x in range(-r, r + 1):
@@ -862,6 +867,16 @@ func _handle_events(events: Array) -> void:
 				var lines := ["", "The %s launches fighters from its hangar!", "The %s is breaking up. It throws everything it has left at you!"]
 				hud.message(lines[int(e.phase)] % e.name, Color(1.0, 0.55, 0.2), 5.0)
 				sfx.play("alarm", -10.0, 0.9, 1.0)
+			"distress":
+				var dd: float = (e.pos - my.pos).length() / 1000.0 if my != null else 0.0
+				hud.message("MAYDAY: the freighter %s is under attack %.1f km out. Drive the raiders off!" % [e.name, dd], ShipArt.CIVILIAN_TINT, 7.0)
+				sfx.play("alarm", -14.0, 1.3, 1.0)
+			"distress_saved":
+				var extra: String = " and the plans for a %s" % Parts.get_def(e.part).name if str(e.part) != "" else ""
+				hud.message("%s: \"Bless you, Captain!\" They drop %d scrap%s." % [e.name, int(e.scrap), extra], ShipArt.CIVILIAN_TINT, 6.0)
+			"distress_lost":
+				if not e.get("quiet", false):
+					hud.message("The freighter's signal goes dead.", Color(1.0, 0.5, 0.4), 5.0)
 			"hit":
 				if my != null and e.ship == my.id:
 					hud.hurt = minf(1.0, hud.hurt + float(e.dmg) / 30.0)

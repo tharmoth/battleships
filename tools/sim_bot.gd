@@ -33,6 +33,8 @@ func _init() -> void:
 				print("  [%5.1f min] DREADNOUGHT DESTROYED" % victory_at)
 			elif e.t == "died":
 				print("  [%5.1f min] died at %.1f km (ship value %d)" % [w.tick / 3600.0, e.pos.length() / 1000.0, ShipDesign.cost(w.players[0].design)])
+			elif e.t in ["distress", "distress_saved", "distress_lost"]:
+				print("  [%5.1f min] %s %s" % [w.tick / 3600.0, e.t, "" if not e.has("name") else e.name])
 			elif e.t == "dock":
 				print("  [%5.1f min] docked with %d scrap, bank %d" % [w.tick / 3600.0, e.scrap, w.bank])
 		if w.tick % 3600 == 0:

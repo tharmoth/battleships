@@ -932,3 +932,61 @@ func test_records_track_depth_flight_and_best_haul_through_a_save() -> void:
 	check_eq(int(w2.totals.best_haul), 90, "records survive a save")
 	var page := HelpPanel.records_page(w2.profile())
 	check("Best single haul" in page and "90 scrap" in page, "the records page shows it")
+
+
+func _start_distress(w: SimWorld) -> SimShip:
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(0, -3200)
+	_quiet(w, me.pos)
+	w.distress_next = w.tick + 5
+	for i in 40:
+		w.step([], [])
+		if not w.distress.is_empty():
+			break
+	return me
+
+
+func test_a_distress_call_brings_raiders_after_a_freighter() -> void:
+	var w := _world()
+	_start_distress(w)
+	check(not w.distress.is_empty(), "a call came in")
+	var civ := w.get_ship(int(w.distress.civ))
+	check(civ != null and civ.kind == "civilian" and civ.team == 0, "a friendly freighter")
+	check(w.distress.raiders.size() >= 2, "raiders jump it")
+	for id in w.distress.raiders:
+		check_eq(int(w.get_ship(int(id)).ai.target), civ.id, "raiders go for the freighter")
+
+
+func test_driving_off_the_raiders_pays_and_losing_the_freighter_does_not() -> void:
+	var w := _world()
+	var me := _start_distress(w)
+	var civ := w.get_ship(int(w.distress.civ))
+	me.pos = civ.pos + Vector2(300, 0)
+	var scrap_before := w.pickups.size()
+	for id in w.distress.raiders.duplicate():
+		var r := w.get_ship(int(id))
+		r.last_hit_by = me.id
+		w._kill(r)
+	var saved := false
+	for i in 31:
+		w.step([], [])
+		for e in w.events:
+			if e.t == "distress_saved":
+				saved = true
+	check(saved, "the crew thanks you")
+	check(w.pickups.size() > scrap_before, "and pays in scrap")
+	check_eq(str(w.distress.get("state", "")), "saved")
+	# A second call, this time the freighter dies.
+	var w2 := _world()
+	_start_distress(w2)
+	var lost := false
+	w2._kill(w2.get_ship(int(w2.distress.civ)))
+	check_eq(int(w2.totals.deaths), 0, "a freighter isn't one of your losses")
+	for i in 31:
+		w2.step([], [])
+		for e in w2.events:
+			if e.t == "distress_lost":
+				lost = true
+	check(lost, "the signal goes dead")
+	check(w2.distress.is_empty(), "the call is over")

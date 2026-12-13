@@ -192,6 +192,11 @@ func _draw_world() -> void:
 					var pulse := 0.55 + 0.25 * sin(t * 3.0)
 					draw_arc(s.pos, s.radius + 18.0, 0.0, TAU, 48, Color(1.0, 0.82, 0.3, pulse * 0.6), 2.0)
 					draw_string(font, s.pos + Vector2(-90, -s.radius - 26), "WANTED  " + s.name.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 180, 13, Color(1.0, 0.82, 0.3, 0.9))
+			elif s.kind == "civilian":
+				var saved: bool = world.distress.get("state", "") == "saved"
+				draw_string(font, s.pos + Vector2(-110, -s.radius - 14), ("%s  ·  THANK YOU" if saved else "%s  ·  MAYDAY") % s.name.to_upper(),
+					HORIZONTAL_ALIGNMENT_CENTER, 220, 13, Color(ShipArt.CIVILIAN_TINT, 0.6 + (0.0 if saved else 0.3 * sin(t * 6.0))))
+				_draw_health(s)
 			elif s.kind == "player" and s.owner >= 0 and s.owner != me:
 				var col := ShipArt.team_tint(0, "", s.owner)
 				draw_string(font, s.pos + Vector2(-60, -s.radius - 12), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, col)

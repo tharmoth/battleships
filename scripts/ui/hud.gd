@@ -284,6 +284,10 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 			_edge_marker(o.pos, size, Color(0.7, 0.7, 0.75, 0.75), "DERELICT")
 		if o.team == 1 and o.ai.get("target", -1) == s.id and (o.pos - s.pos).length() < 1600.0:
 			_edge_marker(o.pos, size, Color(1.0, 0.35, 0.3, 0.8), "")
+	if world.distress.get("state", "") == "active":
+		var civ := world.get_ship(int(world.distress.civ))
+		if civ != null:
+			_edge_marker(civ.pos, size, ShipArt.CIVILIAN_TINT, "MAYDAY %.1fkm" % ((civ.pos - s.pos).length() / 1000.0))
 
 
 func _draw_radar(s: SimShip, size: Vector2) -> void:

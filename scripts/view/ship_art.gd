@@ -13,11 +13,17 @@ const BOSS_TINT := Color(1.0, 0.55, 0.15)
 const CAPTAIN_TINTS := [Color(0.3, 0.9, 1.0), Color(0.55, 1.0, 0.4), Color(1.0, 0.5, 0.95), Color(1.0, 0.85, 0.3)]
 
 
+## Freighters calling for help.
+const CIVILIAN_TINT := Color(0.55, 1.0, 0.6)
+
+
 static func team_tint(team: int, kind: String = "", owner: int = 0, faction := "") -> Color:
 	if kind == "boss":
 		return BOSS_TINT
 	if kind == "wreck":
 		return Color(0.45, 0.45, 0.5)
+	if kind == "civilian":
+		return CIVILIAN_TINT
 	if team == 0:
 		return CAPTAIN_TINTS[clampi(owner, 0, CAPTAIN_TINTS.size() - 1)]
 	if faction != "" and kind != "hauler":

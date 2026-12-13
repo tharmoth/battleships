@@ -104,6 +104,13 @@ func _draw() -> void:
 			draw_rect(Rect2(op - Vector2(5, 5), Vector2(10, 10)), Color(1.0, 0.5, 0.35), false, 2.0)
 			draw_rect(Rect2(op - Vector2(2, 2), Vector2(4, 4)), Color(1.0, 0.5, 0.35))
 			draw_string(font, op + Vector2(9, 4), "Outpost", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.5, 0.35, 0.9))
+	# A freighter calling for help.
+	if world.distress.get("state", "") == "active":
+		var civ := world.get_ship(int(world.distress.civ))
+		if civ != null:
+			var dp := c + civ.pos * k
+			draw_arc(dp, 7.0, 0.0, TAU, 16, ShipArt.CIVILIAN_TINT, 2.0)
+			draw_string(font, dp + Vector2(10, 4), "MAYDAY: " + civ.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ShipArt.CIVILIAN_TINT)
 	# The station's job.
 	var jc: Dictionary = world.contract
 	if jc.get("kind", "") == "beacon" and int(jc.have) < int(jc.need):
