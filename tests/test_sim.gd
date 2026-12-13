@@ -1323,3 +1323,24 @@ func test_station_upgrades_cost_scrap_pay_off_and_save() -> void:
 	w2.load_profile(JSON.parse_string(JSON.stringify(w.profile())))
 	check_eq(w2.upgrades, ["refinery"], "upgrades are saved")
 	check_eq(w2.state_hash(), w2.state_hash())
+
+
+func _run_escort_bot(seed_value: int, ticks: int) -> SimWorld:
+	var w := SimWorld.new(seed_value)
+	w.add_player("Bot")
+	w.bank = 900
+	w.contract = {"kind": "escort", "need": 1, "have": 0, "reward": 150, "x": 1800.0, "y": -1600.0, "ace": -1}
+	w.step([], [{"type": "buy_upgrade", "player": 0, "id": "refinery"}])
+	for i in ticks:
+		var actions: Array = []
+		if w.players[0].state == "docked":
+			actions.append({"type": "launch", "player": 0, "design": []})
+		w.step([_bot_input(w)], actions)
+	return w
+
+
+func test_escorts_and_upgrades_stay_deterministic() -> void:
+	var a := _run_escort_bot(5, 1200)
+	var b := _run_escort_bot(5, 1200)
+	check_eq(a.state_hash(), b.state_hash())
+	check(a.contracts_done > 0 or int(a.contract.have) > 0 or not a.escort.is_empty(), "the escort got under way")
