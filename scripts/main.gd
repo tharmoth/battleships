@@ -99,6 +99,8 @@ var shot_path := ""
 var shot_frame := -1
 var bot := false
 var pilot: BotPilot = null
+var goals: Goals = null
+var was_critical := false
 var frames := 0
 
 
@@ -135,6 +137,10 @@ func _process(_d: float) -> void:
 	frames += 1
 	if _debug_pos != Vector2.INF and world != null and world.player_ship(me) != null:
 		world.player_ship(me).pos = _debug_pos
+		if "--hurt" in OS.get_cmdline_user_args():
+			var hs := world.player_ship(me)
+			for c in hs.cells:
+				hs.cells[c].hp = hs.cells[c].max * 0.25
 		view.camera.position = _debug_pos
 		view.camera.reset_smoothing()
 		_debug_pos = Vector2.INF
@@ -299,6 +305,11 @@ func _enter_game(prof: Dictionary, resume: bool) -> void:
 	hud.help_time = 16.0 if not resume else 6.0
 	hud.messages.clear()
 	hud.hint = ""
+	goals = Goals.new()
+	goals.step = int(prof.get("goal", 0))
+	goals.update(world, me)
+	hud.goals = goals
+	was_critical = false
 	hud.show()
 	menu.hide()
 	mode = Mode.PLAYING
@@ -375,6 +386,7 @@ func _physics_process(_delta: float) -> void:
 	view.on_events(world.events)
 	_handle_events(world.events)
 	_sync_screens()
+	_after_step()
 
 
 func _net_tick(inp: Dictionary, acts: Array) -> void:
@@ -404,6 +416,21 @@ func _net_tick(inp: Dictionary, acts: Array) -> void:
 			hud.message(m, UiTheme.MUTED)
 	net.messages.clear()
 	_sync_screens()
+	_after_step()
+
+
+## Goal progress and the hull alarm, checked once a frame after the world moves.
+func _after_step() -> void:
+	if goals != null and goals.update(world, me):
+		hud.goal_flash = 1.5
+		hud.message("Goal complete!", UiTheme.GOLD, 3.0)
+		sfx.play("blueprint", -8.0, 1.3)
+		_save()
+	var s := world.player_ship(me)
+	var critical := s != null and Hud.danger_level(s) > 0.5
+	if critical and not was_critical:
+		sfx.play("alarm", -6.0, 1.2, 1.0)
+	was_critical = critical
 
 
 ## Behind the title, the camera drifts through space.
@@ -475,6 +502,8 @@ func _save() -> void:
 	if f != null:
 		var prof := world.profile()
 		prof["slots"] = design_slots
+		if goals != null:
+			prof["goal"] = goals.step
 		f.store_string(JSON.stringify(prof))
 
 

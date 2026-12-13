@@ -13,6 +13,8 @@ var t: float = 0.0
 var help_time: float = 14.0
 var victory_time: float = -1.0
 var hint := ""
+var goals: Goals = null
+var goal_flash: float = 0.0
 
 
 func _ready() -> void:
@@ -30,6 +32,7 @@ func message(text: String, col := Color(0.8, 0.95, 1.0), life := 4.0) -> void:
 func _process(delta: float) -> void:
 	t += delta
 	help_time -= delta
+	goal_flash -= delta
 	var i := messages.size() - 1
 	while i >= 0:
 		messages[i][2] -= delta
@@ -72,6 +75,17 @@ func _draw() -> void:
 			draw_string(font, Vector2(x, y + 51), "no shield", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.5, 0.55, 0.65))
 		draw_string(font, Vector2(x, y + 76), "CARGO  %d scrap" % s.scrap, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.85, 0.35))
 	draw_string(font, Vector2(x, y + 98), "BANKED %d scrap" % world.bank, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.85, 0.9))
+	if goals != null and goals.text() != "":
+		var gy := y + 120.0
+		var gt := goals.text()
+		var lines := _wrap(gt, 270.0, 13)
+		var h := 26.0 + lines.size() * 17.0
+		var glow := clampf(goal_flash, 0.0, 1.0)
+		draw_rect(Rect2(x - 8, gy, 300, h), Color(0.02, 0.04, 0.08, 0.7).lerp(Color(0.3, 0.25, 0.05, 0.8), glow))
+		draw_rect(Rect2(x - 8, gy, 300, h), Color(1.0, 0.85, 0.35, 0.35 + 0.5 * glow), false, 1.0)
+		draw_string(font, Vector2(x, gy + 17), "GOAL  %d / %d" % [goals.step + 1, Goals.STEPS.size()], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.85, 0.35, 0.8))
+		for i in lines.size():
+			draw_string(font, Vector2(x, gy + 35 + i * 17), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.9, 0.95, 1.0))
 	# Location.
 	var pos := s.pos if s != null else Vector2.ZERO
 	var tier := SimWorld.tier_at(pos)
@@ -97,6 +111,16 @@ func _draw() -> void:
 			_center_text(size.y * 0.68, "Press E to dock", 22, Color(0.4, 1.0, 1.0, 0.7 + 0.3 * sin(t * 5.0)))
 		elif s.pos.length() < SimWorld.DOCK_RADIUS * 2.2 and s.scrap > 0:
 			_center_text(size.y * 0.68, "Fly into the ring to dock and bank your scrap", 16, Color(0.4, 1.0, 1.0, 0.6))
+	if s != null:
+		var danger_k := danger_level(s)
+		if danger_k > 0.0:
+			var pulse := 0.55 + 0.45 * sin(t * 7.0)
+			for i in 10:
+				var inset := float(i) * 5.0
+				draw_rect(Rect2(inset, inset, size.x - inset * 2.0, size.y - inset * 2.0),
+					Color(1.0, 0.1, 0.08, 0.22 * danger_k * pulse * (1.0 - float(i) / 10.0)), false, 5.0)
+			if danger_k > 0.5:
+				_center_text(size.y * 0.3, "HULL CRITICAL: get out of there", 18, Color(1.0, 0.4, 0.35, 0.6 + 0.4 * pulse))
 	if pl.state == "dead":
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.1, 0, 0, 0.35))
 		_center_text(size.y * 0.42, "SHIP LOST", 44, Color(1.0, 0.4, 0.35))
@@ -104,7 +128,6 @@ func _draw() -> void:
 	if help_time > 0.0 and s != null:
 		var a := clampf(help_time, 0.0, 1.0) * 0.85
 		var lines := ["WASD fly   ·   Mouse aim   ·   Left click fire   ·   Shift boost",
-			"Shoot enemies apart, collect scrap, fly home and press E to dock and upgrade.",
 			"Go farther for richer prizes. Blueprints (cyan ?) unlock new parts."]
 		for i in lines.size():
 			_center_text(size.y - 120 + i * 22, lines[i], 15, Color(0.8, 0.95, 1.0, a))
@@ -134,6 +157,13 @@ func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> 
 	var p := c + d * k
 	if radar.has_point(p):
 		p.x = minf(p.x, radar.position.x)
+	# Keep clear of the status and goal panels in the top-left corner.
+	var panel := Rect2(Vector2.ZERO, Vector2(330, 215))
+	if panel.has_point(p):
+		if absf(d.x) * panel.size.y > absf(d.y) * panel.size.x:
+			p.y = maxf(p.y, panel.end.y)
+		else:
+			p.x = maxf(p.x, panel.end.x)
 	var dir := d.normalized()
 	var tri := PackedVector2Array([p + dir * 12.0, p - dir * 6.0 + dir.orthogonal() * 8.0, p - dir * 6.0 - dir.orthogonal() * 8.0])
 	draw_colored_polygon(tri, col)
@@ -211,3 +241,28 @@ func _draw_boss_bar(s: SimShip, size: Vector2) -> void:
 	if sm > 0.0:
 		draw_rect(Rect2(p + Vector2(0, 11), Vector2(w * boss.shield / sm, 2)), Color(0.4, 0.7, 1.0))
 	_center_text(p.y + 30, "DREADNOUGHT", 14, Color(1.0, 0.6, 0.3))
+
+
+## 0 when safe, rising to 1 as the bridge (or the whole ship) nears destruction.
+static func danger_level(s: SimShip) -> float:
+	var bridge := 1.0
+	for c in s.cells:
+		if s.cells[c].id == "bridge":
+			bridge = float(s.cells[c].hp) / maxf(1.0, float(s.cells[c].max))
+	var k := maxf((0.55 - bridge) / 0.4, (0.35 - s.hp_fraction()) / 0.25)
+	return clampf(k, 0.0, 1.0)
+
+
+func _wrap(text: String, width: float, fs: int) -> Array:
+	var out: Array = []
+	var line := ""
+	for word in text.split(" "):
+		var trial := word if line == "" else line + " " + word
+		if font.get_string_size(trial, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width and line != "":
+			out.append(line)
+			line = word
+		else:
+			line = trial
+	if line != "":
+		out.append(line)
+	return out
