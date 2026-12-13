@@ -747,3 +747,34 @@ func test_a_wounded_dreadnought_launches_fighters() -> void:
 		b.cells[c].hp = float(b.cells[c].max) * 0.2
 	w._boss_phases()
 	check_eq(w.ships.size(), before + 4, "two more when it is breaking up")
+
+
+func test_raider_carriers_launch_drones_in_a_fight() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = Vector2(6000, 6000)
+	_quiet(w, me.pos)
+	w.rocks.clear()
+	var d := EnemyDesigner.build(SimRng.new(8), 120, 3.0, "raider")
+	d[Vector2i(0, -3)] = "drone_bay"
+	d[Vector2i(0, -2)] = "hull"
+	var carrier := w._spawn_enemy(d, me.pos + Vector2(900, 0), "raider", 3.0, Vector2i(3, 3))
+	for i in 5:
+		w.step([{}])
+	var drones := 0
+	for o in w.ships:
+		if o.kind == "drone":
+			drones += 1
+	check_eq(drones, 0, "no drones while it is calm")
+	carrier.ai["target"] = me.id
+	for i in 5:
+		w.step([{}])
+	var foe: SimShip = null
+	for o in w.ships:
+		if o.kind == "drone":
+			foe = o
+	check(foe != null, "drones launch once it is fighting")
+	if foe != null:
+		check_eq(foe.team, 1, "on the raiders' side")
+		check_eq(foe.target_id, me.id, "going for the captain")

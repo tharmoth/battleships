@@ -116,7 +116,7 @@ Ships turn more slowly as they get heavier, so gyros help.
 | Repair | Slowly repairs damaged parts during a sortie. |
 | Antenna | Each one (up to three) lets you zoom out farther and stretches the radar. |
 | Tracker | Every turret turns 40% faster (up to three trackers). |
-| Drone Bay | Launches a small escort drone that guards you and attacks nearby raiders. A lost drone is rebuilt after 8 seconds. Up to four bays. |
+| Drone Bay | Launches a small escort drone that guards you and attacks nearby raiders. A lost drone is rebuilt after 8 seconds. Up to four bays. Some deep raiders fly carriers too. |
 
 The campaign saves itself whenever you dock. The shipyard keeps three design slots.
 

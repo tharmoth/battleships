@@ -1250,11 +1250,16 @@ func _drones() -> void:
 		_remove_ship(s)
 	var launch: Array[SimShip] = []
 	for s in ships:
-		if s.kind != "player" or not s.alive:
+		if not s.alive or s.kind == "drone" or s.kind == "wreck":
 			continue
 		var want: int = s.stats.get("drones", 0)
 		if want <= 0:
 			continue
+		# Raider carriers launch only once they are in a fight, and keep two up at most.
+		if s.team == 1:
+			if int(s.ai.get("target", -1)) == -1:
+				continue
+			want = mini(want, 2)
 		s.drone_wait -= DT
 		if int(count.get(s.id, 0)) < want and s.drone_wait <= 0.0:
 			launch.append(s)
@@ -1265,10 +1270,11 @@ func _drones() -> void:
 			if s.cells[c].id == "drone_bay":
 				bay = c
 				break
-		var d := _spawn_ship(DRONE_DESIGN, s.cell_world(bay), s.f, 0, "drone")
+		var d := _spawn_ship(DRONE_DESIGN, s.cell_world(bay), s.f, s.team, "drone")
 		d.owner = s.owner
 		d.mother = s.id
-		d.tier = 2.5
+		d.faction = s.faction
+		d.tier = 2.5 if s.team == 0 else s.tier
 		d.vel = s.vel
 		for c in d.cells:
 			d.cells[c].hp = float(d.cells[c].hp) * 0.35
@@ -1283,13 +1289,19 @@ func _drone_ai(s: SimShip) -> void:
 	if mom == null:
 		return
 	var best: SimShip = null
-	var bd := 700.0 * 700.0
-	for o in ships:
-		if o.alive and o.team == 1 and o.kind != "wreck":
-			var d := (o.pos - mom.pos).length_squared()
-			if d < bd:
-				bd = d
-				best = o
+	if s.team == 1:
+		# A raider's drones go for whoever their carrier is fighting.
+		best = get_ship(int(mom.ai.get("target", -1)))
+		if best != null and not best.alive:
+			best = null
+	else:
+		var bd := 700.0 * 700.0
+		for o in ships:
+			if o.alive and o.team != s.team and o.kind != "wreck":
+				var d := (o.pos - mom.pos).length_squared()
+				if d < bd:
+					bd = d
+					best = o
 	var want: Vector2
 	if best != null:
 		s.target_id = best.id

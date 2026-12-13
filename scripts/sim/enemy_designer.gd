@@ -263,6 +263,8 @@ static func _choose(rng: SimRng, st: Dictionary, allowed: Array, role: String, f
 		return "tracker"
 	if roll < 0.91 and "antenna" in allowed and ShipDesign.count(cells, "antenna") < 1:
 		return "antenna"
+	if roll < 0.95 and role == "raider" and "drone_bay" in allowed and st.weapons >= 2 and ShipDesign.count(cells, "drone_bay") < 1:
+		return "drone_bay"
 	return "hull"
 
 
@@ -297,7 +299,7 @@ static func _place(rng: SimRng, cells: Dictionary, part: String, half: int) -> V
 					s += -float(m.y) * 1.0 + float(m.x) * 0.6
 				"armor":
 					s += -float(m.y) * 0.8 + float(m.x) * 0.8
-				"reactor", "battery", "shield", "repair", "gyro", "cargo", "tracker", "antenna":
+				"reactor", "battery", "shield", "repair", "gyro", "cargo", "tracker", "antenna", "drone_bay":
 					s += -float(m.x) * 1.0 - absf(float(m.y)) * 0.3
 				_:
 					s += float(m.x) * 0.4
