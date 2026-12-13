@@ -28,7 +28,7 @@ downloadable artifact (see [Web build](#web-build)), or run it from source with 
 | Aim | Mouse | Right stick |
 | Fire | Left mouse button or Space | Right trigger |
 | Boost (uses energy) | Shift | Left trigger |
-| Dock (inside the station ring) | E | A |
+| Dock (inside the dashed docking ring) | E | A |
 | Pause / menu | Esc or P | Start |
 | Star map (click it to set a waypoint) | Tab | Back |
 | Ping a spot for your crew (co-op) | Q (at the mouse) | Right stick click (ahead) |
@@ -47,7 +47,7 @@ Effects setting turns both off).
 **On a touchscreen**, the controls appear on your first touch. Put your left thumb
 anywhere on the left half of the screen to fly, and your right thumb on the right
 half to aim and fire. Buttons for boost, autopilot (AUTO), map and pause sit at the right edge, and a
-**Dock** button appears inside the station ring. In the shipyard, tap to place a part
+**Dock** button appears inside the docking ring. In the shipyard, tap to place a part
 and tap a placed part of the same kind to remove it. Turn the phone sideways.
 
 The title and pause menus also offer:
@@ -207,7 +207,7 @@ also the way to keep a campaign safe before clearing it. The campaign it replace
 ## Arena
 
 **Arena** on the title screen is a quick game beside the campaign. Every part is
-unlocked and you start with 450 scrap. Fly out past the station ring and raiders
+unlocked and you start with 450 scrap. Fly about 1.2 km out, past station space, and raiders
 come in waves, harder each time: a tough Warlord every fifth wave, and swarms of
 small raiders in between. Clearing a wave banks a bonus (40 + 25 per wave), so dock
 and refit between waves. Each run has three ships (two more for each extra captain

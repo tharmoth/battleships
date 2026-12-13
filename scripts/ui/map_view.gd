@@ -83,7 +83,8 @@ func _draw() -> void:
 		var rr := (SimWorld.SAFE_RADIUS + i * SimWorld.TIER_DIST) * k
 		var dc := Color(0.6, 1.0, 0.8).lerp(Color(1.0, 0.35, 0.3), clampf(i / 5.0, 0.0, 1.0))
 		draw_arc(c, rr, 0.0, TAU, 96, Color(dc, 0.25), 1.0, true)
-		draw_string(font, c + Vector2(4, -rr - 4), DANGER[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(dc, 0.6))
+		# Labelled up and to the left, out of the way of YOU and the aces' names.
+		draw_string(font, c + Vector2(-0.72, -0.69) * rr + Vector2(-60, -2), DANGER[i], HORIZONTAL_ALIGNMENT_RIGHT, 56, 11, Color(dc, 0.6))
 	# Home.
 	draw_circle(c, SimWorld.SAFE_RADIUS * k, Color(0.45, 0.92, 0.86, 0.08))
 	draw_circle(c, 5.0, Color(0.45, 0.92, 0.86))

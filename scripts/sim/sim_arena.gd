@@ -212,5 +212,5 @@ static func goal_text(world: SimWorld) -> String:
 		return "Wave %d: %d raider%s left" % [world.wave, lf, "" if lf == 1 else "s"]
 	if world.wave_next >= 0 and world.tick < world.wave_next:
 		var secs := int(ceil(float(world.wave_next - world.tick) / SimWorld.TICK_RATE))
-		return "Wave %d in %d s. Dock to refit, or fly out and meet it." % [world.wave + 1, secs]
-	return "Fly out past the station ring to start wave %d" % (world.wave + 1)
+		return "Wave %d ready in %d s. Refit now, then fly about 1.2 km out to start it." % [world.wave + 1, secs]
+	return "Fly about 1.2 km out, past station space, to start wave %d" % (world.wave + 1)

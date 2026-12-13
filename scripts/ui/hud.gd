@@ -11,6 +11,8 @@ var font: Font
 var messages: Array = []
 var t: float = 0.0
 var help_time: float = 14.0
+var _dock_ship := -1
+var _left_ring := false
 var victory_time: float = -1.0
 var hint := ""
 ## The autopilot's status line, or "".
@@ -54,7 +56,9 @@ func _process(delta: float) -> void:
 	for c in comms:
 		c[3] += delta
 	comms = comms.filter(func(c): return c[3] < 11.0)
-	help_time -= delta
+	# The controls hint waits for the first launch: it doesn't run out behind the shipyard.
+	if visible and world != null and world.player_ship(me) != null:
+		help_time -= delta
 	goal_flash -= delta
 	hurt = maxf(0.0, hurt - delta * 2.5)
 	for pg in pings:
@@ -178,7 +182,15 @@ func _draw() -> void:
 		_draw_markers(s, size)
 		_draw_radar(s, size)
 		_draw_boss_bar(s, size)
-		if s.pos.length() < SimWorld.DOCK_RADIUS and not touch:
+		# Fresh off the clamps the ship sits inside the ring: no "dock" nag until it has
+		# been out, or has something to bring in.
+		if s.id != _dock_ship:
+			_dock_ship = s.id
+			_left_ring = false
+		if s.pos.length() > SimWorld.DOCK_RADIUS + 120.0:
+			_left_ring = true
+		var dock_worth := _left_ring or s.scrap > 0 or s.tow >= 0
+		if s.pos.length() < SimWorld.DOCK_RADIUS and not touch and dock_worth:
 			_center_text(size.y * 0.68, "Press E to dock", 22, Color(0.45, 0.92, 0.86, 0.7 + 0.3 * sin(t * 5.0)))
 		elif s.pos.length() < SimWorld.DOCK_RADIUS * 2.2 and s.scrap > 0:
 			_center_text(size.y * 0.68, "Fly into the ring to dock and bank your scrap", 16, Color(0.45, 0.92, 0.86, 0.6))
@@ -284,7 +296,8 @@ func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> 
 	var sp := _to_screen(target)
 	var rect := Rect2(Vector2(40, 40), size - Vector2(80, 80))
 	var radar := Rect2(size - Vector2(230, 230), Vector2(230, 230))
-	if rect.has_point(sp):
+	# On screen (even near the edge): the thing itself is visible, no arrow needed.
+	if Rect2(Vector2(8, 8), size - Vector2(16, 16)).has_point(sp):
 		return false
 	var c := size * 0.5
 	var d := sp - c
@@ -299,13 +312,19 @@ func _edge_marker(target: Vector2, size: Vector2, col: Color, label: String) -> 
 			p.y = maxf(p.y, panel.end.y)
 		else:
 			p.x = maxf(p.x, panel.end.x)
+	# Clear of the comms log in the bottom-left corner too.
+	if not comms.is_empty():
+		var log_top := size.y - 32.0 - 18.0 * float(comms.size()) - (150.0 if touch else 0.0)
+		if p.x < 580.0 and p.y > log_top:
+			p.y = log_top
 	var dir := d.normalized()
 	var tri := PackedVector2Array([p + dir * 12.0, p - dir * 6.0 + dir.orthogonal() * 8.0, p - dir * 6.0 - dir.orthogonal() * 8.0])
 	draw_colored_polygon(tri, col)
 	if label == "":
 		return true
 	var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-	var at := p - dir * 22.0 - Vector2(w * 0.5, -4)
+	# Set the label in from the arrow by its own half-width on the side edges.
+	var at := p - Vector2(dir.x * (w * 0.5 + 22.0), dir.y * 22.0) - Vector2(w * 0.5, -4)
 	# Step labels that would land on one another further in from the edge.
 	for i in 5:
 		var box := Rect2(at - Vector2(2, 12), Vector2(w + 4, 16))
@@ -338,7 +357,7 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 		for k in 3:
 			var d := Vector2.from_angle(s.vel.angle() + PI * 0.5 * (k - 1))
 			draw_line(pv + d * 5.0, pv + d * 9.0, col, 1.5)
-		draw_string(font, pv + Vector2(10, 4), "%d" % int(spd), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+		draw_string(font, pv + Vector2(10, 4), "%d m/s" % int(spd), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(col, col.a * 0.8))
 	_edge_marker(Vector2.ZERO, size, Color(0.45, 0.92, 0.86, 0.85), "HOME %.1fkm" % (s.pos.length() / 1000.0))
 	if not world.boss_defeated:
 		var d := (world.boss_pos - s.pos).length()

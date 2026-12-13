@@ -4,9 +4,9 @@ class_name Goals
 extends RefCounted
 
 const STEPS := [
-	"Fly out past the station ring",
+	"Leave station space: fly about 1 km out, past the faint outer circle",
 	"Shoot an enemy or an asteroid apart, then fly over the scrap",
-	"Fly home and press E inside the ring to bank your scrap",
+	"Fly home and press E inside the dashed docking ring to bank your scrap",
 	"Spend scrap in the shipyard: add parts, then launch",
 	"Find a blueprint (cyan ?): ships beyond 1.7 km carry them",
 	"Grow your ship, then hunt the Dreadnought (???) about 9 km out",

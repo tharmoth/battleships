@@ -330,6 +330,8 @@ func _process(_d: float) -> void:
 	_pad_focus()
 	shipyard.grid.pad_enabled = not menu_open and not help_panel.visible and not online_panel.visible and not shipyard.prize_open()
 	var flying: bool = mode == Mode.PLAYING and not menu_open and world.players[me].state == "flying"
+	if mode == Mode.PLAYING and not map_view.visible and not hud.visible and world.players[me].state != "docked":
+		hud.visible = true
 	if touch.visible != flying:
 		touch.visible = flying
 		touch.release_all()
@@ -671,6 +673,8 @@ func _toggle_map() -> void:
 	map_view.world = world
 	map_view.me = me
 	map_view.visible = not map_view.visible and world.players[me].state != "docked"
+	# The HUD's panels would show through the map.
+	hud.visible = not map_view.visible and world.players[me].state != "docked"
 
 
 ## The first gamepad press makes every menu button focusable, so a pad can drive menus.
@@ -891,17 +895,18 @@ func _enter_game(prof: Dictionary, resume: bool) -> void:
 	if world.arena and daily_day >= 0:
 		hud.help_time = 0.0
 		var rule := SimArena.daily_rule(daily_day)
-		hud.message("DAILY CHALLENGE %s · %s: %s" % [Time.get_date_string_from_unix_time(daily_day * 86400), rule.name, rule.text], UiTheme.GOLD, 9.0)
-		hud.message("%d scrap to spend. Everyone flies the same waves today." % world.bank, UiTheme.ACCENT, 9.0)
+		# The HUD is hidden in the yard, so the briefing goes on the yard's report.
+		var brief := "DAILY CHALLENGE %s · %s: %s\n%d scrap to spend. Everyone flies the same waves today." % [Time.get_date_string_from_unix_time(daily_day * 86400), rule.name, rule.text, world.bank]
 		if daily_best_day == daily_day and daily_best_wave > 0:
-			hud.message("Your best today: wave %d." % daily_best_wave, UiTheme.MUTED, 9.0)
+			brief += "\nYour best today: wave %d." % daily_best_wave
+		sortie_report = brief
 	elif world.arena:
 		hud.help_time = 0.0
-		hud.message("ARENA: every part unlocked and %d scrap to spend. Build, launch, survive." % world.bank, UiTheme.GOLD, 7.0)
+		sortie_report = "ARENA: every part unlocked and %d scrap to spend. Build, launch, survive." % world.bank
 		if arena_best > 0:
-			hud.message("Your best: wave %d." % arena_best, UiTheme.MUTED, 7.0)
+			sortie_report += "\nYour best: wave %d." % arena_best
 	elif not resume:
-		hud.message("Your first ship is fueled and armed. Launch when ready.", UiTheme.ACCENT, 6.0)
+		sortie_report = "KESTREL CONTROL: \"Your first ship is fueled and armed, Captain. Launch when ready.\""
 		_save()
 	shipyard.chosen_paint = paint
 	_sync_screens()
@@ -1137,7 +1142,8 @@ func _after_step() -> void:
 	if goals != null and goals.update(world, me):
 		hud.goal_flash = 1.5
 		hud.message("Goal complete!", UiTheme.GOLD, 3.0)
-		shipyard.set_goal(goals.text(world))
+		# Docked, the HUD is hidden: say it on the yard's goal line instead.
+		shipyard.set_goal(("Goal complete! Next: " if world.players[me].state == "docked" else "") + goals.text(world))
 		sfx.play("blueprint", -8.0, 1.3)
 		_save()
 	var s := world.player_ship(me)
@@ -1268,6 +1274,8 @@ func _handle_events(events: Array) -> void:
 					elif int(e.scrap) > 0:
 						hud.message("Banked %d scrap." % e.scrap, UiTheme.GOLD)
 					sortie_report = _sortie_text("Sortie report", int(e.scrap) + int(e.get("refined", 0)))
+					if e.get("best", false):
+						sortie_report = "Banked %d scrap: your best haul yet!\n%s" % [int(e.scrap), sortie_report]
 					if int(e.get("refined", 0)) > 0:
 						sortie_report += "\nThe refinery squeezed out %d extra scrap." % int(e.refined)
 					if salvage_note != "":

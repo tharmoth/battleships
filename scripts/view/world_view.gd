@@ -308,7 +308,9 @@ func _draw_station() -> void:
 	var dark := Color(0.09, 0.09, 0.095)
 	var hi := Color(0.38, 0.38, 0.37)
 	# Safe zone and docking ring: faint, like a traffic-control overlay.
-	draw_arc(Vector2.ZERO, SimWorld.SAFE_RADIUS, 0, TAU, 128, Color(amber, 0.05), 2.0)
+	# Station space: the edge of the guns' cover, where the goal list's first step ends.
+	draw_arc(Vector2.ZERO, SimWorld.SAFE_RADIUS, 0, TAU, 160, Color(amber, 0.16), 2.0)
+	draw_string(ThemeDB.fallback_font, Vector2(-70, -SimWorld.SAFE_RADIUS - 10.0), "STATION SPACE", HORIZONTAL_ALIGNMENT_CENTER, 140, 16, Color(amber, 0.35))
 	var dash := 48
 	for i in dash:
 		var a0 := TAU * i / dash + t * 0.1
@@ -368,7 +370,7 @@ func _draw_station() -> void:
 	draw_circle(Vector2.ZERO, 22, metal)
 	draw_arc(Vector2.ZERO, 22, 0, TAU, 32, hi, 1.5)
 	draw_circle(Vector2.ZERO, 9, Color(amber, 0.55 + 0.15 * sin(t * 2.0)))
-	draw_string(font, Vector2(-80, 100), "KESTREL-9 STATION", HORIZONTAL_ALIGNMENT_CENTER, 160, 12, Color(amber, 0.55))
+	draw_string(font, Vector2(-80, -84), "KESTREL-9 STATION", HORIZONTAL_ALIGNMENT_CENTER, 160, 12, Color(amber, 0.55))
 
 
 ## A survey beacon for the station's job: a blinking buoy with a capture ring.

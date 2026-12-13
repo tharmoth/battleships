@@ -177,7 +177,7 @@ static func page() -> String:
 	var out := ""
 	out += "Build a warship out of parts, fly it into the dark and shoot other ships apart one part at a time. Every part you knock off is %s. Haul it home, bank it, and build something bigger. A Dreadnought waits about 9 km out.\n" % (gold % "scrap")
 	out += _h("The loop")
-	out += "[b]1.[/b] Launch from the shipyard and fly out past the station ring.\n"
+	out += "[b]1.[/b] Launch from the shipyard and fly out of station space (the faint outer circle, about 1 km out).\n"
 	out += "[b]2.[/b] Shoot enemies and asteroids. Parts you destroy, and parts cut off from the bridge, drop scrap. Fly over it (it drifts toward you).\n"
 	out += "[b]3.[/b] Scrap you carry is [b]cargo[/b]. Fly back inside the ring and dock to [b]bank[/b] it. Die and the cargo is left floating where you fell for five minutes (marked LOST CARGO). Your bank and blueprints are always safe, and you can go back for the wreckage. A full hold is noisy: carry a lot through dangerous space and raiders come for it.\n"
 	out += "[b]4.[/b] In the shipyard, paint parts onto the grid and launch. A refit costs only the difference from your last ship; removing parts refunds them.\n"
@@ -211,7 +211,7 @@ static func page() -> String:
 	out += "[b]The Dreadnought[/b] (??? on screen) needs a big, well-built ship: armour, energy, lots of guns. Use rocks for cover and pull back to repair. Wounded, it launches fighters from its hangar. Kill it and a bigger one comes, farther out: a Carrier, then a Lancer, each tougher than the last.\n"
 	out += "[b]Sharing designs:[/b] the shipyard's Share button gives a short code for your ship. Paste a friend's code there to load theirs.\n"
 	out += _h("Arena")
-	out += "A quick game beside the campaign: every part is unlocked and you start with %d scrap. Fly out past the station ring and raiders come in waves, harder each time, with a Warlord every fifth wave. Clearing a wave banks a bonus, so dock and refit between waves. You have %d ships per run (two more per extra captain online). Your best wave is kept.\n" % [SimArena.START_BANK, SimArena.LIVES]
+	out += "A quick game beside the campaign: every part is unlocked and you start with %d scrap. Fly about 1.2 km out, past station space, and raiders come in waves, harder each time, with a Warlord every fifth wave. Clearing a wave banks a bonus, so dock and refit between waves. You have %d ships per run (two more per extra captain online). Your best wave is kept.\n" % [SimArena.START_BANK, SimArena.LIVES]
 	out += "The [b]Daily challenge[/b] is an arena run everyone flies the same way that day (UTC): the same seed, so the same waves, at Normal difficulty, with one rule from a rota of %d, such as no shields or half the bank. Your best wave for the day is kept.\n" % SimArena.DAILY_RULES.size()
 	out += _h("Co-op")
 	out += "Up to four captains share one bank, one set of blueprints and one Dreadnought. Choose Online co-op, host a room and share the four-letter code (in the browser, L copies an invite link).\n"

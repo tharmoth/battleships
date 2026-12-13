@@ -219,6 +219,7 @@ func open(w: SimWorld, player: int, saved: Array = []) -> void:
 	_show_paint(wp if wp >= 0 else chosen_paint)
 	prize_later = false
 	refresh_prize()
+	opened_ms = Time.get_ticks_msec()
 
 
 func set_goal(text: String) -> void:
@@ -324,7 +325,7 @@ func _build_palette() -> void:
 			b.disabled = true
 			b.tooltip_text = "Struck off by today's rule."
 		elif b.locked:
-			b.text = "        Locked: find plans"
+			b.text = "        %s: find plans" % Parts.display_name(id)
 			b.disabled = true
 			b.tooltip_text = "Destroy enemies carrying its blueprint to unlock."
 		else:
@@ -533,6 +534,7 @@ func _starter() -> void:
 
 ## Offline, a finished arena run turns Launch into "New run".
 var can_rerun := false
+var opened_ms := 0
 
 
 func _run_over() -> bool:
@@ -689,7 +691,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			share_panel.hide()
 			get_viewport().set_input_as_handled()
 		return
-	if (k.keycode == KEY_SPACE or k.keycode == KEY_ENTER) and not prize_open():
+	# A Space held down for firing as the ship docks mustn't launch straight back out.
+	if (k.keycode == KEY_SPACE or k.keycode == KEY_ENTER) and not prize_open() and Time.get_ticks_msec() - opened_ms > 900:
 		_launch()
 		get_viewport().set_input_as_handled()
 	elif k.keycode == KEY_M:

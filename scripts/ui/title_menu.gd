@@ -159,7 +159,7 @@ func _rebuild() -> void:
 		new_button = _big("Really start over? Press again  [N]" if confirm_new else "New campaign  [N]", _new_pressed)
 		buttons.add_child(new_button)
 		buttons.add_child(_big("Online co-op  [O]", func(): online_pressed.emit()))
-		buttons.add_child(_pair("Arena: survive the waves  [A]", arena_pressed, daily_label + "  [D]", daily_pressed))
+		buttons.add_child(_pair("Arena: survive the waves", arena_pressed, daily_label, daily_pressed))
 		if has_save:
 			buttons.add_child(_pair("How to play  [H]", help_pressed, "Records  [R]", records_pressed))
 		else:
@@ -276,10 +276,6 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				continue_pressed.emit()
 		KEY_O:
 			online_pressed.emit()
-		KEY_A:
-			arena_pressed.emit()
-		KEY_D:
-			daily_pressed.emit()
 		KEY_H:
 			help_pressed.emit()
 		KEY_R:
