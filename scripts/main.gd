@@ -351,7 +351,7 @@ func _process(_d: float) -> void:
 		var pp := world.player_ship(me).pos
 		pending_actions.append({"type": "ping", "player": me, "x": int(pp.x + 250), "y": int(pp.y - 120)})
 		pending_actions.append({"type": "ping", "player": me, "x": int(pp.x - 2500), "y": int(pp.y)})
-	if frames == 60 and "--rammer" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+	if frames == 60 and net == null and "--rammer" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
 		var rs := world.player_ship(me)
 		var rd := EnemyDesigner.build(world.rng, 200, 2.2, "raider", "scrappers")
 		var top := 0
@@ -365,12 +365,12 @@ func _process(_d: float) -> void:
 		rr.ai["hunt"] = true
 	if frames == 1300 and "--pause" in OS.get_cmdline_user_args() and mode == Mode.PLAYING:
 		_open_pause()
-	if frames == 60 and "--raid" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+	if frames == 60 and net == null and "--raid" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
 		world.totals.kills = maxi(int(world.totals.kills), 8)
 		world.raid_next = world.tick + 1
 	if frames == 70 and "--autopilot" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
 		_toggle_autopilot()
-	if frames == 60 and "--minelayer" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+	if frames == 60 and net == null and "--minelayer" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
 		var ms := world.player_ship(me)
 		var ml := world._spawn_enemy(EnemyDesigner.build(world.rng, 220, 2.4, "raider", "bastion"), ms.pos + Vector2(400, -200), "raider", 2.4, Vector2i(999, 999))
 		ml.faction = "bastion"
@@ -520,6 +520,10 @@ func _local_input() -> Dictionary:
 var autopilot := false
 var auto_target := Vector2.ZERO
 var auto_home := true
+# Stuck watch: the best distance so far and the frame it was reached.
+var auto_best := INF
+var auto_best_frame := 0
+var auto_dock_frame := -1000
 
 
 func _toggle_autopilot() -> void:
@@ -531,6 +535,9 @@ func _toggle_autopilot() -> void:
 	autopilot = true
 	auto_home = map_view.waypoint == Vector2.INF
 	auto_target = Vector2.ZERO if auto_home else map_view.waypoint
+	auto_best = INF
+	auto_best_frame = frames
+	auto_dock_frame = -1000
 	hud.message("Autopilot engaged: %s. Move to take the helm." % ("heading home to dock" if auto_home else "flying to your waypoint"), UiTheme.ACCENT, 4.0)
 	sfx.play("blueprint", -14.0, 1.6)
 
@@ -554,17 +561,40 @@ func _autopilot(inp: Dictionary) -> void:
 	if mv.length() > 0.25 or absf(float(inp.get("thrust", 0.0))) > 0.25 or absf(float(inp.get("turn", 0.0))) > 0.25:
 		_stop_autopilot("You have the helm.")
 		return
+	var st := s.stats
+	if float(st.get("thrust", 0.0)) <= 0.0:
+		_stop_autopilot("Autopilot: no engines left. You have the helm.")
+		return
+	# Follow the waypoint if it moves. The HUD clears it on arrival, so keep the last
+	# one when it vanishes close by; cleared from far away means the trip is off.
+	if not auto_home:
+		if map_view.waypoint != Vector2.INF:
+			if map_view.waypoint != auto_target:
+				auto_target = map_view.waypoint
+				auto_best = INF
+				auto_best_frame = frames
+		elif (auto_target - s.pos).length() > 400.0:
+			_stop_autopilot("Waypoint cleared. You have the helm.")
+			return
 	var off := auto_target - s.pos
 	var dist := off.length()
-	if auto_home and dist < SimWorld.DOCK_RADIUS * 0.8:
-		pending_actions.append({"type": "dock", "player": me})
-		_stop_autopilot("")
+	if dist < auto_best - 50.0:
+		auto_best = dist
+		auto_best_frame = frames
+	elif frames - auto_best_frame > 600:
+		_stop_autopilot("Autopilot: can't find a way through. You have the helm.")
 		return
+	if auto_home and dist < SimWorld.DOCK_RADIUS * 0.8:
+		# Ask to dock, and ask again if it hasn't happened in a moment; the autopilot
+		# stays on until the yard takes the ship.
+		if frames - auto_dock_frame > 45:
+			auto_dock_frame = frames
+			auto_best_frame = frames
+			pending_actions.append({"type": "dock", "player": me})
 	if not auto_home and dist < 160.0 and s.vel.length() < 80.0:
 		_stop_autopilot("Autopilot: arrived at your waypoint.")
 		return
 	# Cruise flat out, then come in at a speed it can still shed by flipping and burning.
-	var st := s.stats
 	var acc := float(st.get("thrust", 1.0)) / maxf(float(st.get("mass", 1.0)), 0.5)
 	var speed := minf(float(st.get("top_speed", 400.0)) * 0.97, sqrt(2.0 * acc * 0.45 * maxf(dist - 60.0, 0.0)))
 	var want := off / maxf(dist, 1.0) * speed
@@ -1003,7 +1033,8 @@ func _physics_process(_delta: float) -> void:
 		inp = _local_input()
 		_autopilot(inp)
 	elif autopilot:
-		_stop_autopilot("")
+		# Docked, dead, or (online, where the game runs on) a menu opened over it.
+		_stop_autopilot("Autopilot off." if menu_open and world.players[me].state == "flying" else "")
 	var acts := pending_actions
 	pending_actions = []
 	if net != null:
@@ -1260,9 +1291,11 @@ func _handle_events(events: Array) -> void:
 				_comm("KESTREL CONTROL", Chatter.pick(Chatter.RAID), UiTheme.ACCENT)
 				sfx.play("alarm", -8.0, 0.9, 1.0)
 			"raid_over":
-				hud.message("Raid driven off. Kestrel-9 pays a %d scrap bounty into the bank." % int(e.bounty), UiTheme.GOLD, 6.0)
+				hud.message("Raid driven off. Kestrel-9 pays %d scrap into the bank for %d raider%s killed." % [int(e.bounty), int(e.n), "" if int(e.n) == 1 else "s"], UiTheme.GOLD, 6.0)
 				_comm("KESTREL CONTROL", Chatter.pick(Chatter.RAID_OVER), UiTheme.ACCENT)
 				sfx.play("blueprint", -8.0, 1.0)
+			"raid_gone":
+				hud.message("The raiders have pulled out. No bounty this time.", UiTheme.MUTED, 5.0)
 			"mine_laid":
 				if my != null and (e.pos - my.pos).length() < 800.0:
 					sfx.play("clang", -20.0, 0.55)

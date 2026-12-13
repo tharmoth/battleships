@@ -1059,6 +1059,8 @@ func _kill(s: SimShip) -> void:
 	if s.team == 1:
 		if crewed:
 			totals.kills += 1
+		if s.ai.get("raid", false) and not raid.is_empty() and s.id in raid.ids:
+			raid["killed"] = int(raid.get("killed", 0)) + 1
 		if crewed and s.last_hit_kind == "ram" and killer != null and killer.team == 0:
 			totals.rams = int(totals.get("rams", 0)) + 1
 		if crewed and killer != null and killer.owner >= 0 and killer.owner < players.size():
@@ -1473,6 +1475,14 @@ func _manage_sectors() -> void:
 	for s in ships:
 		if s.team != 1 or s.sector == SimArena.SECTOR:
 			continue
+		# A raid stays put while anyone is close enough to fight it.
+		if s.ai.get("raid", false) and not raid.is_empty():
+			var defended := false
+			for a in anchors:
+				if a.length() < SimRaid.NEAR + 600.0:
+					defended = true
+			if defended:
+				continue
 		var near := false
 		for a in anchors:
 			if (s.pos - a).length() < DESPAWN_DIST:

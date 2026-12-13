@@ -70,6 +70,9 @@ static func _maybe_start(world: SimWorld) -> void:
 	# A freighter only sets out with a captain who has just launched.
 	if not world.escort_ready:
 		return
+	# Not into the middle of a raid: the freighter waits until the ring is clear.
+	if not world.raid.is_empty():
+		return
 	var who: SimShip = null
 	for i in world.players.size():
 		var s := world.player_ship(i)

@@ -1780,3 +1780,57 @@ func test_a_raid_comes_for_the_station_and_pays_when_driven_off() -> void:
 	check(paid, "the raid was driven off")
 	check(w.bank > bank0, "bounty paid")
 	check(w.raid.is_empty(), "raid over")
+
+
+func _raid_world(seed_v: int) -> SimWorld:
+	var w := SimWorld.new(seed_v)
+	w.add_player("A")
+	w.totals.kills = 10
+	w.boss_pos = Vector2(0, -9000)
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	w.raid_next = w.tick + 1
+	return w
+
+
+func test_raiders_that_never_fought_pay_no_bounty() -> void:
+	# Parked on the far side of home: the raiders must not vanish and pay out.
+	for seed_v in [3, 9, 21]:
+		var w := _raid_world(seed_v)
+		var me := w.player_ship(0)
+		var bank0 := w.bank
+		var paid := false
+		for i in 60 * 20:
+			me.pos = Vector2(0, 3000) if w.raid.is_empty() else -(w.get_ship(int(w.raid.ids[0])).pos if w.get_ship(int(w.raid.ids[0])) != null else Vector2(0, -3000)).normalized() * 3000.0
+			me.vel = Vector2.ZERO
+			me.cells[Vector2i.ZERO].hp = 999.0
+			w.step([], [])
+			for e in w.events:
+				if e.t == "raid_over":
+					paid = true
+		check(not paid, "no free bounty (seed %d)" % seed_v)
+		check_eq(w.bank, bank0, "bank untouched (seed %d)" % seed_v)
+
+
+func test_docking_mid_raid_sends_the_raiders_away() -> void:
+	var w := _raid_world(17)
+	var me := w.player_ship(0)
+	for i in 120:
+		me.pos = Vector2(0, -1400)
+		w.step([], [])
+	check(not w.raid.is_empty(), "raid on")
+	var ids: Array = w.raid.ids.duplicate()
+	var kills0 := int(w.totals.kills)
+	me.pos = Vector2(0, -100)
+	me.vel = Vector2.ZERO
+	w.step([], [{"type": "dock", "player": 0}])
+	var gone := false
+	for i in 120:
+		w.step([], [])
+		for e in w.events:
+			if e.t == "raid_gone":
+				gone = true
+	check(gone, "raid called off")
+	check(w.raid.is_empty(), "no raid left")
+	for id in ids:
+		check(w.get_ship(int(id)) == null, "raider left")
+	check_eq(int(w.totals.kills), kills0, "the station didn't rack up kills meanwhile")

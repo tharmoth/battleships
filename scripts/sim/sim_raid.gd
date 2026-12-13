@@ -1,9 +1,10 @@
 ## Raids on Kestrel-9: every so often, once a captain has made a name for themselves,
 ## a raiding party comes for the station while a captain is flying nearby. Unlike
 ## other raiders they'll cross the ring, so the station's guns join the fight. Drive
-## them all off (or kill them) while someone is near home and the station pays a
-## bounty into the bank. If nobody stays to fight, they simply move on. Nothing here
-## is saved: a raid in progress ends with the session.
+## them off while someone is near home and the station pays a bounty into the bank,
+## a share for each raider actually killed. If every captain docks or dies, the raiders
+## loot what they can and pull out. Nothing here is saved: a raid in progress ends
+## with the session.
 class_name SimRaid
 extends RefCounted
 
@@ -28,18 +29,32 @@ static func step(world: SimWorld) -> void:
 	if r.is_empty():
 		_maybe_start(world)
 		return
+	var flying := false
+	for i in world.players.size():
+		if world.player_ship(i) != null:
+			flying = true
 	var left := 0
 	for id in r.ids:
 		var s := world.get_ship(int(id))
 		if s != null and s.alive:
 			left += 1
+			if not flying:
+				# Nobody out to stop them: they strip the docking ring and jump away.
+				world._remove_ship(s)
+	if not flying:
+		world.raid = {}
+		world.events.append({"t": "raid_gone"})
+		return
 	if left > 0:
 		return
-	# All gone: killed, or drifted off because nobody was near.
-	if _defender(world) != null:
-		var bounty := int(r.bounty)
+	# All gone. Only kills earn the bounty; raiders that drifted off pay nothing.
+	var killed := int(r.get("killed", 0))
+	if killed > 0 and _defender(world) != null:
+		var bounty := int(r.bounty) * killed / maxi(r.ids.size(), 1)
 		world.bank += bounty
-		world.events.append({"t": "raid_over", "bounty": bounty, "n": r.ids.size()})
+		world.events.append({"t": "raid_over", "bounty": bounty, "n": killed})
+	else:
+		world.events.append({"t": "raid_gone"})
 	world.raid = {}
 
 
@@ -75,8 +90,10 @@ static func _maybe_start(world: SimWorld) -> void:
 	var ids: Array = []
 	for k in n:
 		var p := center + VMath.rotate(Vector2(0, -1), a0 + 1.3 * float(k)) * rng.range_f(150.0, 320.0)
-		if world.rock_at(p, 60.0) != null:
-			p = center + VMath.rotate(Vector2(0, -1), a0) * float(k + 1) * 140.0
+		for attempt in 6:
+			if world.rock_at(p, 60.0) == null:
+				break
+			p = center + VMath.rotate(Vector2(0, -1), a0 + 1.3 * float(k) + 0.9 * float(attempt + 1)) * (220.0 + 90.0 * float(attempt))
 		var design := EnemyDesigner.build(rng, int(SimWorld.enemy_budget(tier) * 0.8), tier, "raider", faction)
 		var tries := 0
 		while int(ShipDesign.stats(design).weapons) == 0 and tries < 6:
