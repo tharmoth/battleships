@@ -48,6 +48,8 @@ func buttons() -> Dictionary:
 		"pause": [Vector2(vs.x - r - 14.0, r + 14.0), r * 0.8, "II"],
 		"map": [Vector2(vs.x - r * 3.0 - 22.0, r + 14.0), r * 0.8, "MAP"],
 		"autopilot": [Vector2(vs.x - r * 5.0 - 30.0, r + 14.0), r * 0.8, "AUTO"],
+		"lock": [Vector2(vs.x - r * 7.0 - 38.0, r + 14.0), r * 0.8, "LOCK"],
+		"stop": [Vector2(vs.x - r * 9.0 - 46.0, r + 14.0), r * 0.8, "STOP"],
 		# Above the radar, under the right thumb's reach.
 		"boost": [Vector2(vs.x - 100.0, vs.y - 250.0 - r), r, "BOOST"],
 	}

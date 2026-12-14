@@ -1027,6 +1027,7 @@ func _setup_input() -> void:
 		"boost": [KEY_SHIFT], "dock": [KEY_E], "pause": [KEY_ESCAPE, KEY_P],
 		"fire_key": [KEY_SPACE], "mute": [KEY_F2], "photo": [KEY_F9], "map": [KEY_TAB], "ping": [KEY_Q], "cut_tow": [KEY_T], "autopilot": [KEY_H], "salvage": [KEY_F],
 		"strafe_left": [KEY_Z], "strafe_right": [KEY_C], "perf_meter": [KEY_F3], "report": [KEY_F8],
+		"helm_stop": [KEY_X], "helm_lock": [KEY_R],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -1072,6 +1073,15 @@ func _setup_input() -> void:
 	var rb := InputEventJoypadButton.new()
 	rb.button_index = JOY_BUTTON_RIGHT_SHOULDER
 	InputMap.action_add_event("salvage", rb)
+	var mmb := InputEventMouseButton.new()
+	mmb.button_index = MOUSE_BUTTON_MIDDLE
+	InputMap.action_add_event("helm_lock", mmb)
+	var lb := InputEventJoypadButton.new()
+	lb.button_index = JOY_BUTTON_LEFT_SHOULDER
+	InputMap.action_add_event("helm_lock", lb)
+	var bb := InputEventJoypadButton.new()
+	bb.button_index = JOY_BUTTON_B
+	InputMap.action_add_event("helm_stop", bb)
 	for pair in [["move_left", JOY_AXIS_LEFT_X, -1.0], ["move_right", JOY_AXIS_LEFT_X, 1.0],
 			["move_up", JOY_AXIS_LEFT_Y, -1.0], ["move_down", JOY_AXIS_LEFT_Y, 1.0]]:
 		var j := InputEventJoypadMotion.new()
@@ -1226,6 +1236,7 @@ func _toggle_autopilot() -> void:
 		pending_actions.append({"type": "jump_home", "player": me})
 		hud.message("Jump beacon: Kestrel-9 pulls you home.", UiTheme.ACCENT, 4.0)
 		return
+	_helm_release("")
 	autopilot = true
 	auto_home = map_view.waypoint == Vector2.INF
 	auto_target = Vector2.ZERO if auto_home else map_view.waypoint
@@ -1293,7 +1304,9 @@ func _autopilot(inp: Dictionary) -> void:
 			auto_best_frame = world.tick
 			pending_actions.append({"type": "dock", "player": me})
 	if not auto_home and dist < 160.0 and s.vel.length() < 80.0:
-		_stop_autopilot("Autopilot: arrived at your waypoint.")
+		_stop_autopilot("")
+		_helm_stop("Autopilot: arrived at your waypoint. Holding still; move to take the helm.")
+		_helm(inp)
 		return
 	# Cruise at the rated speed (slower when reaction mass is short: it has to stop
 	# again), then come in at a speed it can still shed by flipping and burning.
@@ -1308,13 +1321,151 @@ func _autopilot(inp: Dictionary) -> void:
 	# The stick asks for a velocity and the ship burns to match it (killing drift on
 	# the way); the smallest it can ask for is a crawl toward the target.
 	var top := maxf(float(st.get("top_speed", 400.0)), 50.0)
-	var dir := world.steer_around_rocks(s.pos, s.radius, off / maxf(leg, 1.0))
-	inp["move"] = dir * clampf(speed / top, 0.12, 1.0)
+	# Look ahead along the way it means to fly and bend round rocks in good time.
+	var want_v := FlightComputer.clear_path(world, s, off / maxf(leg, 1.0) * maxf(speed, top * 0.12))
+	var dir := want_v.normalized() if want_v.length_squared() > 0.01 else off / maxf(leg, 1.0)
+	inp["move"] = dir * clampf(want_v.length() / top, 0.12, 1.0)
 	inp.erase("thrust")
 	inp.erase("turn")
 	inp["boost"] = bool(inp.get("boost", false)) or (leg > 2500.0 and s.energy > float(st.get("cap", 30.0)) * 0.6 and s.f.dot(dir) > 0.95)
 	var how_far := "%.1f km" % (dist / 1000.0) if not via_gate else "%d gate%s" % [hops, "" if hops == 1 else "s"]
 	hud.autopilot = "AUTOPILOT  ·  %s %s  ·  move to take the helm" % ["HOME" if auto_home else "WAYPOINT", how_far]
+
+
+# ---------------------------------------------------------------- flight computer
+
+## The flight computer at the helm: "stop" brings the ship to rest and holds it
+## there; "lock" holds on a target (a chunk, a rock, a wreck), and with W/S closes
+## in or backs off and with A/D circles it. A chunk it closes on goes into the
+## intake at a safe speed, and the lock moves on to the next one.
+var helm_mode := ""
+var helm_kind := ""
+var helm_id := -1
+## The range a lock holds when not closing or backing off (-1: take it from now).
+var helm_hold := -1.0
+## What the HUD draws: the velocity against the target, the one wanted, range...
+var helm_info := {}
+
+
+func _helm_stop(note := "Stopping. Move to take the helm.") -> void:
+	if autopilot:
+		_stop_autopilot("")
+	helm_mode = "stop"
+	helm_kind = ""
+	helm_id = -1
+	helm_info = {}
+	hud.message(note, UiTheme.ACCENT, 3.0)
+	sfx.play("blueprint", -16.0, 1.8)
+
+
+## Locks the thing nearest `at` (Vector2.INF: the nearest chunk to the ship, else
+## whatever is ahead). Locking again on the same thing lets go.
+func _helm_lock(at: Vector2) -> void:
+	var s := world.player_ship(me)
+	if s == null:
+		return
+	var got: Array = []
+	if at == Vector2.INF:
+		if helm_mode == "lock":
+			_helm_release("Lock released. You have the helm.")
+			return
+		var nid := FlightComputer.next_chunk(world, s, 600.0)
+		got = ["pickup", nid] if nid >= 0 else FlightComputer.pick(world, s.pos + s.f * 300.0, 400.0, s)
+	else:
+		got = FlightComputer.pick(world, at, 160.0 / maxf(view.zoom_target, 0.3), s)
+	if got.is_empty():
+		hud.message("Nothing to lock there. Point at a chunk, a rock or a wreck.", UiTheme.MUTED, 3.0)
+		return
+	if helm_mode == "lock" and got[0] == helm_kind and int(got[1]) == helm_id:
+		_helm_release("Lock released. You have the helm.")
+		return
+	if autopilot:
+		_stop_autopilot("")
+	helm_mode = "lock"
+	helm_kind = got[0]
+	helm_id = int(got[1])
+	helm_hold = -1.0
+	var what := "chunk" if helm_kind == "pickup" else helm_kind
+	hud.message("Locked on the %s: matching its drift. W closes in, S backs off, A/D circle; %s lets go." % [what, "LB" if pad_mode else "R"], UiTheme.ACCENT, 4.0)
+	sfx.play("blueprint", -14.0, 2.0)
+
+
+func _helm_release(note: String) -> void:
+	if helm_mode == "":
+		return
+	helm_mode = ""
+	helm_kind = ""
+	helm_id = -1
+	helm_info = {}
+	hud.autopilot = ""
+	if note != "":
+		hud.message(note, UiTheme.MUTED, 3.0)
+
+
+## Replaces the movement part of this frame's input while the flight computer flies.
+func _helm(inp: Dictionary) -> void:
+	view.helm = {}
+	if helm_mode == "":
+		return
+	var s := world.player_ship(me)
+	if s == null:
+		_helm_release("")
+		return
+	if helm_mode == "stop":
+		var mv: Vector2 = inp.get("move", Vector2.ZERO)
+		if mv.length() > 0.25 or absf(float(inp.get("thrust", 0.0))) > 0.25 or absf(float(inp.get("turn", 0.0))) > 0.25 or inp.has("strafe"):
+			_helm_release("You have the helm.")
+			return
+		var out := FlightComputer.stop(world, s)
+		_helm_apply(inp, out)
+		var sp := s.vel.length()
+		hud.autopilot = ("STOPPING  ·  %d m/s" % int(sp) if sp > 3.0 else "HOLDING STILL") + "  ·  move to take the helm"
+		view.helm = {"want": Vector2.ZERO, "rel": s.vel}
+		return
+	# Locked.
+	var t := FlightComputer.target_state(world, helm_kind, helm_id)
+	if t.is_empty():
+		var nid := FlightComputer.next_chunk(world, s, 320.0) if helm_kind == "pickup" else -1
+		if nid < 0:
+			_helm_release("Target gone. You have the helm." if helm_kind != "pickup" else "Nothing more in reach. You have the helm.")
+			return
+		helm_id = nid
+		helm_hold = -1.0
+		t = FlightComputer.target_state(world, helm_kind, helm_id)
+	if inp.has("strafe"):
+		_helm_release("You have the helm.")
+		return
+	# W/S and A/D (or the left stick, or the touch stick) steer the lock instead.
+	var stick := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if touch.active and touch.move != Vector2.ZERO:
+		stick = touch.move
+	var close := -stick.y if absf(stick.y) > 0.2 else 0.0
+	var orbit := stick.x if absf(stick.x) > 0.2 else 0.0
+	if close != 0.0:
+		helm_hold = -1.0
+	var res := FlightComputer.approach(world, s, t, close, orbit, helm_hold)
+	var info: Dictionary = res[1]
+	if close == 0.0 and helm_hold < 0.0:
+		helm_hold = float(info.range)
+	_helm_apply(inp, res[0])
+	helm_info = info
+	var rel: Vector2 = info.rel
+	var closing := -rel.dot((t.pos - s.pos).normalized())
+	var what := "CHUNK" if helm_kind == "pickup" else helm_kind.to_upper()
+	if t.has("chunk"):
+		var p: SimPickup = t.chunk
+		what = "ICE" if p.kind == "ice" else ("PART" if p.kind == "part" else "CHUNK %d" % p.value)
+	hud.autopilot = "LOCKED  ·  %s  ·  %d m  ·  closing %d m/s  ·  W close in  S back off  A/D circle  ·  %s let go" % [what, int(info.range), int(closing), "LB" if pad_mode else "R"]
+	view.helm = {"kind": helm_kind, "id": helm_id, "pos": t.pos, "radius": float(t.radius), "want": info.want, "rel": rel, "safe": float(info.safe), "range": float(info.range)}
+
+
+func _helm_apply(inp: Dictionary, out: Dictionary) -> void:
+	inp.erase("move")
+	inp.erase("turn")
+	inp["thrust"] = out.get("thrust", 0.0)
+	inp["strafe"] = out.get("strafe", 0.0)
+	inp["face"] = out.get("face", Vector2.ZERO)
+	inp["boost"] = false
 
 
 func _on_touch_button(id: String) -> void:
@@ -1331,6 +1482,12 @@ func _on_touch_button(id: String) -> void:
 				pending_actions.append({"type": "cut_tow", "player": me})
 		"autopilot":
 			_toggle_autopilot()
+		"lock":
+			if world.players[me].state == "flying":
+				_helm_lock(Vector2.INF)
+		"stop":
+			if world.players[me].state == "flying":
+				_helm_stop()
 
 
 ## The help page was opened from the pause menu (rather than the title).
@@ -1434,6 +1591,13 @@ func _unhandled_input(e: InputEvent) -> void:
 		pending_actions.append({"type": "cut_tow", "player": me})
 	if e.is_action_pressed("autopilot"):
 		_toggle_autopilot()
+	if e.is_action_pressed("helm_stop") and world.players[me].state == "flying":
+		_helm_stop()
+	if e.is_action_pressed("helm_lock") and world.players[me].state == "flying":
+		var lock_at := view.get_global_mouse_position()
+		if pad_mode or (e is InputEventKey and helm_mode == "lock"):
+			lock_at = Vector2.INF
+		_helm_lock(lock_at)
 	if e.is_action_pressed("ping") and world.players[me].state == "flying":
 		var at := view.get_global_mouse_position()
 		var ps := world.player_ship(me)
@@ -1769,7 +1933,12 @@ func _physics_process(_delta: float) -> void:
 	elif world.players[me].state == "flying" and not menu_open:
 		inp = _local_input()
 		_autopilot(inp)
-	elif autopilot:
+		_helm(inp)
+	elif autopilot or helm_mode != "":
+		# Docked, dead, or (online, where the game runs on) a menu opened over it.
+		if autopilot:
+			_stop_autopilot("Autopilot off." if menu_open and world.players[me].state == "flying" else "")
+		_helm_release("")
 		# Docked, dead, or (online, where the game runs on) a menu opened over it.
 		_stop_autopilot("Autopilot off." if menu_open and world.players[me].state == "flying" else "")
 	var acts := pending_actions

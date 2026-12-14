@@ -423,7 +423,7 @@ static func fit_tier(cost: int) -> int:
 # ---------------------------------------------------------------- the step
 
 ## inputs: Array indexed by player of Dictionary or null:
-##   {thrust, strafe, turn, move (Vector2), aim (Vector2), fire, boost}
+##   {thrust, strafe, turn, move (Vector2), face (Vector2), aim (Vector2), fire, boost}
 ## actions: Array of {type: "launch"|"dock", player, design?}
 func step(inputs: Array = [], actions: Array = []) -> void:
 	tick += 1
@@ -689,6 +689,10 @@ func _control_player(p: int, inp) -> void:
 	else:
 		s.thrust = clampf(float(inp.get("thrust", 0.0)), -1.0, 1.0)
 		s.turn = clampf(float(inp.get("turn", 0.0)), -1.0, 1.0)
+		# The flight computer points the ship one way while pushing it another.
+		var face = inp.get("face", null)
+		if face is Vector2 and (face as Vector2).length_squared() > 0.0001:
+			s.face = (face as Vector2).normalized()
 	s.aim = inp.get("aim", s.pos + s.f * 300.0)
 	s.fire = bool(inp.get("fire", false))
 	s.boost = bool(inp.get("boost", false))

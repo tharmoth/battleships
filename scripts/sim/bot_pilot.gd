@@ -130,35 +130,12 @@ func think(w: SimWorld) -> Array:
 		inp["aim"] = e.pos + (e.vel - s.vel) * (d / 1400.0)
 		inp["fire"] = d < 950.0
 	elif pick != null:
-		# Fly the intake, not the middle of the ship, onto the scrap.
-		# Come in slowly, nose (and intake) first: a bump with the hull sends it flying.
-		var mouth := _intake(s)
-		var to_pick := pick.pos - (s.pos + mouth)
-		var dist := to_pick.length()
-		var dir := to_pick / maxf(dist, 1.0)
-		var rel := s.vel - pick.vel
-		var closing := rel.dot(dir)
-		var drift := rel - dir * closing
-		if dist > 300.0:
-			# Ease in: ask for the chunk's own drift plus a closing speed that shrinks
-			# as it nears (the stick sets a velocity, so this also kills the drift).
-			var top := maxf(float(s.stats.top_speed), 50.0)
-			var want := clampf(sqrt(dist * 90.0) - 60.0, 18.0, 240.0)
-			var mv := (pick.vel + dir * want) / top
-			inp["move"] = mv.limit_length(1.0) if mv.length() > 0.11 else (dir * 0.11)
-		else:
-			# The last stretch on the thrusters: nose on the chunk, null the sideways
-			# drift, and creep in slowly enough for the intake to take it.
-			var right := VMath.right_of(s.f)
-			var err := VMath.side(s.f, dir)
-			if s.f.dot(dir) < 0.0:
-				err = 1.0 if err >= 0.0 else -1.0
-			inp["turn"] = clampf(err * 4.0 - s.spin * 0.7, -1.0, 1.0)
-			var along := rel.dot(s.f)
-			var want := clampf(dist * 0.45, 24.0, 100.0) if s.f.dot(dir) > 0.9 else 0.0
-			inp["thrust"] = clampf((want - along) / 40.0, -1.0, 1.0)
-			var lat := to_pick.dot(right)
-			inp["strafe"] = clampf((clampf(lat * 1.0, -50.0, 50.0) - rel.dot(right)) / 30.0, -1.0, 1.0)
+		# The flight computer flies the intake onto the chunk at a safe speed, as it
+		# would for a captain who locks it and holds W.
+		var t := {"pos": pick.pos, "vel": pick.vel, "radius": 8.0, "chunk": pick}
+		var fc: Dictionary = FlightComputer.approach(w, s, t, 1.0, 0.0, -1.0)[0]
+		for k in fc:
+			inp[k] = fc[k]
 	elif civ != null:
 		var spot := civ.pos + civ.vel * 1.5 + VMath.right_of(civ.f) * 220.0
 		var to_spot := spot - s.pos
@@ -252,14 +229,6 @@ func _nearest_enemy(w: SimWorld, s: SimShip, r: float) -> SimShip:
 				bd = d
 				best = o
 	return best
-
-
-## Where the ship's intake sits, relative to its centre (the bow if it has none).
-func _intake(s: SimShip) -> Vector2:
-	for c in s.cells:
-		if s.cells[c].id == "intake":
-			return s.cell_world(c) - s.pos
-	return s.f * s.radius
 
 
 func _nearest_pickup(w: SimWorld, s: SimShip, r: float) -> SimPickup:

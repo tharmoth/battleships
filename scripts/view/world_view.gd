@@ -19,6 +19,8 @@ var shake: float = 0.0
 var shake_scale := 1.0
 var flashes: Dictionary = {}
 var aim_world := Vector2.ZERO
+## What the flight computer is doing, for its markers (set by the game each frame).
+var helm := {}
 var font: Font
 
 
@@ -293,6 +295,7 @@ func _draw_world() -> void:
 	_draw_swallows(get_process_delta_time())
 	_tri_flush()
 	_draw_catch_marks(vis)
+	_draw_helm()
 	for s in world.ships:
 		if vis.grow(s.radius).has_point(s.pos) and not skip.has("ships"):
 			ShipArt.draw_ship(self, s, t, 0.0 if skip.has("flash") else flashes.get(s.id, 0.0))
@@ -668,6 +671,55 @@ func _draw_chunk(at: Vector2, id: int, value: float, fade: float, lost: bool, ic
 		_tri_idx.append(b)
 		_tri_idx.append(b + 1 + k)
 		_tri_idx.append(b + 1 + (k + 1) % n)
+
+
+## The flight computer's markers, after ΔV's: round the ship, a diamond where it is
+## drifting (against the locked target, if any) and, while the computer flies, an
+## octagon where it wants to drift; brackets on the locked target.
+func _draw_helm() -> void:
+	var mine := world.player_ship(me)
+	if mine == null:
+		return
+	var z := camera.zoom.x if camera != null else 1.0
+	var w := 1.4 / z
+	var R := mine.radius + 46.0 / sqrt(maxf(z, 0.2))
+	var rel: Vector2 = helm.get("rel", mine.vel)
+	var on := not helm.is_empty()
+	if on:
+		draw_arc(mine.pos, R, 0.0, TAU, 64, Color(0.5, 0.85, 1.0, 0.16), w)
+	var sp := rel.length()
+	if sp > 4.0:
+		var at := mine.pos + rel / sp * R
+		var k := 7.0 / sqrt(maxf(z, 0.2))
+		var col := Color(0.55, 0.9, 1.0, 0.85 if on else clampf(sp / 300.0, 0.15, 0.45))
+		draw_polyline(PackedVector2Array([at + Vector2(0, -k), at + Vector2(k, 0), at + Vector2(0, k), at + Vector2(-k, 0), at + Vector2(0, -k)]), col, w * 1.3)
+		if on:
+			var fs := int(clampf(11.0 / z, 9.0, 30.0))
+			draw_string(font, at + Vector2(k + 3.0, fs * 0.35), "%d" % int(sp), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+	if not on:
+		return
+	var want: Vector2 = helm.get("want", Vector2.ZERO)
+	if want.length() > 4.0:
+		var at := mine.pos + want.normalized() * R
+		var k := 8.0 / sqrt(maxf(z, 0.2))
+		var pts := PackedVector2Array()
+		for i in 9:
+			pts.append(at + Vector2.from_angle(TAU * (i + 0.5) / 8.0) * k)
+		draw_polyline(pts, Color(1.0, 0.75, 0.35, 0.9), w * 1.3)
+	if not helm.has("pos"):
+		return
+	var tp: Vector2 = helm.pos
+	var r := float(helm.get("radius", 10.0)) + 10.0 / sqrt(maxf(z, 0.2))
+	var safe := float(helm.get("safe", 0.0))
+	var col := catch_tint(sp, safe) if safe > 0.0 else Color(0.5, 0.85, 1.0)
+	col.a = 0.6 + 0.25 * sin(t * 5.0)
+	for q in 4:
+		var a0 := TAU * q / 4.0 + PI / 4.0 - 0.35
+		draw_arc(tp, r, a0, a0 + 0.7, 8, col, w * 1.6)
+	if safe > 0.0:
+		# The line the chunk comes in on, from the mouth.
+		var m: Array = FlightComputer.mouth(mine, tp)
+		draw_dashed_line(m[0], tp, Color(col, 0.35), w, 8.0 / z)
 
 
 ## Colour for how a chunk would meet an intake: green goes in clean, amber a knock,
