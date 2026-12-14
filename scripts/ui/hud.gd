@@ -212,6 +212,8 @@ func _paint() -> void:
 			loc = "Home   ·   Danger: %s" % dname
 		else:
 			loc = "%s   ·   %s   ·   Danger: %s" % [SimRooms.name(world.seed_value, rr), SimRooms.THEMES[SimRooms.theme(world, rr)].name, dname]
+		if SimRooms.can_jump_home(world, me):
+			loc += "   ·   JUMP BEACON READY (autopilot)"
 	if world.arena:
 		loc = "Arena   ·   wave %d" % world.wave
 		tier = SimArena.tier(maxi(world.wave, 1))

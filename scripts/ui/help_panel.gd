@@ -117,6 +117,8 @@ static func records_page(p: Dictionary) -> String:
 		["Scrap picked up", "%d" % int(t.get("scrap", 0))],
 		["Best single haul", "%d scrap" % int(t.get("best_haul", 0))],
 		["Deepest trip", "%.1f km from home" % (float(t.get("deepest", 0)) / 1000.0)],
+		["Rooms charted", "%d  (%d swept)" % [int(t.get("rooms", 0)), int(t.get("rooms_cleared", 0))]],
+		["Deepest room", "%d gates out" % int(t.get("deepest_ring", 0))],
 		["Ships destroyed", "%d" % int(t.get("kills", 0))],
 		["Ships lost", "%d" % int(t.get("deaths", 0))],
 		["Hulks towed home", "%d" % int(t.get("tows", 0))],
@@ -210,6 +212,8 @@ static func page() -> String:
 	out += _h("Ship rules")
 	out += "Exactly one [b]bridge[/b]: lose it and the ship is lost, so bury it deep. At least one [b]engine[/b], each with an empty cell behind it for exhaust. Every part must connect to the bridge. Up to 64 parts, more with a hull license (bought in the shipyard when your ship nears the limit). Heavier ships turn slower (gyros help) and guns need energy (reactors make it, batteries store it). The shipyard shows speed, energy balance, firepower and which danger band the design is fit for.\n"
 	out += "[b]Adjacency:[/b] a [b]Cargo Hold[/b] only carries scrap when it is linked to an Intake (touching it, or through other holds or [b]Conduits[/b]), and a [b]Fuel Tank[/b] only feeds the engines when it is linked to an Engine the same way. The shipyard draws the lines (gold for cargo, blue for fuel) and rings unlinked parts in amber. [b]Boosters[/b] (Bulkhead, Rangefinder, Coolant Loop, Overcharger, Power Coupling, Fuel Injector) lift every matching part they touch, on all four sides, and stack up to a cap: green chevrons show what each one lifts. Reactors run hotter beside other reactors, and armour plates beside other plates. Hover a placed part to see what it gets where it sits.\n"
+	out += "[b]Rooms and gates:[/b] space is a chain of bubbles linked by warp gates; outside them is empty void, and a bubble's wall throws you back. Fly into a gate to jump; your tow, drones and wingman come along. Each ring of rooms is a step more dangerous than the last, and every room has a theme (asteroid belt, ice field, wreck graveyard, raider nest, minefield, nebula, ion storm...). Drive every hostile out of a room to [b]sweep[/b] it: you get a scrap cache and its neighbours are charted. The autopilot routes gate by gate, and the map shows what you have charted.\n"
+	out += "[b]Deep launch:[/b] from the shipyard you can launch straight into any room you have visited, for a fee that grows with how deep it is. The [b]Gate relay[/b] halves the fee, and the [b]Jump beacon[/b] takes you home from any swept room (autopilot with no waypoint set).\n"
 	out += _h("Parts")
 	for id in Parts.ORDER:
 		var d: Dictionary = Parts.DEFS[id]

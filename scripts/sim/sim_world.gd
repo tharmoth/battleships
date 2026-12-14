@@ -213,8 +213,10 @@ const UPGRADES := {
 	"refinery": {"name": "Refinery", "cost": 450, "desc": "Every load of scrap you dock is worth 20% more."},
 	"bounty": {"name": "Bounty office", "cost": 700, "desc": "Station jobs pay 50% more."},
 	"drydock": {"name": "Drydock", "cost": 900, "desc": "Refits cost 15% less (and removed parts refund 15% less)."},
+	"relay": {"name": "Gate relay", "cost": 350, "desc": "Deep launches cost half."},
+	"beacon": {"name": "Jump beacon", "cost": 600, "desc": "Once a sortie, in a room you have swept clean, the autopilot (H) jumps you straight home."},
 }
-const UPGRADE_ORDER := ["scanner", "crane", "refinery", "bounty", "drydock"]
+const UPGRADE_ORDER := ["scanner", "crane", "relay", "refinery", "beacon", "bounty", "drydock"]
 
 
 ## What captain p pays to fly `to` instead of the ship they own (negative: a refund).
@@ -543,7 +545,7 @@ func _apply_action(a: Dictionary) -> void:
 				if not SimRooms.exists(dest) or SimRooms.charted(self, dest) < 2:
 					events.append({"t": "launch_failed", "player": p, "reason": "Nobody has charted that room yet."})
 					return
-			var fee := SimRooms.launch_fee(dest) if dest != SimRooms.HOME else 0
+			var fee := SimRooms.deep_fee(self, dest)
 			if diff + fee > bank:
 				events.append({"t": "launch_failed", "player": p, "reason": "Not enough scrap (%d more needed)." % (diff + fee - bank)})
 				return
@@ -564,6 +566,7 @@ func _apply_action(a: Dictionary) -> void:
 			s.vel = Vector2(0, -60)
 			pl.ship_id = s.id
 			pl.state = "flying"
+			pl["jumped"] = false
 			if dest != SimRooms.HOME:
 				# Out of the launch tube and through the gates on the station's dime:
 				# it comes out at the room's gate toward home, at rest.
@@ -577,6 +580,9 @@ func _apply_action(a: Dictionary) -> void:
 			SimWingman.on_launch(self, p, s)
 		"hire_wingman":
 			SimWingman.hire(self, p)
+		"jump_home":
+			if SimRooms.can_jump_home(self, p):
+				SimRooms.jump_home(self, player_ship(p))
 		"pick_perk":
 			SimPerks.pick(self, str(a.get("id", "")))
 		"eject":

@@ -268,6 +268,14 @@ static func launch_fee(r: Vector2i) -> int:
 	return int(LAUNCH_FEE[clampi(ring(r), 0, LAUNCH_FEE.size() - 1)])
 
 
+## What this crew pays to deep launch to room r (the Gate relay halves it).
+static func deep_fee(w: SimWorld, r: Vector2i) -> int:
+	if r == HOME:
+		return 0
+	var fee := launch_fee(r)
+	return fee / 2 if "relay" in w.upgrades else fee
+
+
 ## Every room out to MAX_RING, home first then ring by ring.
 static func all_rooms() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
@@ -494,3 +502,35 @@ static func entry(w: SimWorld, r: Vector2i, rng: SimRng) -> Array:
 		return [center(r), Vector2(0, -1)]
 	var g: Vector2i = gs[rng.range_i(0, gs.size() - 1)]
 	return [arrival(g, r), Vector2(r - g)]
+
+
+## The Jump beacon: once a sortie, from a swept room with nothing hostile left in it.
+static func can_jump_home(w: SimWorld, p: int) -> bool:
+	if not w.rooms_on or not ("beacon" in w.upgrades) or p < 0 or p >= w.players.size():
+		return false
+	var s := w.player_ship(p)
+	if s == null or bool(w.players[p].get("jumped", false)):
+		return false
+	var r := room_of(s.pos)
+	return r != HOME and charted(w, r) >= 3 and hostiles(w, r) == 0
+
+
+static func jump_home(w: SimWorld, s: SimShip) -> void:
+	var a := room_of(s.pos)
+	var to := Vector2(0, -520) + Vector2(float(s.owner) * 90.0, 0)
+	var from := s.pos
+	var riders: Array[SimShip] = []
+	for o in w.ships:
+		if o != s and o.alive and (o.id == s.tow or (o.kind == "drone" and o.mother == s.id) \
+				or (o.kind == "wingman" and int(o.ai.get("leader", -1)) == s.owner)):
+			riders.append(o)
+	s.pos = to
+	s.vel = Vector2.ZERO
+	s.gate_until = w.tick + int(GATE_COOLDOWN * SimWorld.TICK_RATE)
+	for o in riders:
+		o.pos = to + (o.pos - from).limit_length(260.0)
+		o.vel = Vector2.ZERO
+	w.players[s.owner]["jumped"] = true
+	w.events.append({"t": "gate", "ship": s.id, "player": s.owner, "from": from, "pos": to, "room": key(HOME)})
+	w.events.append({"t": "jump_home", "player": s.owner, "room": key(a)})
+	_enter(w, s.owner, HOME)

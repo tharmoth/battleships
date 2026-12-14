@@ -118,9 +118,36 @@ The title and pause menus also offer:
    you are, with only the bridge's weak cold-gas jets to nudge you home. Launching fills the tanks, and one
    rock field in four is pale blue **ice**: break it and scoop the chunks through
    your intake to refuel.
-10. The danger level shown at the top of the screen rises with distance from home.
-   It goes Low, Guarded, Moderate, High, Severe, Extreme, Lethal. The **???** marker
-   points to the Dreadnought.
+10. **Rooms and warp gates.** Space is a lattice of bubble **rooms** adrift in the
+   void. Home, the station's bubble, is in the middle. A room's glowing wall throws
+   back anything that hits it: the only way on is a **warp gate**, a turning ring by
+   the wall that throws you (and your tow, drones and wingman) through to the room
+   beyond, moving the way you went in. Each gate is labelled with where it leads.
+   Every ring of rooms out is one danger band harsher: Low, Guarded, Moderate, High,
+   Severe, Extreme, Lethal. Every room has a gate toward home (marked HOMEWARD); some
+   have spare gates sideways or deeper, and some are dead ends.
+
+   Rooms have a character, set by the seed: thick asteroid **belts**, **ice fields**
+   (fuel), **graveyards** of derelicts, **raider nests** around an outpost,
+   **minefields**, **nebulae** that half-blind sensors, **ion storms** that drain
+   shields, and **still water** with next to nothing in it. Each has a name, and one
+   crew holds each room. Wanted aces keep lairs a ring past their danger; the
+   Dreadnought waits five rings out.
+
+   Arriving **charts** a room: the star map (Tab) shows it, its gates, and the rooms
+   they lead to as **?**. Kill every raider and scavenger in a room and it is **swept
+   clean**: a cache of scrap breaks loose and the chart scouts where each gate leads.
+   A swept room stays quiet while you're in it and fills again some time after you
+   leave. The HUD's edge markers point home, to the Dreadnought and to job beacons by
+   way of the gates, counting gates; the autopilot (H) flies the gates for you.
+
+11. **Deep launch.** Once you've visited a room, the shipyard's **Deep launch** button
+   can fire you straight out to it, skipping the trip out. The fee climbs with depth:
+   30, 90, 180, 300, 450, 630 and 840 scrap for rings one to seven. You come out by
+   its homeward gate, at rest, with full tanks; the way back is through the gates.
+   Two station upgrades help: the **Gate relay** halves deep launch fees, and the
+   **Jump beacon** lets the autopilot jump you straight home once a sortie from a
+   room you have swept clean.
 
 On your first campaign, a **Goal** panel walks you through these steps.
 
@@ -283,7 +310,7 @@ The campaign saves itself whenever you dock. The shipyard keeps three design slo
 
 **Paint** (in the shipyard) picks your ship's colour; in co-op everyone sees it.
 
-**Records** (on the title screen and pause menu) keeps your campaign stats: time in flight, best single haul, deepest trip, aces collected and Dreadnoughts sunk. Its
+**Records** (on the title screen and pause menu) keeps your campaign stats: time in flight, best single haul, deepest trip, rooms charted and swept, aces collected and Dreadnoughts sunk. Its
 **Copy save code** button puts the whole campaign on the clipboard as a block of text
 (it starts `BSAVE1:`). Paste it into Records on another browser or computer and press
 **Load it** to carry on there. Browser saves live in the site's storage, so this is
@@ -360,6 +387,9 @@ Or open `project.godot` in the editor and press F5.
 - `--bank=N`: start with N scrap banked.
 - `--unlock-all`: unlock every part.
 - `--pos=x,y`: start at a given position.
+- `--room=x,y`: start in the middle of the room at lattice position x,y (home is 0,0), with the rooms on the way charted.
+- `--open-space`: a campaign in the old open plane, without rooms.
+- `--yard-demo`: put a design on the shipyard grid that shows every adjacency rule.
 - `--seed=N`: use a fixed world seed.
 - `--map`: open the star map after launch.
 - `--near-boss`: start 1 km from the Dreadnought.

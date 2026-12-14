@@ -3158,3 +3158,36 @@ func test_routes_go_gate_by_gate() -> void:
 		cur = nx
 		steps += 1
 	check(cur == far and steps == 3, "there in three gates")
+
+
+func test_the_jump_beacon_brings_a_captain_home_from_a_swept_room() -> void:
+	var w := _rooms_world()
+	var s := w.player_ship(0)
+	var r: Vector2i = SimRooms.ring_rooms(2)[0]
+	s.pos = SimRooms.center(r)
+	w.step([{}], [])
+	for o in w.ships:
+		if o.team == 1:
+			o.alive = false
+	w.step([{}], [{"type": "jump_home", "player": 0}])
+	check(SimRooms.room_of(s.pos) == r, "no beacon, no jump")
+	w.upgrades.append("beacon")
+	check(not SimRooms.can_jump_home(w, 0), "not from a room that isn't swept")
+	SimRooms.chart(w, r, 3)
+	check(SimRooms.can_jump_home(w, 0), "ready in a swept room")
+	w.step([{}], [{"type": "jump_home", "player": 0}])
+	check(SimRooms.room_of(s.pos) == SimRooms.HOME, "home")
+	check(s.pos.length() < SimWorld.SAFE_RADIUS, "inside the station's guns")
+	s.pos = SimRooms.center(r)
+	check(not SimRooms.can_jump_home(w, 0), "once a sortie")
+
+
+func test_the_gate_relay_halves_deep_launch() -> void:
+	var w := SimWorld.new(5)
+	w.add_player("A")
+	w.use_rooms()
+	var r: Vector2i = SimRooms.ring_rooms(4)[0]
+	var full := SimRooms.deep_fee(w, r)
+	w.upgrades.append("relay")
+	check(SimRooms.deep_fee(w, r) == full / 2, "half price")
+	check(SimRooms.deep_fee(w, SimRooms.HOME) == 0, "home is free")

@@ -407,6 +407,17 @@ func _debug_args() -> void:
 			if a.begins_with("--pos="):
 				var xy := a.substr(6).split(",")
 				_debug_pos = Vector2(float(xy[0]), float(xy[1]))
+			if a.begins_with("--room=") and world.rooms_on:
+				# The middle of a room (lattice x,y), charted along with the way there.
+				var rxy := a.substr(7).split(",")
+				var rr := Vector2i(int(rxy[0]), int(rxy[1]))
+				_debug_pos = SimRooms.center(rr) + Vector2(0, 300)
+				var cur := rr
+				for k in 16:
+					SimRooms.chart(world, cur, 2)
+					if cur == SimRooms.HOME:
+						break
+					cur = SimRooms.next_hop(world, cur, SimRooms.HOME)
 
 
 var _debug_pos := Vector2.INF
@@ -1209,6 +1220,11 @@ func _toggle_autopilot() -> void:
 		_stop_autopilot("Autopilot off.")
 		return
 	if world == null or world.players[me].state != "flying" or mode != Mode.PLAYING:
+		return
+	if map_view.waypoint == Vector2.INF and SimRooms.can_jump_home(world, me):
+		# The Jump beacon: straight home from a swept room.
+		pending_actions.append({"type": "jump_home", "player": me})
+		hud.message("Jump beacon: Kestrel-9 pulls you home.", UiTheme.ACCENT, 4.0)
 		return
 	autopilot = true
 	auto_home = map_view.waypoint == Vector2.INF

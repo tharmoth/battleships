@@ -218,7 +218,7 @@ func _cycle_deep() -> void:
 
 
 func deep_fee() -> int:
-	return SimRooms.launch_fee(SimRooms.from_key(launch_room)) if launch_room != "" else 0
+	return SimRooms.deep_fee(world, SimRooms.from_key(launch_room)) if launch_room != "" else 0
 
 
 func _refresh_deep() -> void:
