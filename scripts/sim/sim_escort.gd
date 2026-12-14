@@ -86,7 +86,7 @@ static func _maybe_start(world: SimWorld) -> void:
 	var civ := world._spawn_ship(SimDistress.FREIGHTER, at, dest.normalized(), 0, "civilian")
 	civ.owner = -1
 	civ.name = str(world.rng.pick(NAMES))
-	civ.tier = SimWorld.tier_at(dest)
+	civ.tier = world.danger_at(dest)
 	for c in civ.cells:
 		civ.cells[c].hp = float(civ.cells[c].hp) * 2.5
 		civ.cells[c].max = float(civ.cells[c].max) * 2.5
@@ -97,7 +97,7 @@ static func _maybe_start(world: SimWorld) -> void:
 
 static func _ambush(world: SimWorld, civ: SimShip, dest: Vector2) -> void:
 	var rng := world.rng
-	var tier := maxf(SimWorld.tier_at(civ.pos), 0.8)
+	var tier := maxf(world.danger_at(civ.pos), 0.8)
 	var sc := Vector2i(int(floor(civ.pos.x / SimWorld.SECTOR)), int(floor(civ.pos.y / SimWorld.SECTOR)))
 	var faction := world.faction_at(sc)
 	var ahead := (dest - civ.pos).normalized()

@@ -193,9 +193,12 @@ func _paint() -> void:
 	_draw_job(x, panels_bottom + 6.0)
 	# Location.
 	var pos := s.pos if s != null else Vector2.ZERO
-	var tier := SimWorld.tier_at(pos)
+	var tier := world.danger_at(pos)
 	var dname: String = SimWorld.DANGER[mini(int(tier), SimWorld.DANGER.size() - 1)]
 	var loc := "%.1f km from home   ·   Danger: %s" % [pos.length() / 1000.0, dname]
+	if world.rooms_on:
+		var rr := SimRooms.room_of(pos)
+		loc = "%s   ·   %s   ·   Danger: %s" % [SimRooms.name(world.seed_value, rr), SimRooms.THEMES[SimRooms.theme(world, rr)].name, dname]
 	if world.arena:
 		loc = "Arena   ·   wave %d" % world.wave
 		tier = SimArena.tier(maxi(world.wave, 1))

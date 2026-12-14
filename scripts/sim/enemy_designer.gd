@@ -6,11 +6,11 @@ extends RefCounted
 ## Parts that become available to enemies as the danger tier rises.
 const TIER_PARTS := [
 	["hull", "engine", "cannon", "reactor", "battery"],
-	["armor", "gyro", "rocket", "prow"],
-	["flak", "laser", "antenna"],
-	["missile", "tractor", "tracker", "drone_bay"],
-	["pdc", "shield", "ion", "plate"],
-	["repair", "railgun", "fusion"],
+	["armor", "gyro", "rocket", "prow", "bulkhead"],
+	["flak", "laser", "antenna", "rangefinder", "injector"],
+	["missile", "tractor", "tracker", "drone_bay", "coolant"],
+	["pdc", "shield", "ion", "plate", "coupling"],
+	["repair", "railgun", "fusion", "overcharger"],
 ]
 
 
@@ -67,7 +67,8 @@ static var force_layout := -1
 const DREADNOUGHT_NAMES := ["Dreadnought", "Carrier", "Lancer"]
 const GLYPHS := {"A": "armor", "B": "bridge", "H": "hull", "E": "engine", "G": "gyro",
 	"R": "reactor", "T": "battery", "C": "cannon", "L": "laser", "M": "missile",
-	"F": "flak", "P": "pdc", "S": "shield", "X": "tractor", "Q": "repair", "W": "railgun", "K": "rocket", "N": "antenna", "Y": "tracker", "I": "ion", "Z": "plate", "U": "fusion", "D": "drone_bay", "V": "prow", "J": "intake", "O": "cargo", "r": "rcs", "f": "tank"}
+	"F": "flak", "P": "pdc", "S": "shield", "X": "tractor", "Q": "repair", "W": "railgun", "K": "rocket", "N": "antenna", "Y": "tracker", "I": "ion", "Z": "plate", "U": "fusion", "D": "drone_bay", "V": "prow", "J": "intake", "O": "cargo", "r": "rcs", "f": "tank",
+	"c": "conduit", "b": "bulkhead", "a": "rangefinder", "o": "coolant", "x": "overcharger", "p": "coupling", "i": "injector"}
 
 
 ## Who flies out here. Each sector belongs to one faction; each builds and fights its own way.
@@ -317,6 +318,18 @@ static func _choose(rng: SimRng, st: Dictionary, allowed: Array, role: String, f
 		return "antenna"
 	if roll < 0.95 and role == "raider" and "drone_bay" in allowed and st.weapons >= 2 and ShipDesign.count(cells, "drone_bay") < 1:
 		return "drone_bay"
+	# Seasoned crews wire boosters in beside their guns.
+	if st.weapons >= 2:
+		var boosters: Array = []
+		for b in ["rangefinder", "coolant", "overcharger", "coupling"]:
+			if b in allowed and ShipDesign.count(cells, b) < 2:
+				boosters.append(b)
+		if not boosters.is_empty() and rng.chance(0.5):
+			return rng.pick(boosters)
+	if "bulkhead" in allowed and rng.chance(0.25) and ShipDesign.count(cells, "bulkhead") < 2:
+		return "bulkhead"
+	if "injector" in allowed and rng.chance(0.15) and ShipDesign.count(cells, "injector") < 2:
+		return "injector"
 	return "hull"
 
 
@@ -344,6 +357,17 @@ static func _place(rng: SimRng, cells: Dictionary, part: String, half: int) -> V
 			# A mirrored pair must not touch across the centre line in a way that
 			# blocks the other's exhaust; covered by the checks above.
 			var s := rng.rand_float() * 2.0
+			# Boosters want to touch what they lift.
+			if Parts.get_def(part).has("boost"):
+				for n2 in ShipDesign.NEIGHBOURS:
+					var nb: String = cells.get(m + n2, "")
+					if nb != "" and Adjacency.accepts(part, nb):
+						s += 3.0
+			# Reactors like company; plates interlock.
+			if Adjacency.CORES.has(part) or Adjacency.PLATES.has(part):
+				for n2 in ShipDesign.NEIGHBOURS:
+					if cells.get(m + n2, "") == part:
+						s += 1.0
 			match part:
 				"engine":
 					s += float(m.y) * 1.5

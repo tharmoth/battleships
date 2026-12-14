@@ -225,6 +225,22 @@ grid holds 64 parts at first. Hull licenses, bought in the shipyard once your sh
 near the limit, raise it to 80, 100 and then 124 parts (300, 650 and 1300 scrap).
 Ships turn more slowly as they get heavier, so gyros help.
 
+**Adjacency.** Where a part sits matters, not just that it's aboard:
+
+- **Linked holds and tanks.** A Cargo Hold only carries scrap if a line runs from it to
+  an Intake: touching it, or through other holds or Conduits. A Fuel Tank only feeds
+  the engines if it is linked to an Engine the same way. The shipyard draws the lines
+  (gold for cargo, blue for fuel) and rings anything left unlinked in amber.
+- **Boosters** (Bulkhead, Rangefinder, Coolant Loop, Overcharger, Power Coupling, Fuel
+  Injector) lift every matching part they touch, on all four sides. Bonuses from several
+  boosters add up, to a cap (for example +75% damage, +60% range or rate of fire), so
+  a gun boxed in by three different boosters is a very different gun. Green chevrons in
+  the shipyard show what each one is lifting; hover a part to see what it gets where it sits.
+- **Clusters.** Reactors and Fusion Cores run 10% hotter for each core they touch (up to
+  three). Armor and Heavy Plate get 10% more hit points for each plate they touch.
+
+Boosters are blueprints found farther out; raiders fit them too, more often deep.
+
 **Parts**
 
 | Part | What it does |
@@ -244,8 +260,9 @@ Ships turn more slowly as they get heavier, so gyros help.
 | PDC | Shoots down incoming missiles on its own. |
 | Shield | A bubble that soaks damage while energy lasts. It stops railgun slugs dead. |
 | Intake | The only way scrap, cut parts and ice get aboard. Front face only: keep the cell ahead of it empty. Chunks that meet it faster than about 60 m/s relative (less for heavy ones) dent it. |
-| Fuel Tank | 240 more reaction mass (more Δv). Goes up when shot through. |
-| Cargo Hold | Carries 30 scrap. Your hold is the sum of your holds. |
+| Fuel Tank | 240 more reaction mass (more Δv), but only when linked to an Engine (touching it, or through other tanks or Conduits). Goes up when shot through. |
+| Cargo Hold | Carries 30 scrap, but only when linked to an Intake (touching it, or through other holds or Conduits). Your hold is the sum of your linked holds. |
+| Conduit | Cheap pipework that carries both lines (cargo and fuel) across the ship, so holds and tanks needn't touch the intake or engines. |
 | Tractor | Widens your intakes' mouths. Also tows derelicts. |
 | Repair | Slowly repairs damaged parts during a sortie, all the way. Without one, the crew only patches parts back to 60% once you're out of the fight for a few seconds. |
 | Antenna | Each one (up to three) lets you zoom out farther and stretches the radar. |
@@ -253,6 +270,12 @@ Ships turn more slowly as they get heavier, so gyros help.
 | Heavy Plate | Deep-space armour: twice Armor's hit points, blunts most kinetic damage, very heavy. |
 | Ram Prow | A steel wedge for ramming. Hit something with it and it deals four times the damage, takes a quarter, and bites at lower closing speeds. Shrugs off rocks. |
 | Fusion Core | Nearly three reactors' worth of energy in one cell, with a much bigger explosion. |
+| Bulkhead | Every part touching it gets 35% more hit points. |
+| Rangefinder | Every weapon touching it gets 30% more range and turns 25% faster. |
+| Coolant Loop | Every weapon touching it fires 25% faster. |
+| Overcharger | Every weapon touching it hits 35% harder but spends half as much energy again a shot. Goes off when hit. |
+| Power Coupling | Weapons touching it use 35% less energy; shields and batteries touching it hold 30% more. |
+| Fuel Injector | Every engine touching it pushes 25% harder. |
 | Drone Bay | Launches a small escort drone that guards you and attacks nearby raiders. A lost drone is rebuilt after 8 seconds. Up to four bays. Some deep raiders fly carriers too. |
 
 The campaign saves itself whenever you dock. The shipyard keeps three design slots, and

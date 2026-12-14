@@ -23,6 +23,9 @@
 ##   track     faster turret turning (trackers)
 ##   drones    escort drones the part keeps in the air (drone bays)
 ##   start     unlocked at the start of a campaign (others are blueprints found on enemies)
+##   boost     bonuses this part gives the parts touching it (see Adjacency): dmg, range,
+##             rate, turn, energy, hp, thrust, gen, cap, shield (shares: 0.3 = +30%)
+##   boosts    which neighbours take the boost: weapon, engine, power, any
 ##
 ## WEAPON fields: kind (cannon, laser, missile, rocket, pdc, flak, rail), cooldown (s), damage,
 ##   speed (shot speed), ttl (s), spread (rad), energy (per shot), range, turn (turret rad/s),
@@ -185,12 +188,53 @@ const DEFS := {
 	"cargo": {
 		"name": "Cargo Hold", "cost": 8, "mass": 2.0, "hp": 26, "hold": 30,
 		"color": Color(0.6, 0.5, 0.35), "start": true,
-		"desc": "Holds 30 scrap. Your hold is only as big as your holds: lose one in a fight and what doesn't fit spills out.",
+		"desc": "Holds 30 scrap, if it is linked to an Intake: touching it, or through other holds or Conduits. An unlinked hold carries nothing. Lose one in a fight and what doesn't fit spills out.",
 	},
 	"tank": {
 		"name": "Fuel Tank", "cost": 6, "mass": 1.5, "hp": 16, "fuel": 240.0, "explode": [60.0, 22.0],
 		"color": Color(0.55, 0.8, 0.75), "start": true,
-		"desc": "More reaction mass: more Δv. Engines spend it for every m/s they add or take away, and a heavy ship spends more. Run dry and only the bridge's weak jets are left. Shot through, it goes up.",
+		"desc": "More reaction mass: more Δv, if it is linked to an Engine (touching it, or through other tanks or Conduits). Engines spend it for every m/s they add or take away, and a heavy ship spends more. Shot through, it goes up.",
+	},
+	"conduit": {
+		"name": "Conduit", "cost": 3, "mass": 0.4, "hp": 8,
+		"color": Color(0.7, 0.72, 0.6), "start": true,
+		"desc": "Pipes and conveyors. Links Cargo Holds to an Intake and Fuel Tanks to an Engine across the ship, so they needn't touch.",
+	},
+	"bulkhead": {
+		"name": "Bulkhead", "cost": 14, "mass": 2.4, "hp": 40, "armor": 0.2,
+		"boost": {"hp": 0.35}, "boosts": "any",
+		"color": Color(0.7, 0.66, 0.58), "start": false,
+		"desc": "A braced frame: every part touching it gets 35% more hit points.",
+	},
+	"rangefinder": {
+		"name": "Rangefinder", "cost": 22, "mass": 0.8, "hp": 10,
+		"boost": {"range": 0.3, "turn": 0.25}, "boosts": "weapon",
+		"color": Color(0.55, 0.9, 1.0), "start": false,
+		"desc": "Fire control for the guns beside it: 30% more range and 25% faster turrets for every weapon it touches.",
+	},
+	"coolant": {
+		"name": "Coolant Loop", "cost": 24, "mass": 1.2, "hp": 12,
+		"boost": {"rate": 0.25}, "boosts": "weapon",
+		"color": Color(0.45, 0.75, 1.0), "start": false,
+		"desc": "Cold lines wrapped round the guns beside it: every weapon it touches fires 25% faster.",
+	},
+	"overcharger": {
+		"name": "Overcharger", "cost": 34, "mass": 1.4, "hp": 12, "explode": [34.0, 10.0],
+		"boost": {"dmg": 0.35, "energy": 0.5}, "boosts": "weapon",
+		"color": Color(1.0, 0.45, 0.3), "start": false,
+		"desc": "Dumps extra power into the guns beside it: 35% more damage, but each shot costs half as much energy again. Shorts out with a bang when hit.",
+	},
+	"coupling": {
+		"name": "Power Coupling", "cost": 20, "mass": 1.0, "hp": 12,
+		"boost": {"energy": -0.35, "shield": 0.3, "cap": 0.3}, "boosts": "power",
+		"color": Color(0.95, 0.9, 0.45), "start": false,
+		"desc": "Short, fat power lines: weapons touching it use 35% less energy a shot, shields and batteries touching it hold 30% more.",
+	},
+	"injector": {
+		"name": "Fuel Injector", "cost": 18, "mass": 1.0, "hp": 12,
+		"boost": {"thrust": 0.25}, "boosts": "engine",
+		"color": Color(1.0, 0.7, 0.35), "start": false,
+		"desc": "Feeds the engines beside it harder: 25% more thrust each (the reaction mass per m/s is the same).",
 	},
 	"intake": {
 		"name": "Intake", "cost": 10, "mass": 1.0, "hp": 14,
@@ -200,9 +244,10 @@ const DEFS := {
 }
 
 ## The order parts appear in the shipyard palette.
-const ORDER := ["bridge", "hull", "armor", "engine", "rcs", "gyro", "reactor", "battery", "intake", "cargo", "tank",
+const ORDER := ["bridge", "hull", "armor", "engine", "rcs", "gyro", "reactor", "battery", "intake", "cargo", "tank", "conduit",
 	"cannon", "flak", "laser", "rocket", "ion", "missile", "railgun", "pdc", "shield", "tractor", "repair",
-	"drone_bay", "antenna", "tracker", "plate", "prow", "fusion"]
+	"drone_bay", "antenna", "tracker", "bulkhead", "rangefinder", "coolant", "overcharger", "coupling", "injector",
+	"plate", "prow", "fusion"]
 
 ## Parts unlocked at the start of a new campaign.
 static func starting_unlocks() -> Array:

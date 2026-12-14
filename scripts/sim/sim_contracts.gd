@@ -53,6 +53,8 @@ static func post(world: SimWorld) -> void:
 			c.need = 1 + mini(n / 6, 2)
 			c.reward = int(50 + 45 * int(c.need) + 10.0 * grow)
 	world.contract = c
+	if world.rooms_on:
+		SimRooms.place_contract(world)
 
 
 static func progress(world: SimWorld, k: int) -> void:

@@ -1935,10 +1935,13 @@ func test_a_raid_comes_for_the_station_and_pays_when_driven_off() -> void:
 	var inside := false
 	var bank0 := w.bank
 	var paid := false
-	for i in 60 * 120:
+	# Long enough for the raid to time out: raiders that stand off past the guns limp away.
+	for i in 60 * 240:
 		me.pos = Vector2(0, -400)
 		me.vel = Vector2.ZERO
-		me.cells[Vector2i.ZERO].hp = 999.0
+		# The test ship can't lose: every part (its guns too) stays whole.
+		for c in me.cells:
+			me.cells[c].hp = me.cells[c].max
 		# Shoot at the nearest raider: the station only pays for raiders the crew has hit.
 		var aim := me.pos + Vector2(0, -300)
 		var best := 1.0e9
@@ -1947,6 +1950,7 @@ func test_a_raid_comes_for_the_station_and_pays_when_driven_off() -> void:
 			if t != null and (t.pos - me.pos).length() < best:
 				best = (t.pos - me.pos).length()
 				aim = t.pos
+		# A raider standing off past cannon range: close in on it, as a captain would.
 		w.step([{"aim": aim, "fire": best < 900.0}], [])
 		for id in ids:
 			var r := w.get_ship(int(id))
@@ -2469,7 +2473,7 @@ func test_a_full_hold_takes_nothing_more_and_a_lost_hold_spills() -> void:
 		left += p.value
 	check_eq(left, 5, "the scrap stays outside")
 	w.pickups.clear()
-	w._destroy_cell(me, Vector2i(-1, 1), -1)
+	w._destroy_cell(me, Vector2i(-1, -1), -1)
 	w._structure()
 	check_eq(me.scrap, 30, "one hold left")
 	var spilled := 0
@@ -2887,3 +2891,86 @@ func test_ice_fields_break_into_ice() -> void:
 		if p.kind == "ice":
 			ice += p.value
 	check(ice > 20, "it left reaction mass (%d)" % ice)
+
+
+func test_holds_only_count_when_linked_to_an_intake() -> void:
+	var d := ShipDesign.from_array([[0, -1, "intake"], [0, 0, "bridge"], [0, 1, "engine"], [1, 0, "cargo"], [-1, -1, "cargo"]])
+	var st := ShipDesign.stats(d)
+	check_eq(int(st.hold), 30, "only the hold touching the intake")
+	check_eq(int(st.unlinked_holds), 1)
+	# A conduit carries the link across.
+	d[Vector2i(1, -1)] = "conduit"
+	check_eq(int(ShipDesign.stats(d).hold), 60, "linked through a conduit")
+	# And holds pass it along a chain.
+	d[Vector2i(2, 0)] = "cargo"
+	check_eq(int(ShipDesign.stats(d).hold), 90, "a chain of holds")
+
+
+func test_tanks_only_feed_when_linked_to_an_engine() -> void:
+	var d := ShipDesign.from_array([[0, 0, "bridge"], [0, 1, "engine"], [-1, 0, "tank"], [1, 1, "tank"]])
+	var st := ShipDesign.stats(d)
+	check_eq(float(st.fuel), 240.0 + 240.0, "the bridge's reserve and the tank beside the engine")
+	check_eq(int(st.unlinked_tanks), 1)
+	d[Vector2i(-1, 1)] = "conduit"
+	check_eq(float(ShipDesign.stats(d).fuel), 720.0, "piped in")
+
+
+func test_boosters_lift_the_parts_they_touch() -> void:
+	var gun := {Vector2i(0, 0): "bridge", Vector2i(0, 1): "engine", Vector2i(1, 0): "cannon"}
+	var base := ShipDesign.stats(gun)
+	var boosted := gun.duplicate()
+	boosted[Vector2i(2, 0)] = "overcharger"
+	var m := Adjacency.mods(boosted)
+	check(m.has(Vector2i(1, 0)) and float(m[Vector2i(1, 0)].dmg) > 0.3, "the cannon is overcharged")
+	check(not m.has(Vector2i(0, 0)), "boosters only reach what they can lift")
+	check(float(ShipDesign.stats(boosted).dps) > float(base.dps) * 1.3, "more damage a second")
+	var w := _ship_of(boosted)
+	var cw: Dictionary = w.weapon(Vector2i(1, 0))
+	check(float(cw.damage) > float(Parts.weapon("cannon").damage) * 1.3, "the ship fires boosted rounds")
+	# Range reaches the shell's flight time; a rangefinder and an overcharger stack.
+	boosted[Vector2i(1, -1)] = "rangefinder"
+	var w2 := _ship_of(boosted)
+	check(float(w2.weapon(Vector2i(1, 0)).ttl) > float(Parts.weapon("cannon").ttl) * 1.25, "longer reach")
+	check(float(w2.weapon(Vector2i(1, 0)).damage) > float(Parts.weapon("cannon").damage) * 1.3, "still overcharged")
+	# Shoot the booster away and the gun goes back to stock.
+	var sw := _world()
+	var s := sw._spawn_enemy(boosted, Vector2(4000, 0), "raider", 1.0, Vector2i(50, 50))
+	sw._destroy_cell(s, Vector2i(2, 0), -1)
+	sw._structure()
+	check_eq(float(s.weapon(Vector2i(1, 0)).damage), float(Parts.weapon("cannon").damage), "booster gone")
+
+
+func _ship_of(d: Dictionary) -> SimShip:
+	var s := SimShip.new()
+	s.setup(d, Vector2.ZERO, Vector2(0, -1))
+	return s
+
+
+func test_bulkheads_and_plates_harden_their_neighbours() -> void:
+	var d := {Vector2i(0, 0): "bridge", Vector2i(0, 1): "engine", Vector2i(1, 0): "hull", Vector2i(2, 0): "bulkhead"}
+	var s := _ship_of(d)
+	check(float(s.cells[Vector2i(1, 0)].max) > float(Parts.get_def("hull").hp) * 1.3, "a braced hull")
+	var p := _ship_of({Vector2i(0, 0): "bridge", Vector2i(0, 1): "engine", Vector2i(1, 0): "armor", Vector2i(2, 0): "armor"})
+	check(float(p.cells[Vector2i(1, 0)].max) > float(Parts.get_def("armor").hp) * 1.05, "interlocked plates")
+
+
+func test_reactors_run_hotter_together() -> void:
+	var apart := ShipDesign.stats({Vector2i(0, 0): "bridge", Vector2i(0, 1): "engine", Vector2i(1, 0): "reactor", Vector2i(-1, 0): "reactor"})
+	var packed := ShipDesign.stats({Vector2i(0, 0): "bridge", Vector2i(0, 1): "engine", Vector2i(1, 0): "reactor", Vector2i(2, 0): "reactor"})
+	check(float(packed.gen) > float(apart.gen) + 1.0, "%.1f vs %.1f" % [packed.gen, apart.gen])
+
+
+func test_the_starter_is_fully_linked() -> void:
+	var st := ShipDesign.stats(ShipDesign.starter())
+	check_eq(int(st.hold), 60, "both holds linked")
+	check_eq(int(st.unlinked_holds), 0)
+	check(ShipDesign.errors(ShipDesign.starter()).is_empty(), "flies")
+	check_eq(ShipDesign.open_intakes(ShipDesign.starter()), 1, "mouth clear")
+
+
+func test_new_parts_have_glyphs() -> void:
+	var have := {}
+	for ch in EnemyDesigner.GLYPHS:
+		have[EnemyDesigner.GLYPHS[ch]] = true
+	for id in Parts.ORDER:
+		check(have.has(id), "%s has a code letter" % id)

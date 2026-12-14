@@ -332,6 +332,18 @@ func _debug_args() -> void:
 		if "--wingman" in args:
 			world.players[me]["wing"] = SimWingman.budget(world, me)
 		_sync_screens(true)
+		if "--yard-demo" in args:
+			# Every adjacency rule on show: linked and unlinked holds, a conduit, boosters.
+			var dd := {}
+			for e in [[0, 0, "bridge"], [0, -1, "intake"], [-1, -1, "cargo"], [1, -1, "cargo"],
+					[-2, -1, "conduit"], [-3, -1, "cargo"], [3, 1, "cargo"],
+					[-1, 0, "cannon"], [1, 0, "cannon"], [-2, 0, "rangefinder"], [2, 0, "coolant"], [-1, 1, "overcharger"], [1, 1, "coupling"],
+					[-1, 2, "engine"], [1, 2, "engine"], [0, 2, "injector"], [0, 1, "reactor"], [-2, 1, "tank"], [-2, 2, "tank"],
+					[2, 1, "bulkhead"], [3, 0, "plate"], [4, 0, "plate"], [3, -1, "laser"], [-3, 0, "shield"], [-4, 0, "battery"]]:
+				dd[Vector2i(e[0], e[1])] = e[2]
+			world.unlocks = Parts.ORDER.duplicate()
+			shipyard.grid.set_design(dd)
+			shipyard.grid.changed.emit()
 		if "--load-hulk" in args and not shipyard.hulk.is_empty():
 			shipyard._load_hulk.call_deferred()
 		if "--share" in args:
@@ -682,7 +694,7 @@ func _perf_context() -> Dictionary:
 	for o in world.ships:
 		cells += o.cells.size()
 	return {"tick": world.tick, "x": int(s.pos.x), "y": int(s.pos.y), "km": snappedf(s.pos.length() / 1000.0, 0.1),
-		"danger": snappedf(SimWorld.tier_at(s.pos), 0.1), "zoom": snappedf(view.camera.zoom.x, 0.01),
+		"danger": snappedf(world.danger_at(s.pos), 0.1), "zoom": snappedf(view.camera.zoom.x, 0.01),
 		"ships": world.ships.size(), "cells": cells, "my_cells": s.cells.size(), "shots": world.shots.size(),
 		"pickups": world.pickups.size(), "rocks": world.rocks.size(), "smoke": view.smoke.puffs.size(),
 		"fx": fx_level, "grade": post.visible}
@@ -1804,7 +1816,7 @@ func _after_step() -> void:
 		sfx.play("alarm", -6.0, 1.2, 1.0)
 	was_critical = critical
 	music.intensity = _threat(s)
-	music.depth = clampf((SimWorld.tier_at(s.pos) - 1.8) / 2.5, 0.0, 1.0) if s != null and not world.arena else 0.0
+	music.depth = clampf((world.danger_at(s.pos) - 1.8) / 2.5, 0.0, 1.0) if s != null and not world.arena else 0.0
 	_band_warning(s)
 	# The shipyard's goal line counts down to the next Dreadnought.
 	if frames % 30 == 0 and goals != null and world.players[me].state == "docked":
@@ -1819,7 +1831,7 @@ func _band_warning(s: SimShip) -> void:
 	if s == null:
 		last_band = 0
 		return
-	var band := mini(int(SimWorld.tier_at(s.pos)), SimWorld.DANGER.size() - 1)
+	var band := mini(int(world.danger_at(s.pos)), SimWorld.DANGER.size() - 1)
 	if band > last_band:
 		var fit := SimWorld.fit_tier(ShipDesign.cost(world.players[me].design))
 		if band > fit:
@@ -2118,7 +2130,10 @@ func _handle_events(events: Array) -> void:
 					sfx.play("denied", -10.0)
 			"no_hold":
 				if e.player == me:
-					hud.message("No cargo hold: this ship can't carry scrap. Add a Cargo Hold in the shipyard.", Color(1.0, 0.65, 0.3), 5.0)
+					if my != null and int(my.stats.get("unlinked_holds", 0)) > 0:
+						hud.message("Your holds aren't linked to the intake: scrap can't reach them. Put a hold (or a Conduit) against the intake in the shipyard.", Color(1.0, 0.65, 0.3), 6.0)
+					else:
+						hud.message("No cargo hold: this ship can't carry scrap. Add a Cargo Hold in the shipyard.", Color(1.0, 0.65, 0.3), 5.0)
 			"no_intake":
 				if e.player == me:
 					hud.message("Scrap only comes aboard through an Intake. Add one in the shipyard.", Color(1.0, 0.65, 0.3), 5.0)

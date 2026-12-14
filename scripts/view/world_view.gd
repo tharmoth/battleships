@@ -912,7 +912,7 @@ func _draw_dust(vis: Rect2) -> void:
 	var y1 := int(floor(vis.end.y / tile))
 	if (x1 - x0) * (y1 - y0) > 200:
 		return
-	var tier := SimWorld.tier_at(camera.get_screen_center_position())
+	var tier := world.danger_at(camera.get_screen_center_position()) if world != null else 0.0
 	var col := Color(0.5, 0.7, 0.9, 0.35).lerp(Color(0.9, 0.5, 0.5, 0.35), clampf(tier / 5.0, 0.0, 1.0))
 	for ty in range(y0, y1 + 1):
 		for tx in range(x0, x1 + 1):

@@ -389,6 +389,72 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 				var r := h * (0.3 + 0.3 * fmod(t * 0.8 + i / 3.0, 1.0))
 				ring(ci, c, r, Color(col, 0.9 - r / h), 1.5)
 			frame(ci, rect, edge, 1.2 * s)
+		"conduit":
+			# A bare junction: a plus of pipe, a gold cargo line and a blue fuel line.
+			_plate(ci, rect, base.darkened(0.15), s)
+			bar(ci, c + Vector2(-h, -h * 0.18), c + Vector2(h, -h * 0.18), Color(0.95, 0.75, 0.25, 0.75), 2.2 * s)
+			bar(ci, c + Vector2(-h * 0.18, -h), c + Vector2(-h * 0.18, h), Color(0.95, 0.75, 0.25, 0.75), 2.2 * s)
+			bar(ci, c + Vector2(-h, h * 0.18), c + Vector2(h, h * 0.18), Color(0.4, 0.75, 1.0, 0.7), 2.2 * s)
+			bar(ci, c + Vector2(h * 0.18, -h), c + Vector2(h * 0.18, h), Color(0.4, 0.75, 1.0, 0.7), 2.2 * s)
+			disc(ci, c, h * 0.3, base.lerp(col, 0.3))
+			frame(ci, rect, edge.darkened(0.3), 1.0 * s)
+		"bulkhead":
+			# Braced girders: an X brace inside a heavy frame.
+			_plate(ci, rect, base.lerp(col, 0.2).darkened(0.1), s)
+			bar(ci, rect.position + Vector2(h, h) * 0.2, rect.end - Vector2(h, h) * 0.2, col.darkened(0.2), 2.5 * s)
+			bar(ci, Vector2(rect.end.x, rect.position.y) + Vector2(-h, h) * 0.2, Vector2(rect.position.x, rect.end.y) + Vector2(h, -h) * 0.2, col.darkened(0.2), 2.5 * s)
+			frame(ci, rect, edge, 2.5 * s)
+			for k in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]:
+				dot(ci, c + k * h * 0.82, 1.3 * s, col.lightened(0.3))
+		"rangefinder":
+			# A lens with crosshairs that slowly ranges in and out.
+			_plate(ci, rect, base, s)
+			var rr := h * (0.45 + 0.15 * sin(t * 1.7 + c.x * 0.05))
+			ring(ci, c, rr, col, 1.5 * s)
+			bar(ci, c + Vector2(-h * 0.8, 0), c + Vector2(h * 0.8, 0), Color(col, 0.6), 1.0 * s)
+			bar(ci, c + Vector2(0, -h * 0.8), c + Vector2(0, h * 0.8), Color(col, 0.6), 1.0 * s)
+			dot(ci, c, 1.5 * s, Color(1, 0.4, 0.3, 0.8))
+			frame(ci, rect, edge, 1.2 * s)
+		"coolant":
+			# Radiator fins with coolant flowing through them.
+			_plate(ci, rect, base, s)
+			for i in 4:
+				var x := c.x - h * 0.6 + i * h * 0.4
+				bar(ci, Vector2(x, c.y - h * 0.7), Vector2(x, c.y + h * 0.7), Color(col, 0.85), 2.0 * s)
+			var fy := c.y + h * 0.7 - fmod(t * 0.7 + c.x * 0.01, 1.0) * h * 1.4
+			bar(ci, Vector2(c.x - h * 0.7, fy), Vector2(c.x + h * 0.7, fy), Color(0.8, 1.0, 1.0, 0.5), 1.5 * s)
+			frame(ci, rect, edge, 1.2 * s)
+		"overcharger":
+			# A caged arc, crackling: it bites back when hit.
+			_plate(ci, rect, base.darkened(0.1), s)
+			frame(ci, rect.grow(-h * 0.25), Color(col, 0.6), 1.5 * s)
+			var zig := PackedVector2Array()
+			for k in 6:
+				var y := c.y - h * 0.6 + k * h * 0.24
+				var jx := (1.0 if k % 2 == 0 else -1.0) * h * 0.3 * (0.6 + 0.4 * sin(t * 23.0 + k + c.x))
+				zig.append(Vector2(c.x + jx, y))
+			bars(ci, zig, Color(1.0, 0.9, 0.6, 0.6 + 0.4 * sin(t * 31.0 + c.y)), 1.5 * s)
+			for k in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				fill(ci, Rect2(c + k * h * 0.78 - Vector2(2, 2) * s, Vector2(4, 4) * s), Color(0.95, 0.75, 0.2, 0.8))
+			frame(ci, rect, edge, 1.2 * s)
+		"coupling":
+			# Bus bars with power pulses running out to every face.
+			_plate(ci, rect, base, s)
+			for k in 4:
+				var a := Vector2(0, -1).rotated(TAU * k / 4.0)
+				bar(ci, c + a * h * 0.3, c + a * h, Color(col, 0.7), 2.0 * s)
+				var q := fmod(t * 1.5 + k * 0.25, 1.0)
+				dot(ci, c + a * h * (0.3 + 0.7 * q), 1.5 * s, Color(1, 1, 1, 0.8 * (1.0 - q)))
+			disc(ci, c, h * 0.32, Color(col, 0.85))
+			frame(ci, rect, edge, 1.2 * s)
+		"injector":
+			# A manifold of fuel lines feeding into a single nozzle.
+			_plate(ci, rect, base, s)
+			for k in [-0.5, 0.0, 0.5]:
+				bar(ci, c + Vector2(h * k, -h * 0.7), c + Vector2(h * k * 0.3, h * 0.35), Color(col, 0.8), 1.8 * s)
+			var ip := 0.5 + 0.5 * sin(t * 9.0 + c.x * 0.2)
+			disc(ci, c + Vector2(0, h * 0.5), h * 0.28, Color(0.55, 0.75, 1.0, 0.3 + 0.5 * ip))
+			frame(ci, rect, edge, 1.2 * s)
 		"repair":
 			_plate(ci, rect, base, s)
 			fill(ci, Rect2(c.x - h * 0.2, c.y - h * 0.65, h * 0.4, h * 1.3), col)
@@ -455,7 +521,7 @@ static func _draw_part_simple(ci: CanvasItem, id: String, c: Vector2, tint: Colo
 	var col: Color = Color(Parts.get_def(id).get("color", Color.WHITE)).lerp(Color(0.62, 0.6, 0.55), 0.3)
 	fill(ci, rect, base)
 	match id:
-		"hull", "armor", "plate", "prow":
+		"hull", "armor", "plate", "prow", "bulkhead":
 			fill(ci, rect.grow(-h * 0.45), base.lerp(col, 0.3).lightened(0.08))
 		"tank":
 			disc(ci, c, h * 0.7, base.lerp(col, 0.45))

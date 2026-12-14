@@ -36,6 +36,8 @@ var cells: Dictionary = {}
 var com := Vector2.ZERO
 var radius: float = CELL
 var stats: Dictionary = {}
+## Weapons with boosts on them, by cell (the rest fire stock).
+var _weapons: Dictionary = {}
 
 var energy: float = 0.0
 ## Reaction mass left for the engines (captains only; others never run dry).
@@ -56,6 +58,8 @@ var aim := Vector2.ZERO
 var fire: bool = false
 var boost: bool = false
 var target_id: int = -1
+## Rooms: no gate jumps before this tick (just out of one).
+var gate_until: int = 0
 ## The derelict this ship has in tow (players with a tractor), or -1.
 var tow: int = -1
 ## A hulk just cut loose: don't latch it again until we've pulled away.
@@ -93,9 +97,11 @@ var tier: float = 0.0
 
 func setup(design: Dictionary, at: Vector2, heading: Vector2) -> void:
 	cells.clear()
+	# Bulkheads and interlocking plates: tougher parts from the start.
+	var m := Adjacency.mods(design)
 	for c in design:
 		var d: Dictionary = Parts.get_def(design[c])
-		var hp: float = float(d.get("hp", 10))
+		var hp: float = float(d.get("hp", 10)) * (1.0 + float(m.get(c, {}).get("hp", 0.0)))
 		cells[c] = {"id": design[c], "hp": hp, "max": hp, "cd": 0.0, "aim": heading}
 	com = ShipDesign.center_of_mass(design)
 	pos = at
@@ -118,6 +124,12 @@ func design() -> Dictionary:
 func recompute() -> void:
 	var d := design()
 	stats = ShipDesign.stats(d)
+	# Boosted guns: lose the booster and the gun goes back to stock.
+	_weapons.clear()
+	var m := Adjacency.mods(d)
+	for c in m:
+		if Parts.is_weapon(d[c]):
+			_weapons[c] = Adjacency.boosted_weapon(Parts.weapon(d[c]), m[c])
 	var new_com := ShipDesign.center_of_mass(d)
 	if new_com != com:
 		pos = VMath.to_world(pos, f, (new_com - com) * CELL)
@@ -129,6 +141,14 @@ func recompute() -> void:
 	energy = minf(energy, stats.cap)
 	shield = minf(shield, stats.shield)
 	fuel = minf(fuel, float(stats.get("fuel", 0.0)))
+
+
+## A cell's weapon block, with its neighbours' boosts (empty if it isn't a weapon).
+func weapon(c: Vector2i) -> Dictionary:
+	var w: Dictionary = _weapons.get(c, {})
+	if not w.is_empty():
+		return w
+	return Parts.weapon(cells[c].id) if cells.has(c) else {}
 
 
 func has_bridge() -> bool:

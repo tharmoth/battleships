@@ -88,7 +88,7 @@ func think(w: SimWorld) -> Array:
 	var e := _nearest_enemy(w, s, 1600.0)
 	# Don't chase into water deeper than the ship can handle.
 	var max_tier := float(worth) / 70.0
-	if e != null and SimWorld.tier_at(e.pos) > max_tier and (e.pos - s.pos).length() > 500.0:
+	if e != null and w.danger_at(e.pos) > max_tier and (e.pos - s.pos).length() > 500.0:
 		e = null
 	# On an escort job, stay with the freighter: fight what threatens it, nothing else.
 	var civ := w.get_ship(int(w.escort.get("civ", -1)))
@@ -244,7 +244,8 @@ func _nearest_pickup(w: SimWorld, s: SimShip, r: float) -> SimPickup:
 # ---------------------------------------------------------------- refitting
 
 const CANDIDATES := ["cannon", "reactor", "engine", "armor", "hull", "laser", "missile", "railgun", "rocket", "tracker",
-	"shield", "flak", "pdc", "battery", "gyro", "repair", "ion", "plate", "fusion", "tank"]
+	"shield", "flak", "pdc", "battery", "gyro", "repair", "ion", "plate", "fusion", "tank",
+	"bulkhead", "rangefinder", "coolant", "overcharger", "coupling", "injector"]
 
 
 ## A rough number for how good a design is in a fight.
@@ -268,7 +269,7 @@ static func score(d: Dictionary) -> float:
 	# Firepower that actually lands: short-ranged guns and spread pellets count for less.
 	var dps := 0.0
 	for c in d:
-		var wpn := Parts.weapon(d[c])
+		var wpn := Adjacency.boosted_weapon(Parts.weapon(d[c]), st.mods.get(c, {}))
 		if wpn.is_empty() or wpn.get("auto", false):
 			continue
 		var raw: float = float(wpn.get("damage", 0.0)) * float(wpn.get("pellets", 1)) / float(wpn.get("cooldown", 1.0))
@@ -300,6 +301,9 @@ func refit(w: SimWorld) -> Dictionary:
 			var nd := d.duplicate()
 			nd[c] = "cargo"
 			nd[ShipDesign.mirrored(c)] = "cargo"
+			# Only where a line runs back to the intake.
+			if Adjacency.unlinked(nd).size() > Adjacency.unlinked(d).size():
+				continue
 			if nd.size() <= w.max_cells() and ShipDesign.errors(nd, w.unlocks, true, w.max_cells()).is_empty() \
 					and (ShipDesign.open_intakes(nd) > 0 or ShipDesign.open_intakes(d) == 0):
 				spot = c

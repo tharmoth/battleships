@@ -113,6 +113,9 @@ static func _maybe_start(world: SimWorld) -> void:
 	var n := 3 + mini(world.boss_level, 2)
 	var a0 := rng.range_f(0.0, 6.28)
 	var center := VMath.rotate(Vector2(0, -1), a0) * 2500.0
+	if world.rooms_on:
+		# They come in through one of home's gates.
+		center = SimRooms.entry(world, SimRooms.HOME, rng)[0]
 	var sc := Vector2i(int(floor(center.x / SimWorld.SECTOR)), int(floor(center.y / SimWorld.SECTOR)))
 	var faction := world.faction_at(sc)
 	var ids: Array = []

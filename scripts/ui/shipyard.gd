@@ -591,10 +591,10 @@ func _launch() -> void:
 
 func _on_hover_cell(c: Vector2i) -> void:
 	if grid.design.has(c):
-		_show_part(grid.design[c])
+		_show_part(grid.design[c], c)
 
 
-func _show_part(id: String) -> void:
+func _show_part(id: String, at := Vector2i(999, 999)) -> void:
 	if world == null:
 		return
 	var d := Parts.get_def(id)
@@ -623,15 +623,30 @@ func _show_part(id: String) -> void:
 	if d.has("drain"):
 		bits.append("uses %.1f energy/s" % float(d.drain))
 	lines.append("[color=#8899aa]" + "  ·  ".join(bits) + "[/color]")
+	# Where it sits: what its neighbours give it, and whether it is linked.
+	if grid.design.has(at):
+		var m: Dictionary = Adjacency.mods(grid.design).get(at, {})
+		if not m.is_empty():
+			lines.append("[color=#88ff99]Here: %s[/color]" % Adjacency.describe(m))
+		if Adjacency.unlinked(grid.design).has(at):
+			lines.append("[color=#ff7766]Not linked: %s[/color]" % ("no Intake reaches this hold" if id == "cargo" else "no Engine reaches this tank"))
+		if d.has("boost"):
+			var n := 0
+			for k in Adjacency.N4:
+				if grid.design.has(at + k) and Adjacency.accepts(id, grid.design[at + k]):
+					n += 1
+			lines.append(("[color=#88ff99]Boosting %d part%s.[/color]" % [n, "" if n == 1 else "s"]) if n > 0 else "[color=#ffd95a]Boosting nothing: put it against what it lifts.[/color]")
+	elif d.has("boost"):
+		lines.append("[color=#8899aa]Boosts: %s, for each %s it touches.[/color]" % [Adjacency.describe(d.boost), {"weapon": "weapon", "engine": "engine", "power": "weapon, shield or battery", "any": "part"}.get(str(d.get("boosts", "")), "part")])
 	info_label.text = "\n".join(lines)
 
 
-## Whether every intake is walled in on all four sides (scrap could never reach it).
 ## A full tank's worth of velocity change, empty hold.
 func _dv(st: Dictionary) -> float:
 	return float(st.get("fuel", 0.0)) * SimWorld.EXHAUST / maxf(float(st.get("mass", 1.0)), 0.5)
 
 
+## Whether no intake has its front face clear (scrap could never get in).
 func _intake_buried(d: Dictionary) -> bool:
 	return ShipDesign.count(d, "intake") > 0 and ShipDesign.open_intakes(d) == 0
 
@@ -709,12 +724,16 @@ func _refresh() -> void:
 		lines.append("[color=#ff7766]• Not enough scrap: remove parts or go salvage.[/color]")
 	if errs.is_empty() and st.intakes == 0:
 		lines.append("[color=#ffd95a]• No Intake: this ship can't pick up scrap.[/color]")
-	elif errs.is_empty() and st.hold == 0:
+	elif errs.is_empty() and st.hold == 0 and int(st.unlinked_holds) == 0:
 		lines.append("[color=#ffd95a]• No Cargo Hold: this ship can't carry scrap.[/color]")
 	elif errs.is_empty() and st.burn > 0.0 and _dv(st) < 4000.0:
 		lines.append("[color=#ffd95a]• Little reaction mass for this much ship: every start and every stop burns it. Add a Fuel Tank.[/color]")
 	elif errs.is_empty() and _intake_buried(d):
 		lines.append("[color=#ffd95a]• Your intake's front face is covered: scrap only goes in through the front, so leave the cell ahead of it empty.[/color]")
+	if errs.is_empty() and int(st.unlinked_holds) > 0:
+		lines.append("[color=#ffd95a]• %d cargo hold%s not linked to an Intake: scrap can't reach %s. Put them against the intake, against another linked hold, or run a Conduit.[/color]" % [st.unlinked_holds, "s" if int(st.unlinked_holds) > 1 else "", "them" if int(st.unlinked_holds) > 1 else "it"])
+	if errs.is_empty() and int(st.unlinked_tanks) > 0:
+		lines.append("[color=#ffd95a]• %d fuel tank%s not linked to an Engine: no use. Put them against an engine or another linked tank, or run a Conduit.[/color]" % [st.unlinked_tanks, "s" if int(st.unlinked_tanks) > 1 else ""])
 	if int(world.players[me].get("credit", 0)) > 0 and diff < 0:
 		lines.append("[color=#8a9a9a]The starter's parts are on loan: they refund nothing.[/color]")
 	if st.gen < use * 0.6 and errs.is_empty():

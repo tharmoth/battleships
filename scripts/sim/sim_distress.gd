@@ -83,7 +83,7 @@ static func _maybe_start(world: SimWorld) -> void:
 	var who: SimShip = null
 	for i in world.players.size():
 		var s := world.player_ship(i)
-		if s != null and SimWorld.tier_at(s.pos) >= 0.8:
+		if s != null and world.danger_at(s.pos) >= 0.8:
 			who = s
 			break
 	if who == null:
@@ -93,11 +93,13 @@ static func _maybe_start(world: SimWorld) -> void:
 	var out := who.pos.normalized()
 	var dir := VMath.rotate(out, rng.range_f(-1.4, 1.4))
 	var at := who.pos + dir * rng.range_f(1000.0, 1400.0)
+	if world.rooms_on:
+		at = SimRooms.fit(at, 450.0)
 	if at.length() < SimWorld.SAFE_RADIUS + 900.0 or world.rock_at(at, 120.0) != null:
 		world.distress_next = world.tick + _ticks(15.0)
 		return
 	world.distress_next = world.tick + _ticks(rng.range_f(GAP_MIN, GAP_MAX))
-	var tier := SimWorld.tier_at(at)
+	var tier := world.danger_at(at)
 	var civ := world._spawn_ship(FREIGHTER, at, VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28)), 0, "civilian")
 	civ.owner = -1
 	civ.name = rng.pick(["Patient Mule", "Kettle Run", "Old Margarite", "Saltwater Sue", "Brass Hen", "Long Tuesday", "Second Chance", "Quiet Ox"])

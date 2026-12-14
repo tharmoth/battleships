@@ -166,6 +166,18 @@ var contract_skips: int = 0
 var forts_dead: Array = []
 ## Arena mode (see SimArena): waves instead of a campaign.
 var arena := false
+## Campaign space as bubbles linked by warp gates (SimRooms). Off for the arena and
+## for bare test worlds, which keep the open plane.
+var rooms_on := false
+## What the crew has charted: room key -> 0 seen, 1 scouted, 2 visited, 3 cleared.
+var charted: Dictionary = {}
+var boss_room := Vector2i(999, 999)
+var ace_rooms: Array[Vector2i] = []
+## Not saved: gate routes (worked out from the seed), the room each captain was last
+## seen in, and the raiders counted in rooms captains are in.
+var room_routes: Dictionary = {}
+var room_seen: Dictionary = {}
+var room_visit: Dictionary = {}
 ## Parts a daily challenge rule strikes off: raiders never carry their plans.
 var banned: Array = []
 ## The daily challenge's rule, for the yard to show ("" outside one).
@@ -374,6 +386,11 @@ static func tier_at(p: Vector2) -> float:
 	return maxf(0.0, p.length() - SAFE_RADIUS) / TIER_DIST
 
 
+## Danger at a point in this world: by room when space is in rooms.
+func danger_at(p: Vector2) -> float:
+	return SimRooms.tier(p) if rooms_on else tier_at(p)
+
+
 const DANGER := ["Low", "Guarded", "Moderate", "High", "Severe", "Extreme", "Lethal"]
 
 ## Wanted captains, one per band of danger. Each flies a ship twice the local size,
@@ -451,6 +468,8 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 		if s.alive:
 			_step_ship(s)
 	_step_tows()
+	if rooms_on:
+		SimRooms.step(self)
 	_station_guns()
 	Probe.add("sim.ships", pt)
 	pt = Probe.t()
@@ -474,6 +493,8 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 		pt = Probe.t()
 		_manage_sectors()
 		Probe.add("sim.sectors", pt)
+		if rooms_on:
+			SimRooms.tick30(self)
 		if arena:
 			SimArena.step(self)
 		else:
@@ -515,9 +536,18 @@ func _apply_action(a: Dictionary) -> void:
 				events.append({"t": "launch_failed", "player": p, "reason": errs[0]})
 				return
 			var diff := refit_price(p, d)
-			if diff > bank:
-				events.append({"t": "launch_failed", "player": p, "reason": "Not enough scrap (%d more needed)." % (diff - bank)})
+			# Deep launch: a boost out to a room already charted, for a fee by depth.
+			var dest := SimRooms.HOME
+			if rooms_on and str(a.get("room", "")) != "":
+				dest = SimRooms.from_key(str(a.room))
+				if not SimRooms.exists(dest) or SimRooms.charted(self, dest) < 2:
+					events.append({"t": "launch_failed", "player": p, "reason": "Nobody has charted that room yet."})
+					return
+			var fee := SimRooms.launch_fee(dest) if dest != SimRooms.HOME else 0
+			if diff + fee > bank:
+				events.append({"t": "launch_failed", "player": p, "reason": "Not enough scrap (%d more needed)." % (diff + fee - bank)})
 				return
+			bank -= fee
 			bank -= diff
 			var use := stock_use(p, d)
 			for id in use:
@@ -534,7 +564,15 @@ func _apply_action(a: Dictionary) -> void:
 			s.vel = Vector2(0, -60)
 			pl.ship_id = s.id
 			pl.state = "flying"
-			events.append({"t": "launch", "player": p, "ship": s.id, "spent": diff})
+			if dest != SimRooms.HOME:
+				# Out of the launch tube and through the gates on the station's dime:
+				# it comes out at the room's gate toward home, at rest.
+				var back := SimRooms.next_hop(self, dest, SimRooms.HOME)
+				s.pos = SimRooms.arrival(back, dest)
+				s.vel = Vector2.ZERO
+				s.f = Vector2(dest - back)
+				s.gate_until = tick + int(SimRooms.GATE_COOLDOWN * TICK_RATE)
+			events.append({"t": "launch", "player": p, "ship": s.id, "spent": diff + fee, "room": SimRooms.key(dest)})
 			escort_ready = SimEscort.job_active(self) and escort.is_empty()
 			SimWingman.on_launch(self, p, s)
 		"hire_wingman":
@@ -851,7 +889,7 @@ func _ship_weapons(s: SimShip) -> void:
 		if not s.cells.has(c):
 			continue
 		var cell: Dictionary = s.cells[c]
-		var w := Parts.weapon(cell.id)
+		var w := s.weapon(c)
 		if w.is_empty():
 			continue
 		cell.cd = maxf(0.0, float(cell.cd) - DT)
@@ -1466,7 +1504,7 @@ func _damage_cell(o: SimShip, c: Vector2i, dmg: float, kind: String, source: int
 			o.ai["tagged"] = true
 	if o.team == 0:
 		dmg *= DIFF_DAMAGE[clampi(difficulty, 0, 2)]
-		if o.kind == "player" and tier_at(o.pos) < 2.0 and _green():
+		if o.kind == "player" and danger_at(o.pos) < 2.0 and _green():
 			dmg *= GREEN_DAMAGE
 		if source == boss_id and source != -1:
 			dmg *= boss_damage * (1.0 + 0.08 * float(boss_level))
@@ -2051,7 +2089,7 @@ func _drop_part(s: SimShip, id: String, lost: bool) -> void:
 
 ## Whatever no longer fits after a hold is shot away spills out into space.
 func _spill_cargo(s: SimShip) -> void:
-	var over := hold_used(s) - int(s.stats.get("hold", 0))
+	var over := hold_used(s) - int(s.stats.get("hold_all", s.stats.get("hold", 0)))
 	if over <= 0:
 		return
 	# Whole parts go first: they take the most room.
@@ -2080,7 +2118,8 @@ func _ai(s: SimShip) -> void:
 	var chase := 2600.0 if hunting else 1700.0
 	if s.sector == SimArena.SECTOR:
 		chase = 1.0e9
-	if tgt != null and (not tgt.alive or (tgt.pos - s.pos).length() > chase):
+	if tgt != null and (not tgt.alive or (tgt.pos - s.pos).length() > chase \
+			or (rooms_on and SimRooms.room_of(tgt.pos) != SimRooms.room_of(s.pos))):
 		tgt = null
 		ai["target"] = -1
 	if (tick + s.id) % 20 == 0:
@@ -2094,8 +2133,9 @@ func _ai(s: SimShip) -> void:
 			aggro *= 0.5
 		var best: SimShip = null
 		var bd := aggro * aggro
+		var here := SimRooms.room_of(s.pos) if rooms_on else Vector2i.ZERO
 		for o in ships:
-			if o.alive and o.team == 0:
+			if o.alive and o.team == 0 and (not rooms_on or SimRooms.room_of(o.pos) == here):
 				var d := (o.pos - s.pos).length_squared()
 				if d < bd:
 					bd = d
@@ -2225,6 +2265,8 @@ func _lay_mines(s: SimShip, tgt: SimShip, dist: float) -> void:
 
 
 func _spawn_enemy(design: Dictionary, at: Vector2, kind: String, tier: float, sector: Vector2i) -> SimShip:
+	if rooms_on:
+		at = SimRooms.fit(at, 180.0)
 	var heading := VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28))
 	var s := _spawn_ship(design, at, heading, 1, kind)
 	s.tier = tier
@@ -2233,7 +2275,7 @@ func _spawn_enemy(design: Dictionary, at: Vector2, kind: String, tier: float, se
 	var lo := 10000.0
 	var hi := 0.0
 	for c in s.cells:
-		var w := Parts.weapon(s.cells[c].id)
+		var w := s.weapon(c)
 		if w.is_empty() or w.get("auto", false):
 			continue
 		lo = minf(lo, float(w.get("reach", w.range)))
@@ -2355,6 +2397,9 @@ func _ensure_sector(sc: Vector2i) -> void:
 			_spawn_mines(sc, center)
 	if center.length() < SAFE_RADIUS + 600.0:
 		return
+	# In rooms, only sectors whose middle lies inside a bubble hold ships.
+	if rooms_on and not SimRooms.inside(center, 100.0):
+		return
 	# The Dreadnought's waters hold only the Dreadnought and its escort.
 	if not boss_defeated and (center - boss_pos).length() < 2700.0:
 		return
@@ -2368,7 +2413,7 @@ func _ensure_sector(sc: Vector2i) -> void:
 		return
 	sec.visits += 1
 	var srng := SimRng.new(SimRng.hash3(seed_value, sc.x, sc.y) ^ (sec.visits * 7919))
-	var tier := tier_at(center)
+	var tier := danger_at(center)
 	var n := 1 + srng.range_i(0, 1 + int(tier / 2.0))
 	if tier < 1.0:
 		n = 1
@@ -2382,6 +2427,15 @@ func _ensure_sector(sc: Vector2i) -> void:
 	if green:
 		n = mini(n, 1)
 		empty = maxf(empty, 0.5)
+	if rooms_on:
+		match SimRooms.theme(self, SimRooms.room_of(center)):
+			"nest":
+				n = mini(n + 1, 4)
+				empty *= 0.3
+			"quiet":
+				empty = 0.85
+			"belt", "ice":
+				empty = minf(empty + 0.15, 0.9)
 	if srng.chance(empty):
 		n = 0
 	if has_graveyard(sc):
@@ -2496,7 +2550,10 @@ func has_fort(sc: Vector2i) -> bool:
 ## handful of derelicts drifting there, worth towing home.
 func has_graveyard(sc: Vector2i) -> bool:
 	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
-	if tier_at(center) < 1.3 or (center - boss_pos).length() < 3200.0 or has_fort(sc) or has_minefield(sc):
+	if rooms_on:
+		return SimRooms.inside(center, 100.0) and SimRooms.theme(self, SimRooms.room_of(center)) == "graveyard" \
+			and SimRng.hash3(seed_value ^ 0x6A7E, sc.x, sc.y) % 2 == 0
+	if danger_at(center) < 1.3 or (center - boss_pos).length() < 3200.0 or has_fort(sc) or has_minefield(sc):
 		return false
 	for p in ace_pos:
 		if (p - center).length() < SECTOR:
@@ -2507,7 +2564,9 @@ func has_graveyard(sc: Vector2i) -> bool:
 ## Some sectors past the Guarded band are sown with proximity mines.
 func has_minefield(sc: Vector2i) -> bool:
 	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
-	if tier_at(center) < 1.8 or (center - boss_pos).length() < 3200.0 or has_fort(sc):
+	if rooms_on:
+		return SimRooms.inside(center, 100.0) and SimRooms.theme(self, SimRooms.room_of(center)) == "mines"
+	if danger_at(center) < 1.8 or (center - boss_pos).length() < 3200.0 or has_fort(sc):
 		return false
 	for p in ace_pos:
 		if (p - center).length() < SECTOR:
@@ -2525,7 +2584,7 @@ func _spawn_mines(sc: Vector2i, center: Vector2) -> void:
 		var m := _spawn_ship({Vector2i(0, 0): "mine"}, at, Vector2(0, -1), 1, "mine")
 		m.sector = sc
 		m.home = at
-		m.tier = tier_at(center)
+		m.tier = danger_at(center)
 		m.ai = {"target": -1, "pref": 0.0, "range": 0.0, "orbit": 1.0}
 
 
@@ -2589,7 +2648,7 @@ func _cargo_hunters() -> void:
 		var s := player_ship(i)
 		if s == null or hunters >= 3:
 			continue
-		var tier := tier_at(s.pos)
+		var tier := danger_at(s.pos)
 		var worth := (60.0 + 30.0 * tier) * (1.6 if difficulty == 0 else 1.0)
 		if tier < 1.0 or float(s.scrap) < worth:
 			continue
@@ -2604,6 +2663,10 @@ func _cargo_hunters() -> void:
 				break
 			var design := EnemyDesigner.build(rng, int(enemy_budget(tier) * 0.9), tier, "raider", faction)
 			var at := s.pos + VMath.rotate(dir, 0.25 * float(k)) * 1500.0
+			if rooms_on:
+				# They come through one of the room's gates.
+				var e := SimRooms.entry(self, SimRooms.room_of(s.pos), rng)
+				at = e[0] + VMath.right_of(e[1]) * 90.0 * float(k)
 			if at.length() < SAFE_RADIUS + 200.0 or rock_at(at, 60.0) != null:
 				continue
 			var h := _spawn_enemy(design, at, "raider", tier, HUNTER_SECTOR)
@@ -2740,6 +2803,10 @@ static func boss_name(level: int) -> String:
 func _next_boss() -> void:
 	boss_return = -1
 	boss_defeated = false
+	if rooms_on:
+		SimRooms.place_boss(self)
+		events.append({"t": "boss_return", "pos": boss_pos, "level": boss_level})
+		return
 	var angle := float(SimRng.hash3(seed_value ^ 0xB055, boss_level, 1) % 6283) / 1000.0
 	var dist := BOSS_DIST * minf(1.0 + 0.22 * float(boss_level), 2.2)
 	boss_pos = VMath.rotate(Vector2(0, -1), angle) * dist
@@ -2958,10 +3025,14 @@ func state_hash() -> String:
 ## 3x3 sectors share an owner), and deeper space belongs to tougher crews.
 func faction_at(sc: Vector2i) -> String:
 	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
-	var options := EnemyDesigner.factions_at(tier_at(center))
+	var options := EnemyDesigner.factions_at(danger_at(center))
 	if options.is_empty():
 		return "scrappers"
 	var region := SimRng.hash3(seed_value ^ 0xFAC7, int(floor(sc.x / 3.0)), int(floor(sc.y / 3.0)))
+	if rooms_on:
+		# One crew holds a whole room.
+		var rr := SimRooms.room_of(center)
+		region = SimRng.hash3(seed_value ^ 0xFAC7, rr.x, rr.y)
 	return options[region % options.size()]
 
 
@@ -2975,7 +3046,9 @@ func nebula_at(sc: Vector2i) -> bool:
 	if arena:
 		return false
 	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
-	if tier_at(center) < 1.2:
+	if rooms_on:
+		return SimRooms.theme(self, SimRooms.room_of(center)) == "nebula"
+	if danger_at(center) < 1.2:
 		return false
 	var region := SimRng.hash3(seed_value ^ 0x9EB, int(floor(sc.x / 2.0)), int(floor(sc.y / 2.0)))
 	return region % 100 < 16
@@ -2992,7 +3065,9 @@ func storm_at(sc: Vector2i) -> bool:
 	if arena:
 		return false
 	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SECTOR
-	if tier_at(center) < 2.0 or nebula_at(sc):
+	if rooms_on:
+		return SimRooms.theme(self, SimRooms.room_of(center)) == "storm"
+	if danger_at(center) < 2.0 or nebula_at(sc):
 		return false
 	var region := SimRng.hash3(seed_value ^ 0x51F7, int(floor(sc.x / 2.0)), int(floor(sc.y / 2.0)))
 	return region % 100 < 10
@@ -3005,8 +3080,9 @@ func storm_at_pos(p: Vector2) -> bool:
 ## Scatters this sector's asteroid field (if it has one). The layout comes from the
 ## sector alone, so a field looks the same every time it is rebuilt.
 func _spawn_rocks(sc: Vector2i, center: Vector2) -> void:
-	var tier := tier_at(center)
+	var tier := danger_at(center)
 	var placed: Array[SimRock] = []
+	var theme := SimRooms.theme(self, SimRooms.room_of(center)) if rooms_on else ""
 	# Strays: loose rocks scattered through most of space, so going fast is a gamble.
 	var drng := SimRng.new(SimRng.hash3(seed_value ^ 0x57A4, sc.x, sc.y))
 	if drng.chance(0.85):
@@ -3014,26 +3090,29 @@ func _spawn_rocks(sc: Vector2i, center: Vector2) -> void:
 			var r := drng.range_f(18.0, 36.0)
 			var at := center + Vector2(drng.range_f(-SECTOR * 0.5, SECTOR * 0.5), drng.range_f(-SECTOR * 0.5, SECTOR * 0.5))
 			var look := drng.range_i(0, 1 << 20)
-			if at.length() < SAFE_RADIUS + 150.0 + r:
+			if at.length() < SAFE_RADIUS + 150.0 + r or (rooms_on and not SimRooms.inside(at, r + 30.0)):
 				continue
 			if not boss_defeated and (at - boss_pos).length() < 360.0:
 				continue
 			placed.append(_add_rock(at, r, look, sc, tier))
 	var srng := SimRng.new(SimRng.hash3(seed_value ^ 0x5eed, sc.x, sc.y))
-	if not srng.chance(0.6):
+	var field_chance: float = {"belt": 1.0, "ice": 0.9, "quiet": 0.2, "nest": 0.4}.get(theme, 0.6)
+	if not srng.chance(field_chance):
 		return
 	var field := center + Vector2(srng.range_f(-450.0, 450.0), srng.range_f(-450.0, 450.0))
 	var n := srng.range_i(8, 18)
+	if theme == "belt":
+		n += 8
 	# One field in eight is veined with metal (decided apart from the layout).
-	var rich := SimRng.hash3(seed_value ^ 0x60D, sc.x, sc.y) % 8 == 0
+	var rich := SimRng.hash3(seed_value ^ 0x60D, sc.x, sc.y) % (3 if theme == "belt" else 8) == 0
 	# One in four of the rest is dirty ice: reaction mass for whoever breaks it.
-	var ice := not rich and SimRng.hash3(seed_value ^ 0x1CE, sc.x, sc.y) % 4 == 0
+	var ice := not rich and (theme == "ice" or SimRng.hash3(seed_value ^ 0x1CE, sc.x, sc.y) % 4 == 0)
 	for i in n:
 		var u := srng.rand_float()
 		var r := 22.0 + (ROCK_MAX_R - 22.0) * u * u
 		var at := field + Vector2(srng.range_f(-480.0, 480.0), srng.range_f(-480.0, 480.0))
 		var look := srng.range_i(0, 1 << 20)
-		if at.length() < SAFE_RADIUS + 150.0 + r:
+		if at.length() < SAFE_RADIUS + 150.0 + r or (rooms_on and not SimRooms.inside(at, r + 30.0)):
 			continue
 		if not boss_defeated and (at - boss_pos).length() < 360.0:
 			continue

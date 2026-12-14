@@ -75,14 +75,13 @@ static func copy(cells: Dictionary) -> Dictionary:
 
 
 ## The design every new captain starts with.
+## The holds flank the intake (scrap has to reach them); the engines feed off the
+## bridge's own reserve.
 static func starter() -> Dictionary:
 	return from_array([
-		[0, -1, "intake"],
-		[0, 0, "bridge"],
-		[-1, 0, "cannon"], [1, 0, "cannon"],
-		[0, 1, "reactor"],
-		[-1, 1, "cargo"], [1, 1, "cargo"],
-		[-1, 2, "engine"], [1, 2, "engine"],
+		[-1, -1, "cargo"], [0, -1, "intake"], [1, -1, "cargo"],
+		[-1, 0, "cannon"], [0, 0, "bridge"], [1, 0, "cannon"],
+		[-1, 1, "engine"], [0, 1, "reactor"], [1, 1, "engine"],
 	])
 
 
@@ -195,18 +194,33 @@ static func stats(cells: Dictionary) -> Dictionary:
 		"magnet": 0.0, "repair": 0.0, "engine_drain": 0.0, "upkeep": 0.0, "hp": 0.0,
 		"weapons": 0, "dps": 0.0, "cost": 0, "cells": cells.size(), "sensor": 0.0, "track": 0.0, "drones": 0,
 		"hold": 0, "intakes": 0, "strafe": 0.0, "fuel": 0.0, "burn": 0.0, "dry_thrust": 0.0,
+		"unlinked_holds": 0, "unlinked_tanks": 0, "hold_all": 0,
 	}
+	var mods := Adjacency.mods(cells)
+	s["mods"] = mods
+	var holds := Adjacency.holds_linked(cells)
+	var tanks := Adjacency.tanks_linked(cells)
 	for c in cells:
 		var d: Dictionary = Parts.get_def(cells[c])
+		var m: Dictionary = mods.get(c, {})
 		s.mass += float(d.get("mass", 1.0))
-		s.thrust += float(d.get("thrust", 0.0))
+		s.thrust += float(d.get("thrust", 0.0)) * (1.0 + float(m.get("thrust", 0.0)))
 		s.torque += float(d.get("torque", 0.0))
-		s.gen += float(d.get("gen", 0.0))
-		s.cap += float(d.get("cap", 0.0))
-		s.shield += float(d.get("shield", 0.0))
+		s.gen += float(d.get("gen", 0.0)) * (1.0 + float(m.get("gen", 0.0)))
+		s.cap += float(d.get("cap", 0.0)) * (1.0 + float(m.get("cap", 0.0)))
+		s.shield += float(d.get("shield", 0.0)) * (1.0 + float(m.get("shield", 0.0)))
 		s.magnet += float(d.get("magnet", 0.0))
-		s.hold += int(d.get("hold", 0))
-		s.fuel += float(d.get("fuel", 0.0))
+		# Holds and tanks only count when linked (Adjacency). What a hold already has
+		# aboard stays put if its link is shot away (hold_all): it just can't take more.
+		s.hold_all += int(d.get("hold", 0))
+		if cells[c] == "cargo" and not holds.has(c):
+			s.unlinked_holds += 1
+		else:
+			s.hold += int(d.get("hold", 0))
+		if cells[c] == "tank" and not tanks.has(c):
+			s.unlinked_tanks += 1
+		else:
+			s.fuel += float(d.get("fuel", 0.0))
 		# Engines burn reaction mass; the bridge's jets are cold gas and run for ever.
 		if cells[c] == "engine":
 			s.burn += 1.0
@@ -219,14 +233,14 @@ static func stats(cells: Dictionary) -> Dictionary:
 		s.sensor = minf(s.sensor + float(d.get("sensor", 0.0)), 3.0)
 		s.track = minf(s.track + float(d.get("track", 0.0)), 1.2)
 		s.drones = mini(s.drones + int(d.get("drones", 0)), 4)
-		s.hp += float(d.get("hp", 10.0))
+		s.hp += float(d.get("hp", 10.0)) * (1.0 + float(m.get("hp", 0.0)))
 		s.cost += int(d.get("cost", 0))
 		if d.has("thrust"):
 			s.engine_drain += float(d.get("drain", 0.0))
 		elif d.has("drain"):
 			s.upkeep += float(d.get("drain", 0.0))
 		if d.has("weapon"):
-			var w: Dictionary = d.weapon
+			var w: Dictionary = Adjacency.boosted_weapon(d.weapon, m)
 			s.weapons += 1
 			var cd: float = w.get("cooldown", 1.0)
 			s.upkeep += float(w.get("energy", 0.0)) / cd

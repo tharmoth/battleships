@@ -20,8 +20,8 @@ const TRAIL := 420.0
 ## How close a captain comes before an armed scavenger opens fire.
 const SNAP := 380.0
 
-const UNARMED := [[0, -1, "intake"], [0, 0, "bridge"], [-1, 0, "cargo"], [1, 0, "hull"], [0, 1, "engine"]]
-const ARMED := [[0, -1, "intake"], [0, 0, "bridge"], [-1, 0, "cargo"], [1, 0, "cannon"], [0, 1, "engine"]]
+const UNARMED := [[0, -1, "intake"], [-1, -1, "cargo"], [0, 0, "bridge"], [1, 0, "hull"], [0, 1, "engine"]]
+const ARMED := [[0, -1, "intake"], [-1, -1, "cargo"], [0, 0, "bridge"], [1, 0, "cannon"], [0, 1, "engine"]]
 const CACHE := [[0, 0, "bridge"], [-1, 0, "cargo"], [1, 0, "cargo"], [0, -1, "cargo"], [0, 1, "cargo"],
 	[-1, -1, "hull"], [1, -1, "hull"], [-1, 1, "hull"], [1, 1, "hull"]]
 

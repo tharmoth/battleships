@@ -17,6 +17,9 @@ var painting: int = 0
 var t: float = 0.0
 var undo: Array = []
 var bad_cells: Dictionary = {}
+## Adjacency overlay: [from, to, kind] links and holds/tanks nothing feeds.
+var link_lines: Array = []
+var unlinked_cells: Dictionary = {}
 # Gamepad painting: the right stick walks a cursor, RT places, LT removes,
 # LB and RB pick the part.
 var pad_cell := Vector2i(999, 999)
@@ -171,6 +174,10 @@ func remove(c: Vector2i) -> void:
 
 func _update_bad() -> void:
 	bad_cells.clear()
+	link_lines = Adjacency.links(design)
+	unlinked_cells.clear()
+	for c in Adjacency.unlinked(design):
+		unlinked_cells[c] = true
 	for c in ShipDesign.blocked_engines(design):
 		bad_cells[c] = true
 	var b = ShipDesign.find_bridge(design)
@@ -239,6 +246,10 @@ func _draw() -> void:
 			draw_rect(Rect2(cc - Vector2(px, px) * 0.5, Vector2(px, px)), Color(1, 0.2, 0.2, 0.3 + 0.2 * sin(t * 6.0)))
 			if design[c] == "engine":
 				draw_rect(Rect2(cc + Vector2(-px * 0.5, px * 0.5), Vector2(px, px)), Color(1, 0.2, 0.2, 0.5), false, 2.0)
+		elif unlinked_cells.has(c):
+			var a := 0.45 + 0.3 * sin(t * 5.0)
+			draw_rect(Rect2(cc - Vector2(px, px) * 0.42, Vector2(px, px) * 0.84), Color(1, 0.75, 0.2, a), false, 2.0)
+	_draw_links(px)
 	if in_bounds(hover):
 		for k in _targets(hover):
 			var cc := cell_center(k)
@@ -250,3 +261,26 @@ func _draw() -> void:
 				draw_rect(Rect2(cc - Vector2(px, px) * 0.5, Vector2(px, px)), col, false, 1.5)
 			else:
 				draw_rect(Rect2(cc - Vector2(px, px) * 0.5, Vector2(px, px)), Color(1, 1, 1, 0.6), false, 2.0)
+
+
+## Small marks across shared edges: gold for the cargo line, blue for the
+## fuel line, green chevrons where a booster lifts a neighbour.
+func _draw_links(px: float) -> void:
+	var w := maxf(2.0, px * 0.09)
+	for l in link_lines:
+		var a: Vector2 = cell_center(l[0])
+		var b: Vector2 = cell_center(l[1])
+		var mid := (a + b) * 0.5
+		var dir := (b - a).normalized()
+		var side := Vector2(-dir.y, dir.x)
+		match str(l[2]):
+			"cargo":
+				var p := mid + side * px * 0.18
+				draw_line(p - dir * px * 0.22, p + dir * px * 0.22, Color(1, 0.8, 0.3, 0.8), w)
+			"fuel":
+				var p := mid - side * px * 0.18
+				draw_line(p - dir * px * 0.22, p + dir * px * 0.22, Color(0.4, 0.8, 1, 0.8), w)
+			"boost":
+				var tip := mid + dir * px * 0.12
+				var pulse := 0.55 + 0.35 * sin(t * 4.0)
+				draw_polyline(PackedVector2Array([tip - dir * px * 0.12 + side * px * 0.12, tip, tip - dir * px * 0.12 - side * px * 0.12]), Color(0.5, 1, 0.55, pulse), w)

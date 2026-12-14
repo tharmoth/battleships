@@ -6,8 +6,14 @@ extends RefCounted
 
 ## Some deeper sectors hold an outpost: a fixed gun platform with a vault of scrap.
 static func exists(world: SimWorld, sc: Vector2i) -> bool:
+	if world.rooms_on:
+		# A raider nest's outpost sits in the sector at the room's middle.
+		var rr := SimRooms.room_of((Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR)
+		var mid := SimRooms.center(rr)
+		return SimRooms.theme(world, rr) == "nest" and sc == Vector2i(int(floor(mid.x / SimWorld.SECTOR)), int(floor(mid.y / SimWorld.SECTOR))) \
+			and not (("%d,%d" % [sc.x, sc.y]) in world.forts_dead)
 	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR
-	if SimWorld.tier_at(center) < 1.3 or (center - world.boss_pos).length() < 3600.0:
+	if world.danger_at(center) < 1.3 or (center - world.boss_pos).length() < 3600.0:
 		return false
 	if ("%d,%d" % [sc.x, sc.y]) in world.forts_dead:
 		return false
@@ -26,7 +32,7 @@ static func alive(world: SimWorld, sc: Vector2i) -> bool:
 
 static func spawn(world: SimWorld, sc: Vector2i, srng: SimRng, faction: String) -> SimShip:
 	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR
-	var tier := SimWorld.tier_at(center)
+	var tier := world.danger_at(center)
 	var design := EnemyDesigner.fort(srng, tier, faction)
 	var s := world._spawn_ship(design, center, Vector2(0, -1), 1, "outpost")
 	s.tier = tier + 0.5
@@ -36,7 +42,7 @@ static func spawn(world: SimWorld, sc: Vector2i, srng: SimRng, faction: String) 
 	s.name = "%s outpost" % EnemyDesigner.FACTIONS[faction].name
 	s.ai = {"target": -1, "pref": 0.0, "range": 0.0, "orbit": 1.0}
 	for c in s.cells:
-		var w := Parts.weapon(s.cells[c].id)
+		var w := s.weapon(c)
 		if not w.is_empty():
 			s.ai.range = maxf(float(s.ai.range), float(w.get("range", 500.0)))
 		s.cells[c].hp = float(s.cells[c].hp) * 1.6
