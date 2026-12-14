@@ -379,12 +379,10 @@ func _draw_rooms(vis: Rect2) -> void:
 				continue
 			var danger := clampf(SimRooms.room_tier(r, c) / 6.0, 0.0, 1.0)
 			var tint := Color(0.35, 0.85, 0.8).lerp(Color(1.0, 0.35, 0.25), danger)
-			# The void outside: a veil that deepens away from the wall.
-			for k in 4:
-				draw_arc(c, rad + 60.0 + 120.0 * k, 0.0, TAU, 128, Color(0.0, 0.0, 0.01, 0.7 - 0.15 * k), 122.0)
-			# The membrane: a bright skin that ripples, with a soft glow inside it.
-			for k in 5:
-				draw_arc(c, rad - 14.0 * k, 0.0, TAU, 160, Color(tint, 0.16 - 0.03 * k), 14.0)
+			# The void outside (a veil that deepens away from the wall) and the
+			# membrane's inner glow, as one band of triangles: one draw call.
+			_draw_band(c, [rad - 70.0, rad - 2.0, rad + 2.0, rad + 240.0, rad + 600.0],
+				[Color(tint, 0.0), Color(tint, 0.38), Color(0.0, 0.0, 0.01, 0.82), Color(0.0, 0.0, 0.01, 0.62), Color(0.0, 0.0, 0.01, 0.0)], 96)
 			var segs := 96
 			var pts := PackedVector2Array()
 			for i in segs + 1:
@@ -406,19 +404,28 @@ func _draw_gate(a: Vector2i, b: Vector2i, vis: Rect2, px: float) -> void:
 	var col := Color(0.45, 0.9, 1.0).lerp(Color(1.0, 0.45, 0.3), danger) if known >= 1 else Color(0.7, 0.72, 0.8)
 	var rr := SimRooms.GATE_RADIUS
 	backdrop_glow(g, rr * 2.2, Color(col, 0.25 + 0.08 * sin(t * 2.0)))
+	# Turning ring segments and the chevrons out through the wall in one call,
+	# the eye's rings in another.
+	var lp := PackedVector2Array()
+	var lc := PackedColorArray()
 	for k in 6:
 		var a0 := TAU * k / 6.0 + t * (0.6 if k % 2 == 0 else -0.4)
-		draw_arc(g, rr, a0, a0 + 0.7, 8, Color(col, 0.85), 4.0)
-	draw_arc(g, rr * 0.62, 0.0, TAU, 40, Color(col, 0.3 + 0.2 * sin(t * 3.0 + g.x)), 2.0)
-	var swirl := fmod(t * 0.5, 1.0)
-	draw_arc(g, rr * (0.9 - 0.7 * swirl), 0.0, TAU, 32, Color(col, 0.5 * swirl), 1.5)
-	draw_circle(g, 8.0, Color(1, 1, 1, 0.6 + 0.3 * sin(t * 5.0)))
-	# A chevron pointing out through the wall.
+		_arc_lines(lp, lc, g, rr, a0, a0 + 0.7, 6, Color(col, 0.85))
 	var out := Vector2(b - a)
 	var side := out.orthogonal()
 	for k in 2:
 		var tip := g + out * (rr + 26.0 + 16.0 * k + fmod(t * 20.0, 16.0))
-		draw_polyline(PackedVector2Array([tip - out * 10.0 + side * 12.0, tip, tip - out * 10.0 - side * 12.0]), Color(col, 0.6 - 0.25 * k), 2.5)
+		var cc := Color(col, 0.6 - 0.25 * k)
+		lp.append_array([tip - out * 10.0 + side * 12.0, tip, tip, tip - out * 10.0 - side * 12.0])
+		lc.append_array([cc, cc])
+	draw_multiline_colors(lp, lc, 4.0)
+	lp.clear()
+	lc.clear()
+	_arc_lines(lp, lc, g, rr * 0.62, 0.0, TAU, 32, Color(col, 0.3 + 0.2 * sin(t * 3.0 + g.x)))
+	var swirl := fmod(t * 0.5, 1.0)
+	_arc_lines(lp, lc, g, rr * (0.9 - 0.7 * swirl), 0.0, TAU, 24, Color(col, 0.5 * swirl))
+	draw_multiline_colors(lp, lc, 2.0)
+	draw_circle(g, 8.0, Color(1, 1, 1, 0.6 + 0.3 * sin(t * 5.0)))
 	var title := SimRooms.name(world.seed_value, b) if known >= 1 else "UNCHARTED"
 	var dn: String = SimWorld.DANGER[mini(int(SimRooms.room_tier(b, SimRooms.center(b))), SimWorld.DANGER.size() - 1)]
 	var sub := ("%s  ·  %s" % [dn, SimRooms.THEMES[SimRooms.theme(world, b)].name]) if known >= 1 else "Danger: %s" % dn
@@ -427,6 +434,36 @@ func _draw_gate(a: Vector2i, b: Vector2i, vis: Rect2, px: float) -> void:
 	var fs := int(clampf(13.0 * px, 13.0, 40.0))
 	draw_string(font, g + Vector2(-150, -rr - 18.0 - fs), title.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 300, fs, Color(col, 0.95))
 	draw_string(font, g + Vector2(-150, -rr - 14.0), sub, HORIZONTAL_ALIGNMENT_CENTER, 300, int(fs * 0.85), Color(col, 0.7))
+
+
+## Concentric rings of colour joined into one triangle band around c: radii
+## from inside out, a colour at each, blended between them.
+func _draw_band(c: Vector2, radii: Array, cols: Array, segs: int) -> void:
+	var pts := PackedVector2Array()
+	var pc := PackedColorArray()
+	var idx := PackedInt32Array()
+	var n := radii.size()
+	for i in segs:
+		var d := Vector2.from_angle(TAU * i / segs)
+		for j in n:
+			pts.append(c + d * float(radii[j]))
+			pc.append(cols[j])
+	for i in segs:
+		var a := i * n
+		var b := ((i + 1) % segs) * n
+		for j in n - 1:
+			idx.append_array([a + j, b + j, a + j + 1, a + j + 1, b + j, b + j + 1])
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, pc)
+
+
+## Appends an arc as line-segment pairs for draw_multiline_colors.
+func _arc_lines(lp: PackedVector2Array, lc: PackedColorArray, c: Vector2, r: float, a0: float, a1: float, segs: int, col: Color) -> void:
+	var prev := c + Vector2.from_angle(a0) * r
+	for i in range(1, segs + 1):
+		var p := c + Vector2.from_angle(lerpf(a0, a1, float(i) / segs)) * r
+		lp.append_array([prev, p])
+		lc.append(col)
+		prev = p
 
 
 func backdrop_glow(at: Vector2, rad: float, col: Color) -> void:
