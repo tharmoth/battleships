@@ -35,12 +35,16 @@ const PICKUP_RADIUS := 140.0
 ## inside the cone toward the mouth and bleeds off their speed relative to the
 ## ship, but only so hard. Match the chunk's velocity and it slides in; come in
 ## too fast and it clangs off the lip, and faster still it dents the intake.
-const SCRAP_DRAG := 0.22
-const TRACTOR_RANGE := 120.0
-## Cosine of the cone's half-angle (about 50 degrees).
-const TRACTOR_CONE := 0.64
-const TRACTOR_ACCEL := 170.0
-const CATCH_SPEED := 95.0
+const SCRAP_DRAG := 0.12
+const TRACTOR_RANGE := 85.0
+## Cosine of the cone's half-angle (about 35 degrees).
+const TRACTOR_CONE := 0.82
+## How hard the tractor pulls a light chunk (px/s per second); heavier ones, less.
+const TRACTOR_ACCEL := 80.0
+## The fastest a light chunk can meet the mouth and still go in; heavier ones, slower.
+const CATCH_SPEED := 60.0
+## It must come in near the mouth's axis: the cosine of the steepest angle it may.
+const CATCH_ANGLE := 0.6
 const CLANG_HURT := 300.0
 ## Mass each scrap carried adds to a captain's ship.
 const CARGO_MASS := 0.06
@@ -1574,19 +1578,39 @@ func _step_pickups() -> void:
 
 ## Works an intake's tractor on a chunk of scrap: draws it in, swallows it if it
 ## arrives slowly enough, or knocks it away if not. True if the chunk was handled.
+## How heavy a loose pickup is, in ship mass units.
+static func pickup_mass(p: SimPickup) -> float:
+	if p.kind == "part":
+		return maxf(0.5, float(Parts.get_def(p.part).get("mass", 1.0)))
+	return chunk_mass(p.value)
+
+
+## How fast a pickup may meet an intake's mouth and still be swallowed.
+static func catch_speed(p: SimPickup) -> float:
+	return CATCH_SPEED * clampf(1.15 - pickup_mass(p) * 0.6, 0.45, 1.1)
+
+
+## Works an intake's tractor on a loose chunk: nudges it in, swallows it if it meets
+## the mouth slowly and head-on, or knocks it away if not. True if the chunk was handled.
 func _tractor(s: SimShip, p: SimPickup, ms: Array, reach: float, room: int, captain: bool, salvage_perk: bool) -> bool:
 	# The nearest open mouth whose cone holds the chunk (right at the lip, any angle).
+	# An intake open on several sides has a mouth for each: the one it is most in front of.
 	var best := -1
 	var bd := reach * reach
+	var bdot := -INF
 	for mi in ms.size():
 		var m: Array = ms[mi]
 		var to: Vector2 = p.pos - m[0]
 		var dm := to.length_squared()
-		if dm >= bd:
+		if dm > bd + 0.01:
 			continue
-		if dm > INTAKE_MOUTH * INTAKE_MOUTH * 2.0 and to.dot(m[1]) < TRACTOR_CONE * sqrt(dm):
+		var dot := to.dot(m[1])
+		if dm > INTAKE_MOUTH * INTAKE_MOUTH * 2.0 and dot < TRACTOR_CONE * sqrt(dm):
+			continue
+		if dm > bd - 0.01 and dot <= bdot:
 			continue
 		bd = dm
+		bdot = dot
 		best = mi
 	if best < 0:
 		return false
@@ -1594,39 +1618,58 @@ func _tractor(s: SimShip, p: SimPickup, ms: Array, reach: float, room: int, capt
 	var out: Vector2 = ms[best][1]
 	var dist := sqrt(bd)
 	var rel := p.vel - point_vel(s, mouth)
+	var mc := pickup_mass(p)
 	if dist >= INTAKE_MOUTH:
-		# The beam is strongest close in, and can only do so much.
-		var want := (mouth - p.pos) / maxf(dist, 1.0) * minf(70.0, 12.0 + dist * 1.1)
-		var cap := TRACTOR_ACCEL * (1.0 - 0.6 * dist / reach)
-		p.vel += ((want - rel) * 4.0).limit_length(cap) * DT
+		# A weak beam: it mostly centres the chunk on the mouth's axis, and only eases
+		# its closing speed a little. The pilot does the rest.
+		var to := p.pos - mouth
+		var side := to - out * to.dot(out)
+		var closing := -rel.dot(out)
+		var lateral := rel + out * closing
+		var acc := -side * 1.5 - lateral * 2.0
+		if closing < 25.0:
+			acc -= out * (25.0 - closing) * 1.2
+		elif closing > 70.0:
+			acc += out * (closing - 70.0) * 0.5
+		var cap := TRACTOR_ACCEL / (0.55 + mc * 1.5) * (1.0 - 0.6 * dist / reach)
+		p.vel += acc.limit_length(cap) * DT
 		return false
 	var speed := rel.length()
-	var mc := chunk_mass(p.value)
 	var ms_ := ship_mass(s)
-	if speed > CATCH_SPEED:
-		# Too fast: it clangs off the lip, and the knock goes into the ship.
+	var head_on := -rel.dot(out) >= CATCH_ANGLE * speed or speed < 12.0
+	if speed > catch_speed(p) or not head_on:
+		# Too fast, or skidding across the lip: it clangs off, and the knock goes into
+		# the ship.
 		var vn := rel.dot(out)
 		var dv := Vector2.ZERO
 		if vn < 0.0:
 			dv = -out * vn * (1.0 + SCRAP_BOUNCE)
-		dv += out * 8.0 - (rel - out * vn) * 0.2
+		dv += out * 10.0 - (rel - out * vn) * 0.25
 		p.vel += dv
 		p.pos = mouth + out * (INTAKE_MOUTH + 2.0)
 		s.vel -= dv * mc / (ms_ + mc)
-		events.append({"t": "clang", "ship": s.id, "pos": p.pos, "speed": speed, "intake": true})
+		events.append({"t": "clang", "ship": s.id, "pos": p.pos, "speed": speed, "intake": true, "skid": head_on == false and speed <= catch_speed(p)})
 		if speed > CLANG_HURT:
-			_damage_cell(s, ms[best][2], (speed - CLANG_HURT) * 0.04 * clampf(float(p.value) / 12.0, 0.5, 2.0), "ram", -1, p.pos)
+			_damage_cell(s, ms[best][2], (speed - CLANG_HURT) * 0.04 * clampf(mc / 0.72, 0.5, 2.0), "ram", -1, p.pos)
 		return true
+	return _swallow(s, p, mouth, rel, room, captain, salvage_perk)
+
+
+## A pickup slid into an intake: its momentum goes into the ship and its load aboard.
+func _swallow(s: SimShip, p: SimPickup, mouth: Vector2, rel: Vector2, room: int, captain: bool, salvage_perk: bool) -> bool:
+	var ms_ := ship_mass(s)
 	var got: int = mini(p.value, room)
-	# Swallowed: the chunk's momentum goes into the ship.
-	s.vel += rel * chunk_mass(got) / (ms_ + chunk_mass(got))
+	var mc := pickup_mass(p) * float(got) / float(maxi(p.value, 1))
+	s.vel += rel * mc / (ms_ + mc)
 	p.value -= got
 	if p.value <= 0:
 		p.alive = false
+	var base := {"ship": s.id, "pos": p.pos, "at": mouth, "id": p.id, "speed": rel.length(), "mass": mc}
 	if not captain:
 		# A scavenger's: stolen, and back out when it is shot.
 		s.scrap = mini(s.scrap + got, int(s.stats.get("hold", 0)))
-		events.append({"t": "stolen", "ship": s.id, "value": got, "pos": p.pos})
+		base.merge({"t": "stolen", "value": got})
+		events.append(base)
 		return true
 	# A captain's own lost hold was counted when first picked up.
 	var gain := got
@@ -1635,7 +1678,8 @@ func _tractor(s: SimShip, p: SimPickup, ms: Array, reach: float, room: int, capt
 	s.scrap = mini(s.scrap + gain, int(s.stats.get("hold", 0)))
 	if not p.lost:
 		totals.scrap += gain
-	events.append({"t": "pickup", "player": s.owner, "ship": s.id, "value": gain, "pos": p.pos, "speed": speed})
+	base.merge({"t": "pickup", "player": s.owner, "value": gain})
+	events.append(base)
 	return true
 
 

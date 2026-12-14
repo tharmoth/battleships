@@ -93,7 +93,7 @@ func think(w: SimWorld) -> Array:
 		if pick.id != chase_id:
 			chase_id = pick.id
 			chase_since = w.tick
-		elif w.tick - chase_since > 8 * SimWorld.TICK_RATE:
+		elif w.tick - chase_since > 15 * SimWorld.TICK_RATE:
 			ignored[pick.id] = true
 	if pick != null and ignored.has(pick.id):
 		pick = null
@@ -124,12 +124,24 @@ func think(w: SimWorld) -> Array:
 		var rel := s.vel - pick.vel
 		var closing := rel.dot(dir)
 		var drift := rel - dir * closing
-		var want := clampf(dist * 0.9, 50.0, 260.0)
-		var mv := dir * clampf((want - closing) / 120.0, 0.0, 1.0) - drift / 260.0
-		inp["move"] = mv.limit_length(1.0) if mv.length() > 0.12 else Vector2.ZERO
-		if dist < 220.0 and s.f.dot(dir) < 0.8:
-			# Line up first.
-			inp["move"] = dir * 0.15
+		if dist > 300.0:
+			# Ease in: match its drift, then close at a walking pace.
+			var want := clampf(dist * 0.55, 18.0, 240.0)
+			var mv := dir * clampf((want - closing) / 90.0, -1.0, 1.0) - drift / 140.0
+			inp["move"] = mv.limit_length(1.0) if mv.length() > 0.08 else Vector2.ZERO
+		else:
+			# The last stretch on the thrusters: nose on the chunk, null the sideways
+			# drift, and creep in slowly enough for the intake to take it.
+			var right := VMath.right_of(s.f)
+			var err := VMath.side(s.f, dir)
+			if s.f.dot(dir) < 0.0:
+				err = 1.0 if err >= 0.0 else -1.0
+			inp["turn"] = clampf(err * 4.0 - s.spin * 0.7, -1.0, 1.0)
+			var along := rel.dot(s.f)
+			var want := clampf(dist * 0.45, 24.0, 100.0) if s.f.dot(dir) > 0.9 else 0.0
+			inp["thrust"] = clampf((want - along) / 40.0, -1.0, 1.0)
+			var lat := to_pick.dot(right)
+			inp["strafe"] = clampf((clampf(lat * 1.0, -50.0, 50.0) - rel.dot(right)) / 30.0, -1.0, 1.0)
 	elif civ != null:
 		var spot := civ.pos + civ.vel * 1.5 + VMath.right_of(civ.f) * 220.0
 		var to_spot := spot - s.pos
@@ -151,7 +163,8 @@ func think(w: SimWorld) -> Array:
 		if here > reach:
 			out = (-s.pos.normalized() + VMath.right_of(s.pos.normalized())).normalized()
 		inp["move"] = (out + VMath.right_of(s.pos.normalized()) * 0.3).normalized()
-	inp["move"] = w.steer_around_rocks(s.pos, s.radius, inp["move"])
+	if inp.has("move"):
+		inp["move"] = w.steer_around_rocks(s.pos, s.radius, inp["move"])
 	_unstick(w, s, inp)
 	return [inp, actions]
 
@@ -197,14 +210,18 @@ func _intake(s: SimShip) -> Vector2:
 
 func _nearest_pickup(w: SimWorld, s: SimShip, r: float) -> SimPickup:
 	var best: SimPickup = null
-	var bd := r * r
+	var bd := INF
 	var full := s.scrap >= int(s.stats.get("hold", 0))
 	for p in w.pickups:
 		if full and p.kind == "scrap":
 			continue
 		var d := (p.pos - s.pos).length_squared()
-		if d < bd:
-			bd = d
+		if d > r * r:
+			continue
+		# Slow drifters first: a chunk racing away costs more to run down.
+		var score := sqrt(d) + (p.vel - s.vel).length() * 2.5
+		if score < bd:
+			bd = score
 			best = p
 	return best
 

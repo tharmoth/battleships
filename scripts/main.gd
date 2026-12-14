@@ -433,10 +433,13 @@ func _process_body(_d: float) -> void:
 		if ts != null:
 			var burn := clampf(absf(ts.thrust) + absf(ts.strafe) * 0.6, 0.0, 1.0)
 			sfx.engine(burn * (1.3 if ts.boost and ts.energy > 1.0 else 1.0), _d)
+			sfx.tractor(float(view.tractor_count) * 0.6, _d)
 		else:
 			sfx.engine(0.0, _d)
+			sfx.tractor(0.0, _d)
 	else:
 		sfx.engine(0.0, _d)
+		sfx.tractor(0.0, _d)
 	hud.touch = touch.active
 	hud.classic = tank_controls
 	if _debug_pos != Vector2.INF and world != null and world.player_ship(me) != null:

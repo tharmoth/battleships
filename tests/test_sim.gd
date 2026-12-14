@@ -212,7 +212,7 @@ func test_matched_scrap_is_swallowed_and_its_momentum_kept() -> void:
 	var w: SimWorld = r[0]
 	var me: SimShip = r[1]
 	var mouth := me.cell_world(Vector2i(0, -1))
-	_chunk(w, mouth + me.f * 40.0, -me.f * 60.0, 12)
+	_chunk(w, mouth + me.f * 40.0, -me.f * 30.0, 12)
 	for i in 60:
 		w.step([{}])
 		if me.scrap > 0:
@@ -227,9 +227,9 @@ func test_the_tractor_only_reaches_inside_its_cone() -> void:
 	var me: SimShip = r[1]
 	var mouth := me.cell_world(Vector2i(0, -1))
 	# Ahead of the mouth it is drawn in; well off to the side it just drifts.
-	var ahead := _chunk(w, mouth + me.f * 90.0, Vector2.ZERO, 5)
+	var ahead := _chunk(w, mouth + me.f * 60.0, Vector2.ZERO, 5)
 	var side := _chunk(w, mouth + VMath.right_of(me.f) * 300.0, Vector2.ZERO, 5)
-	for i in 20:
+	for i in 40:
 		w.step([{}])
 	check(ahead.vel.dot(-me.f) > 10.0, "drawn toward the mouth")
 	check(side.vel.length() < 1.0, "out of the cone, untouched")
@@ -2570,7 +2570,7 @@ func test_scavengers_steal_scrap_and_stash_it() -> void:
 	var stash := _cached(w)
 	w._drop_scrap(cache.pos + Vector2(300, 150), Vector2.ZERO, 36)
 	w._drop_scrap(cache.pos + Vector2(-250, 200), Vector2.ZERO, 36)
-	for i in 60 * 40:
+	for i in 60 * 80:
 		me.pos = center + Vector2(0, 1600)
 		me.vel = Vector2.ZERO
 		w.step([{}])

@@ -67,6 +67,7 @@ static func think(w: SimWorld, s: SimShip) -> void:
 		ai["mode"] = "home"
 	var want := Vector2.ZERO
 	var slow := false
+	var scoop: SimPickup = null
 	if ai.get("mode", "forage") == "home" and cache != null:
 		var to := cache.pos - s.pos
 		want = to
@@ -86,6 +87,7 @@ static func think(w: SimWorld, s: SimShip) -> void:
 			var mouth := _mouth(s)
 			want = p.pos - (s.pos + mouth)
 			slow = want.length() < 160.0
+			scoop = p
 		elif captain != null:
 			# Nothing loose: trail the captain at a distance and wait for scraps.
 			var off := s.pos - captain.pos
@@ -106,7 +108,17 @@ static func think(w: SimWorld, s: SimShip) -> void:
 	# Never into the station's guns.
 	if (s.pos + want.limit_length(300.0)).length() < SimWorld.SAFE_RADIUS + 150.0:
 		want = s.pos.normalized() * 300.0 + VMath.right_of(s.pos.normalized()) * 200.0
-	if want.length_squared() > 1.0:
+	if scoop != null and want.length() < 220.0 and not s.fire:
+		# The last stretch: nose on it, null the sideways drift and creep in slowly
+		# enough for the intake to take it.
+		var dir := want.normalized()
+		var rel := s.vel - scoop.vel
+		s.face = dir
+		var closing := rel.dot(dir)
+		var creep := clampf(want.length() * 0.45, 22.0, 90.0) if s.f.dot(dir) > 0.9 else 0.0
+		s.thrust = clampf((creep - closing) / 40.0, -1.0, 1.0)
+		s.strafe = clampf(-rel.dot(VMath.right_of(s.f)) / 30.0, -1.0, 1.0)
+	elif want.length_squared() > 1.0:
 		var dir := want.normalized()
 		s.face = dir
 		var dot := s.f.dot(dir)
@@ -114,7 +126,7 @@ static func think(w: SimWorld, s: SimShip) -> void:
 		if slow:
 			# Brake: don't overshoot the scrap (or the cache).
 			var closing := s.vel.dot(dir)
-			if closing > want.length() * 1.6 + 40.0:
+			if closing > want.length() * 0.8 + 22.0:
 				s.thrust = 0.0
 				s.face = -s.vel.normalized() if s.vel.length() > 30.0 else dir
 

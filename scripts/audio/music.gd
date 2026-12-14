@@ -94,6 +94,9 @@ func _apply_volume() -> void:
 	combat.volume_db = -80.0 if muted else volume_db + linear_to_db(maxf(_level, 0.0001))
 
 
+const LOOP_PAD := 64
+
+
 ## Renders one slice of the next note, or converts a slice of the finished buffer.
 func _work(tr: Dictionary) -> void:
 	var notes: Array = tr.notes
@@ -107,16 +110,18 @@ func _work(tr: Dictionary) -> void:
 			tr.note += 1
 			tr.off = 0
 		return
+	# Past the loop's end the resampler reads a few more samples: give it the loop's own
+	# start there (LOOP_PAD), not silence, so the seam doesn't click.
 	if tr.conv < 0:
-		tr.bytes.resize(_len * 2)
+		tr.bytes.resize((_len + LOOP_PAD) * 2)
 		tr.conv = 0
-	var stop2 := mini(_len, tr.conv + 8000)
+	var stop2 := mini(_len + LOOP_PAD, tr.conv + 8000)
 	var buf: PackedFloat32Array = tr.buf
 	var bytes: PackedByteArray = tr.bytes
 	for i in range(tr.conv, stop2):
-		bytes.encode_s16(i * 2, int(clampf(buf[i], -1.0, 1.0) * 30000.0))
+		bytes.encode_s16(i * 2, int(clampf(buf[i % _len], -1.0, 1.0) * 30000.0))
 	tr.conv = stop2
-	if stop2 >= _len:
+	if stop2 >= _len + LOOP_PAD:
 		var w := AudioStreamWAV.new()
 		w.format = AudioStreamWAV.FORMAT_16_BITS
 		w.mix_rate = RATE

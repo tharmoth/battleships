@@ -34,6 +34,7 @@ func _ready() -> void:
 	sounds["alarm"] = _make(0.8, func(t, i): return _sq(TAU * (440.0 if fmod(t, 0.2) < 0.1 else 330.0) * t) * 0.15 * _env(t, 0.8, 1.5))
 	sounds["radio"] = _make(0.16, func(t, i): return _noise(i) * 0.18 * _env(t, 0.16, 18.0) + (sin(TAU * 1250.0 * t) * 0.14 if t > 0.1 else 0.0))
 	_make_engine()
+	_make_tractor()
 	# A hull-on-hull clang: a dull thud with a short metallic ring.
 	sounds["clang"] = _make(0.45, func(t, i): return (_lp_noise(i, 0.3) * 0.7 * _env(t, 0.45, 30.0) + sin(TAU * 170.0 * t) * 0.35 * _env(t, 0.45, 9.0) + sin(TAU * 433.0 * t) * 0.15 * _env(t, 0.45, 12.0)))
 	sounds["denied"] = _make(0.25, func(t, i): return _sq(TAU * 140.0 * t) * 0.2 * _env(t, 0.25, 6.0))
@@ -54,15 +55,23 @@ func _make_engine() -> void:
 	for i in n + fade:
 		lp2 += (_lp_noise(i, 0.08) - lp2) * 0.2
 		raw[i] = lp2
-	var data := PackedByteArray()
-	data.resize(n * 2)
+	var looped := PackedFloat32Array()
+	looped.resize(n)
 	for i in n:
 		var v := raw[i]
 		if i < fade:
-			# Cross-fade the tail into the head so the loop has no seam.
+			# Cross-fade the tail into the head so the loop has no seam. Equal power:
+			# the two stretches of noise are unrelated, so a straight fade would dip.
 			var k := float(i) / float(fade)
-			v = raw[i] * k + raw[n + i] * (1.0 - k)
-		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 30000.0))
+			v = raw[i] * sqrt(k) + raw[n + i] * sqrt(1.0 - k)
+		looped[i] = v
+	# The resampler reads a few samples past the loop's end: give it the loop's own
+	# start there, not silence, or each pass clicks.
+	var pad := 64
+	var data := PackedByteArray()
+	data.resize((n + pad) * 2)
+	for i in n + pad:
+		data.encode_s16(i * 2, int(clampf(looped[i % n], -1.0, 1.0) * 30000.0))
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = RATE
@@ -74,6 +83,51 @@ func _make_engine() -> void:
 	engine_player.stream = w
 	engine_player.volume_db = -80.0
 	add_child(engine_player)
+
+
+## The intake tractor's hum: two low tones and a slow throb, whole cycles in one second
+## so the loop meets itself.
+var tractor_player: AudioStreamPlayer
+var tractor_level := 0.0
+
+
+func _make_tractor() -> void:
+	var n := RATE
+	var pad := 64
+	var data := PackedByteArray()
+	data.resize((n + pad) * 2)
+	for i in n + pad:
+		var t := float(i % n) / RATE
+		var v := (sin(TAU * 98.0 * t) * 0.5 + sin(TAU * 147.0 * t) * 0.3 + sin(TAU * 392.0 * t) * 0.08) * (0.75 + 0.25 * sin(TAU * 6.0 * t))
+		data.encode_s16(i * 2, int(clampf(v * 0.6, -1.0, 1.0) * 30000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.data = data
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = n
+	tractor_player = AudioStreamPlayer.new()
+	tractor_player.stream = w
+	tractor_player.volume_db = -80.0
+	add_child(tractor_player)
+
+
+## Sets the tractor hum: 0 for silence, 1 with a chunk or two in the beam.
+func tractor(level: float, delta: float) -> void:
+	if tractor_player == null:
+		return
+	if muted:
+		level = 0.0
+	tractor_level = move_toward(tractor_level, clampf(level, 0.0, 1.0), delta * 3.0)
+	if tractor_level < 0.02:
+		if tractor_player.playing:
+			tractor_player.stop()
+		return
+	if not tractor_player.playing:
+		tractor_player.play()
+	tractor_player.volume_db = linear_to_db(tractor_level * 0.16)
+	tractor_player.pitch_scale = 0.9 + tractor_level * 0.15
 
 
 ## Sets the drive rumble: 0 for silence, 1 for full burn, a little more on boost.
