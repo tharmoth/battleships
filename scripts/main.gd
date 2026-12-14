@@ -263,7 +263,7 @@ var frames := 0
 ## Command-line hooks for automated screenshots and playtests:
 ##   -- --autostart --launch --bot --shot=out.png --shot-frame=300 --pos=x,y
 ## Others: --near-boss, --kill-boss (the boss dies at frame 100), --tow (a hulk to tow
-## at frame 60), --scrap-field (loose scrap around the ship at frame 60), --hulk (a hulk ahead, torch held on it), --distress, --map, --hurt, --records, --arena, --unlock-all. These
+## at frame 60), --scrap-field (loose scrap around the ship at frame 60), --hulk (a hulk ahead, torch held on it), --ice (an ice field, one rock cracked, tanks low), --distress, --map, --hurt, --records, --arena, --unlock-all. These
 ## poke the world directly, so never use them in a co-op game.
 func _debug_args() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -430,6 +430,7 @@ func _process_body(_d: float) -> void:
 		var ts := world.player_ship(me)
 		_note_storm(ts)
 		_note_engines(ts)
+		_note_fuel(ts)
 		touch.show_dock = ts != null and ts.pos.length() < SimWorld.DOCK_RADIUS and hud.dock_worth
 		touch.show_cut = ts != null and ts.tow >= 0
 		touch.show_torch = ts != null and not world.cut_target(ts).is_empty()
@@ -503,6 +504,23 @@ func _process_body(_d: float) -> void:
 		hr.vel = hs.vel
 		world._kill(hr)
 		hulk_demo = true
+	if frames == 60 and net == null and "--ice" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		# Jump to the nearest ice field and crack one rock open, with the tanks half empty.
+		var is_ := world.player_ship(me)
+		for yy in range(-6, 7):
+			for xx in range(-6, 7):
+				world._ensure_sector(Vector2i(xx, yy))
+		var best: SimRock = null
+		for rk in world.rocks:
+			if rk.ice and (best == null or rk.pos.length() < best.pos.length()):
+				best = rk
+		if best != null:
+			is_.pos = best.pos + Vector2(0, best.radius + 170.0)
+			is_.vel = Vector2.ZERO
+			is_.f = Vector2(0, -1)
+			is_.fuel = float(is_.stats.fuel) * 0.15
+			world._damage_rock(best, 1.0e6, best.pos, is_.id)
+			world._flush_rocks()
 	if frames == 60 and "--tow" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
 		var ts := world.player_ship(me)
 		ts.stats.magnet = 170.0
@@ -1105,6 +1123,34 @@ func _note_engines(ts: SimShip) -> void:
 		engines_ship = -1
 		hud.message("All engines gone! Limp home on the bridge's thrusters, or pause (%s) and abandon ship." % ("II" if touch.active else "Esc"), Color(1.0, 0.55, 0.4), 7.0)
 		sfx.play("alarm", -8.0, 1.3, 2.0)
+
+
+## The fuel warning given for this ship: 0 none, 1 low, 2 dry.
+var fuel_note := 0
+var fuel_ship := -1
+
+
+func _note_fuel(ts: SimShip) -> void:
+	if ts == null:
+		return
+	if ts.id != fuel_ship:
+		fuel_ship = ts.id
+		fuel_note = 0
+	var cap := float(ts.stats.get("fuel", 0.0))
+	if cap <= 0.0:
+		return
+	var level := 2 if ts.fuel <= 0.0 else (1 if ts.fuel < cap * SimWorld.FUEL_LOW else 0)
+	if level == 0 and ts.fuel > cap * (SimWorld.FUEL_LOW + 0.1):
+		fuel_note = 0
+	if level <= fuel_note:
+		return
+	fuel_note = level
+	if level == 1:
+		hud.message("Reaction mass low. Head home, or scoop ice (pale blue rocks) through your intake.", Color(1.0, 0.75, 0.4), 6.0)
+		sfx.play("alarm", -14.0, 1.6, 2.0)
+	else:
+		hud.message("Out of reaction mass! Only the bridge's jets are left: coast home, or find ice.", Color(1.0, 0.5, 0.4), 7.0)
+		sfx.play("alarm", -8.0, 1.2, 2.0)
 
 
 func _note_storm(ts: SimShip) -> void:

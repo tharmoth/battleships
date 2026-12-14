@@ -61,11 +61,15 @@ func think(w: SimWorld) -> Array:
 	var hold := int(s.stats.get("hold", 0))
 	if (s.hp_fraction() < 0.45 and not boss_near) or SimWorld.hold_used(s) >= mini(cargo_goal, hold - 2):
 		mode = "home"
+	# Keep enough reaction mass for the trip home, with a margin.
+	var burn := float(s.stats.get("burn", 0.0))
+	if burn > 0.0 and s.fuel < float(s.stats.get("fuel", 0.0)) * 0.1 + s.pos.length() / maxf(float(s.stats.top_speed), 50.0) * burn * 1.4:
+		mode = "home"
 	var inp := {"aim": s.pos + s.f * 200.0}
 	if mode == "home":
 		var to := -s.pos
 		inp["move"] = to.normalized()
-		inp["boost"] = s.energy > s.stats.cap * 0.5
+		inp["boost"] = s.energy > s.stats.cap * 0.5 and s.fuel > float(s.stats.get("fuel", 0.0)) * 0.3
 		var threat := _nearest_enemy(w, s, 700.0)
 		if threat != null:
 			inp["aim"] = threat.pos + threat.vel * 0.3

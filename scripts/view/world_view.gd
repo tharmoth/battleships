@@ -192,6 +192,8 @@ func on_events(events: Array) -> void:
 				if e.t == "pickup" and e.player == me:
 					if e.has("part"):
 						fx.text(p, "+ " + Parts.display_name(str(e.part)), Color(0.62, 0.85, 1.0))
+					elif e.has("fuel"):
+						fx.text(p, "+%d fuel" % int(e.fuel), Color(0.7, 0.9, 1.0))
 					else:
 						fx.text(p, "+%d" % e.value, Color(1.0, 0.85, 0.3))
 				if near:
@@ -493,7 +495,7 @@ func _draw_pickup(p: SimPickup) -> void:
 	if p.kind == "part":
 		_draw_loose_part(p.pos, p.id, p.part, 1.0, fade)
 		return
-	_draw_chunk(p.pos, p.id, float(p.value), fade, p.lost)
+	_draw_chunk(p.pos, p.id, minf(float(p.value) * 0.4, 12.0) if p.kind == "ice" else float(p.value), fade, p.lost, p.kind == "ice")
 
 
 ## A whole part cut from a wreck, tumbling slowly, with its torn edges glowing.
@@ -515,7 +517,7 @@ const CHUNK_LIGHT := Vector2(-0.6, -0.8)
 
 
 ## A tumbling, jagged chunk of salvage: a lit fan of facets with a brass core.
-func _draw_chunk(at: Vector2, id: int, value: float, fade: float, lost: bool) -> void:
+func _draw_chunk(at: Vector2, id: int, value: float, fade: float, lost: bool, ice := false) -> void:
 	var h := hash(id)
 	var size := 4.0 + minf(value, 12.0) * 0.55
 	var z := camera.zoom.x if camera != null else 1.0
@@ -529,6 +531,8 @@ func _draw_chunk(at: Vector2, id: int, value: float, fade: float, lost: bool) ->
 		var r := size * (0.62 + float((h >> (k * 2 + 4)) % 7) * 0.07)
 		pts.append(at + Vector2(cos(a), sin(a)) * r)
 	var base := Color(0.66, 0.5, 0.3) if lost else Color(0.46, 0.43, 0.4)
+	if ice:
+		base = Color(0.62, 0.74, 0.8)
 	var b := _tri.size()
 	_tri.append(at)
 	_tri_col.append(Color(base.r * 1.35, base.g * 1.25, base.b * 1.05, fade))
@@ -588,13 +592,15 @@ func _draw_catch_marks(vis: Rect2) -> void:
 		if d2 > MARK_RANGE * MARK_RANGE:
 			continue
 		full = room < (SimWorld.PART_SPACE if p.kind == "part" else 1)
+		if p.kind == "ice":
+			full = mine.fuel >= float(mine.stats.get("fuel", 0.0)) - 1.0
 		marks += 1
 		if marks > 14:
 			break
 		var catch := SimWorld.catch_speed(p)
 		var dv := (p.vel - mine.vel).length()
 		var col := Color(0.6, 0.6, 0.6) if full else catch_tint(dv, catch)
-		var r := 9.0 + minf(float(p.value), 12.0) * 0.5 if p.kind == "scrap" else Parts.CELL * 0.85
+		var r := Parts.CELL * 0.85 if p.kind == "part" else 9.0 + minf(float(p.value) * (0.4 if p.kind == "ice" else 1.0), 12.0) * 0.5
 		r = maxf(r, 6.0 / z)
 		var a := clampf(1.2 - sqrt(d2) / MARK_RANGE, 0.15, 0.6)
 		col.a = a
@@ -973,7 +979,10 @@ func _draw_rocks(vis: Rect2) -> void:
 			pts.append(rk.pos + Vector2(v.x * c - v.y * sn, v.x * sn + v.y * c))
 		var fl: float = rock_flash.get(rk.id, 0.0)
 		var deep := clampf(rk.tier / 5.0, 0.0, 1.0)
-		_tri_fan(rk.pos, pts, Color(0.1, 0.095, 0.09).lerp(Color(0.13, 0.08, 0.07), deep).lerp(Color(0.35, 0.3, 0.28), fl * 0.5))
+		var face := Color(0.1, 0.095, 0.09).lerp(Color(0.13, 0.08, 0.07), deep)
+		if rk.ice:
+			face = Color(0.15, 0.19, 0.22)
+		_tri_fan(rk.pos, pts, face.lerp(Color(0.35, 0.3, 0.28), fl * 0.5))
 		shown.append([rk, pts, spin, fl, deep])
 	_tri_flush()
 	# Seen from far off, the outline is all that shows.
@@ -987,6 +996,9 @@ func _draw_rock_lines(rk: SimRock, pts: PackedVector2Array, spin: float, fl: flo
 	var sn := sin(spin)
 	var edge := Color(0.3, 0.28, 0.26).lerp(Color(0.4, 0.26, 0.22), deep).lerp(Color(1, 0.9, 0.8), fl)
 	var lit := Color(0.62, 0.57, 0.5).lerp(Color(0.7, 0.48, 0.38), deep).lerp(Color(1, 0.9, 0.8), fl)
+	if rk.ice:
+		edge = Color(0.42, 0.55, 0.62).lerp(Color(1, 1, 1), fl)
+		lit = Color(0.8, 0.92, 1.0).lerp(Color(1, 1, 1), fl)
 	var n := pts.size()
 	var ring := PackedVector2Array()
 	for i in n:

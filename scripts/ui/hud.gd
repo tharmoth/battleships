@@ -131,8 +131,8 @@ func _paint() -> void:
 	# Status panel.
 	var x := 16.0
 	var y := 16.0
-	draw_rect(Rect2(x - 8, y - 8, 300, 118), Color(0.02, 0.04, 0.08, 0.7))
-	ShipArt.frame(self, Rect2(x - 8, y - 8, 300, 118), Color(0.45, 0.8, 0.78, 0.35), 1.0)
+	draw_rect(Rect2(x - 8, y - 8, 300, 138), Color(0.02, 0.04, 0.08, 0.7))
+	ShipArt.frame(self, Rect2(x - 8, y - 8, 300, 138), Color(0.45, 0.8, 0.78, 0.35), 1.0)
 	if s != null:
 		_bar(Vector2(x, y), 160, s.hp_fraction(), Color(0.55, 0.85, 0.55).lerp(Color(1.0, 0.35, 0.3), clampf(1.0 - s.hp_fraction() * 2.0, 0.0, 1.0)), "HULL %d%%" % int(s.hp_fraction() * 100))
 		var cap: float = maxf(1.0, s.stats.cap)
@@ -143,6 +143,23 @@ func _paint() -> void:
 			_bar(Vector2(x, y + 40), 160, s.shield / sm, Color(0.6, 0.55, 1.0) if stormy else Color(0.45, 0.8, 0.85), "SHIELD DOWN: STORM" if stormy and s.shield < sm * 0.5 else "SHIELD %d" % int(s.shield))
 		else:
 			draw_string(font, Vector2(x, y + 51), "no shield", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.5, 0.55, 0.65))
+		# Reaction mass, and how long it lasts at full burn on these engines.
+		var fcap := float(s.stats.get("fuel", 0.0))
+		var burn := float(s.stats.get("burn", 0.0))
+		if fcap > 0.0 and burn > 0.0:
+			var ff := s.fuel / fcap
+			var secs := int(s.fuel / burn)
+			var fcol := Color(0.55, 0.8, 0.85)
+			var flabel := "FUEL %d:%02d burn" % [secs / 60, secs % 60]
+			if s.fuel <= 0.0:
+				fcol = Color(1.0, 0.35, 0.3, 0.6 + 0.4 * sin(t * 6.0))
+				flabel = "FUEL DRY: bridge jets only"
+			elif ff < SimWorld.FUEL_LOW:
+				fcol = Color(1.0, 0.55, 0.3, 0.7 + 0.3 * sin(t * 5.0))
+				flabel += "  LOW"
+			_bar(Vector2(x, y + 60), 160, ff, fcol, flabel)
+		elif burn <= 0.0:
+			draw_string(font, Vector2(x, y + 71), "no engines", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.5, 0.55, 0.65))
 		var hold := int(s.stats.get("hold", 0))
 		var used := SimWorld.hold_used(s)
 		var cargo_text := "CARGO  %d / %d" % [used, hold]
@@ -154,11 +171,11 @@ func _paint() -> void:
 		if tw != null:
 			cargo_text += "  + TOW ~%d" % SimWorld.salvage_value(tw, "crane" in world.upgrades)
 		var full := hold > 0 and used >= hold
-		draw_string(font, Vector2(x, y + 76), cargo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
+		draw_string(font, Vector2(x, y + 96), cargo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
 			Color(1.0, 0.55, 0.3, 0.7 + 0.3 * sin(t * 5.0)) if full else Color(1.0, 0.85, 0.35))
-	draw_string(font, Vector2(x, y + 98), "BANKED %d scrap" % world.bank, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.85, 0.9))
+	draw_string(font, Vector2(x, y + 118), "BANKED %d scrap" % world.bank, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.85, 0.9))
 	if goals != null and goals.text(world) != "":
-		var gy := y + 120.0
+		var gy := y + 140.0
 		var gt := goals.text(world)
 		var lines := _wrap(gt, 270.0, 13)
 		var h := 26.0 + lines.size() * 17.0
@@ -173,7 +190,7 @@ func _paint() -> void:
 			draw_string(font, Vector2(x, gy + 35 + i * 17), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.9, 0.88, 0.82))
 		panels_bottom = gy + h
 	else:
-		panels_bottom = y + 112.0
+		panels_bottom = y + 132.0
 	_draw_job(x, panels_bottom + 6.0)
 	# Location.
 	var pos := s.pos if s != null else Vector2.ZERO
@@ -492,7 +509,7 @@ func _draw_radar(s: SimShip, size: Vector2) -> void:
 	for rk in world.rocks:
 		var d := (rk.pos - s.pos) * k
 		if d.length() < r:
-			ShipArt.dot(self, c + d, maxf(1.2, rk.radius * k), Color(1.0, 0.8, 0.3, 0.6) if rk.rich else Color(0.6, 0.55, 0.5, 0.45))
+			ShipArt.dot(self, c + d, maxf(1.2, rk.radius * k), Color(1.0, 0.8, 0.3, 0.6) if rk.rich else (Color(0.65, 0.85, 1.0, 0.55) if rk.ice else Color(0.6, 0.55, 0.5, 0.45)))
 	for p in world.pickups:
 		var d := (p.pos - s.pos) * k
 		if d.length() < r:

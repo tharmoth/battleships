@@ -15,6 +15,7 @@
 ##   shield    shield capacity added to the ship's bubble
 ##   magnet    extra scrap pull radius (toward the ship's intakes)
 ##   hold      scrap the part can carry (cargo holds)
+##   fuel      reaction mass the part holds (seconds of one engine at full burn)
 ##   repair    hit points repaired per second to nearby parts
 ##   armor     kinetic damage is multiplied by (1 - armor), lasers and blasts by (1 - armor/2)
 ##   explode   [radius, damage] when destroyed
@@ -37,7 +38,7 @@ const CELL := 24.0
 
 const DEFS := {
 	"bridge": {
-		"name": "Bridge", "cost": 0, "mass": 3.0, "hp": 100, "armor": 0.4, "gen": 4.0, "cap": 30.0, "torque": 6.0, "thrust": 900.0,
+		"name": "Bridge", "cost": 0, "mass": 3.0, "hp": 100, "armor": 0.4, "gen": 4.0, "cap": 30.0, "torque": 6.0, "thrust": 900.0, "fuel": 240.0,
 		"color": Color(0.35, 0.85, 1.0), "start": true,
 		"desc": "Command, light armour and weak thrusters to limp home on. Exactly one per ship. Lose it and the ship is lost: bury it deep.",
 	},
@@ -186,6 +187,11 @@ const DEFS := {
 		"color": Color(0.6, 0.5, 0.35), "start": true,
 		"desc": "Holds 30 scrap. Your hold is only as big as your holds: lose one in a fight and what doesn't fit spills out.",
 	},
+	"tank": {
+		"name": "Fuel Tank", "cost": 6, "mass": 1.5, "hp": 16, "fuel": 240.0, "explode": [60.0, 22.0],
+		"color": Color(0.55, 0.8, 0.75), "start": true,
+		"desc": "Reaction mass for the engines. Each engine burns one unit a second at full thrust, boost two and a half. Run dry and only the bridge's weak jets are left. Shot through, it goes up.",
+	},
 	"intake": {
 		"name": "Intake", "cost": 10, "mass": 1.0, "hp": 14,
 		"color": Color(0.95, 0.8, 0.3), "start": true,
@@ -194,7 +200,7 @@ const DEFS := {
 }
 
 ## The order parts appear in the shipyard palette.
-const ORDER := ["bridge", "hull", "armor", "engine", "rcs", "gyro", "reactor", "battery", "intake", "cargo",
+const ORDER := ["bridge", "hull", "armor", "engine", "rcs", "gyro", "reactor", "battery", "intake", "cargo", "tank",
 	"cannon", "flak", "laser", "rocket", "ion", "missile", "railgun", "pdc", "shield", "tractor", "repair",
 	"drone_bay", "antenna", "tracker", "plate", "prow", "fusion"]
 

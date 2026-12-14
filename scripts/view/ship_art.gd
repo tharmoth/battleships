@@ -289,6 +289,14 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 			frame(ci, rect, edge, 1.0 * s)
 			bar(ci, rect.position, rect.end, Color(col, 0.7 if fill <= 0.0 else 0.3), 1.0)
 			bar(ci, Vector2(rect.end.x, rect.position.y), Vector2(rect.position.x, rect.end.y), Color(col, 0.7 if fill <= 0.0 else 0.3), 1.0)
+		"tank":
+			# A pressure sphere in a cradle, banded with hazard paint.
+			_plate(ci, rect, base, s)
+			disc(ci, c, h * 0.78, base.lerp(col, 0.45))
+			disc(ci, c + Vector2(-h * 0.25, -h * 0.25), h * 0.28, Color(1, 1, 1, 0.12))
+			ring(ci, c, h * 0.78, edge, 1.2 * s)
+			fill(ci, Rect2(c.x - h * 0.78, c.y - h * 0.1, h * 1.56, h * 0.2), Color(0.95, 0.75, 0.2, 0.55))
+			frame(ci, rect, edge, 1.0 * s)
 		"intake":
 			# A dark maw ringed with hazard stripes; rings slide inward as it draws scrap.
 			_plate(ci, rect, base, s)
@@ -449,6 +457,8 @@ static func _draw_part_simple(ci: CanvasItem, id: String, c: Vector2, tint: Colo
 	match id:
 		"hull", "armor", "plate", "prow":
 			fill(ci, rect.grow(-h * 0.45), base.lerp(col, 0.3).lightened(0.08))
+		"tank":
+			disc(ci, c, h * 0.7, base.lerp(col, 0.45))
 		"cargo":
 			var inner := rect.grow(-h * 0.25)
 			fill(ci, inner, base.lerp(col, 0.4))

@@ -15,6 +15,8 @@ var tier: float = 0.0
 var alive: bool = true
 ## Veined with metal: worth four times the scrap.
 var rich: bool = false
+## Dirty ice: breaks into chunks an intake scoops up as reaction mass.
+var ice: bool = false
 
 
 static func hp_for(r: float) -> float:

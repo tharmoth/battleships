@@ -76,6 +76,13 @@ const CUT_HP := 35.0
 const PART_SPACE := 10
 ## How long a cut part floats before it is lost.
 const PART_TTL := 150.0
+## Boosting burns reaction mass this many times faster.
+const BOOST_BURN := 2.5
+## Running low: below this share of a full tank, the HUD warns.
+const FUEL_LOW := 0.2
+## Reaction mass in a broken ice rock, per unit of its radius, and the mass of a unit.
+const ICE_PER_R := 1.6
+const ICE_MASS := 0.03
 ## Seconds without being hit before the crew starts patching the hull, and how fast.
 const CALM_TIME := 6.0
 const SELF_REPAIR := 3.0
@@ -743,9 +750,19 @@ func _step_ship(s: SimShip) -> void:
 	s.burning = power > 0.05
 	if not perks.is_empty() and s.kind == "player" and "thrusters" in perks:
 		mult *= SimPerks.THRUST
+	# Captains' engines burn reaction mass. Dry, only the bridge's cold-gas jets push.
+	var main := float(st.thrust)
+	if s.kind == "player" and float(st.get("burn", 0.0)) > 0.0:
+		var use := absf(t) * float(st.burn) * (BOOST_BURN if mult > 1.0 else 1.0) * DT
+		if s.fuel >= use:
+			s.fuel -= use
+		else:
+			s.fuel = 0.0
+			main = float(st.get("dry_thrust", 0.0))
+			mult = minf(mult, 1.0)
 	# Sideways: weak bridge jets, unless the ship carries manoeuvring thrusters.
-	var side_force := float(st.thrust) * STRAFE_BASE + float(st.get("strafe", 0.0))
-	var acc := (s.f * t * float(st.thrust) + VMath.right_of(s.f) * s.strafe * side_force) * mult * s.drive / mass
+	var side_force := main * STRAFE_BASE + float(st.get("strafe", 0.0))
+	var acc := (s.f * t * main + VMath.right_of(s.f) * s.strafe * side_force) * mult * s.drive / mass
 	s.vel += acc * DT
 	s.vel -= s.vel * ShipDesign.DRAG * DT
 	s.pos += s.vel * DT
@@ -1726,6 +1743,21 @@ func _drop_scrap(at: Vector2, base_vel: Vector2, value: int) -> void:
 		pickups.append(p)
 
 
+## Ice from a broken rock: chunks of reaction mass drifting slowly apart.
+func _drop_ice(at: Vector2, fuel: int) -> void:
+	var pieces := clampi(int(ceil(float(fuel) / 25.0)), 1, 4)
+	for i in pieces:
+		var p := SimPickup.new()
+		p.id = next_id
+		next_id += 1
+		p.kind = "ice"
+		p.value = maxi(fuel / pieces, 5)
+		p.pos = at
+		p.vel = VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28)) * rng.range_f(10.0, 40.0)
+		p.ttl = 80.0 + rng.range_f(0.0, 15.0)
+		pickups.append(p)
+
+
 ## Mass of a chunk of scrap, in ship mass units.
 static func chunk_mass(value: int) -> float:
 	return float(maxi(value, 1)) * CARGO_MASS
@@ -1807,11 +1839,14 @@ func _step_pickups() -> void:
 				continue
 			var room := int(s.stats.get("hold", 0)) - hold_used(s)
 			var fits := room >= (PART_SPACE if p.kind == "part" else 1)
+			if p.kind == "ice":
+				# Ice goes to the tanks, not the hold.
+				fits = captain and s.fuel < float(s.stats.get("fuel", 0.0)) - 1.0
 			if fits and _tractor(s, p, mouths[k], reach, room, captain, salvage_perk):
 				break
 			if not p.alive:
 				break
-			if _bounce_off_hull(s, p) and captain and (not fits or int(s.stats.intakes) == 0) and s.owner >= 0 and s.owner < players.size():
+			if _bounce_off_hull(s, p) and captain and p.kind != "ice" and (not fits or int(s.stats.intakes) == 0) and s.owner >= 0 and s.owner < players.size():
 				var pl: Dictionary = players[s.owner]
 				if tick >= int(pl.get("full_note", 0)):
 					pl["full_note"] = tick + 6 * TICK_RATE
@@ -1842,6 +1877,8 @@ func _step_pickups() -> void:
 static func pickup_mass(p: SimPickup) -> float:
 	if p.kind == "part":
 		return maxf(0.5, float(Parts.get_def(p.part).get("mass", 1.0)))
+	if p.kind == "ice":
+		return float(p.value) * ICE_MASS
 	return chunk_mass(p.value)
 
 
@@ -1918,6 +1955,16 @@ func _tractor(s: SimShip, p: SimPickup, ms: Array, reach: float, room: int, capt
 ## A pickup slid into an intake: its momentum goes into the ship and its load aboard.
 func _swallow(s: SimShip, p: SimPickup, mouth: Vector2, rel: Vector2, room: int, captain: bool, salvage_perk: bool) -> bool:
 	var ms_ := ship_mass(s)
+	if p.kind == "ice":
+		var mi := pickup_mass(p)
+		s.vel += rel * mi / (ms_ + mi)
+		p.alive = false
+		var cap := float(s.stats.get("fuel", 0.0))
+		var add := minf(float(p.value), cap - s.fuel)
+		s.fuel = minf(cap, s.fuel + float(p.value))
+		events.append({"t": "pickup", "player": s.owner, "ship": s.id, "pos": p.pos, "at": mouth, "id": p.id,
+			"speed": rel.length(), "mass": mi, "value": 0, "fuel": int(round(add))})
+		return true
 	if p.kind == "part":
 		var mp := pickup_mass(p)
 		s.vel += rel * mp / (ms_ + mp)
@@ -2958,6 +3005,8 @@ func _spawn_rocks(sc: Vector2i, center: Vector2) -> void:
 	var placed: Array[SimRock] = []
 	# One field in eight is veined with metal (decided apart from the layout).
 	var rich := SimRng.hash3(seed_value ^ 0x60D, sc.x, sc.y) % 8 == 0
+	# One in four of the rest is dirty ice: reaction mass for whoever breaks it.
+	var ice := not rich and SimRng.hash3(seed_value ^ 0x1CE, sc.x, sc.y) % 4 == 0
 	for i in n:
 		var u := srng.rand_float()
 		var r := 22.0 + (ROCK_MAX_R - 22.0) * u * u
@@ -2977,6 +3026,7 @@ func _spawn_rocks(sc: Vector2i, center: Vector2) -> void:
 			continue
 		var rk := _add_rock(at, r, look, sc, tier)
 		rk.rich = rich
+		rk.ice = ice
 		placed.append(rk)
 
 
@@ -3011,7 +3061,10 @@ func _damage_rock(rk: SimRock, dmg: float, at: Vector2, source: int) -> void:
 	var value := maxi(1, int(rk.radius / ROCK_SCRAP_R * (1.0 + rk.tier * 0.15) * (2.5 if rk.rich else 1.0)))
 	var src := get_ship(source)
 	if src != null and src.kind == "player":
-		_drop_scrap(rk.pos, Vector2.ZERO, value)
+		if rk.ice:
+			_drop_ice(rk.pos, int(rk.radius * ICE_PER_R))
+		else:
+			_drop_scrap(rk.pos, Vector2.ZERO, value)
 	if src != null and src.team == 0 and contract.get("kind", "") == "rocks":
 		SimContracts.progress(self, 1)
 	if rk.radius >= 45.0:
@@ -3020,7 +3073,7 @@ func _damage_rock(rk: SimRock, dmg: float, at: Vector2, source: int) -> void:
 		for i in parts:
 			var cr := rk.radius * rng.range_f(0.45, 0.58)
 			var off := VMath.rotate(Vector2(0, -1), base + 6.283 * float(i) / float(parts)) * (rk.radius - cr * 0.6)
-			_rock_spawns.append([rk.pos + off, cr, (rk.look * 31 + i * 977) & 0xFFFFF, rk.sector, rk.tier, rk.rich])
+			_rock_spawns.append([rk.pos + off, cr, (rk.look * 31 + i * 977) & 0xFFFFF, rk.sector, rk.tier, rk.rich, rk.ice])
 	_rocks_changed = true
 
 
@@ -3031,7 +3084,9 @@ func _flush_rocks() -> void:
 	_rocks_changed = false
 	_compact_rocks()
 	for r in _rock_spawns:
-		_add_rock(r[0], r[1], r[2], r[3], r[4]).rich = r[5]
+		var nr := _add_rock(r[0], r[1], r[2], r[3], r[4])
+		nr.rich = r[5]
+		nr.ice = r[6]
 	_rock_spawns.clear()
 	# A field broken down to nothing stays gone for a while, even across a save.
 	for sc in _broken_sectors:

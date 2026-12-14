@@ -194,7 +194,7 @@ static func stats(cells: Dictionary) -> Dictionary:
 		"mass": 0.0, "thrust": 0.0, "torque": 0.0, "gen": 0.0, "cap": 0.0, "shield": 0.0,
 		"magnet": 0.0, "repair": 0.0, "engine_drain": 0.0, "upkeep": 0.0, "hp": 0.0,
 		"weapons": 0, "dps": 0.0, "cost": 0, "cells": cells.size(), "sensor": 0.0, "track": 0.0, "drones": 0,
-		"hold": 0, "intakes": 0, "strafe": 0.0,
+		"hold": 0, "intakes": 0, "strafe": 0.0, "fuel": 0.0, "burn": 0.0, "dry_thrust": 0.0,
 	}
 	for c in cells:
 		var d: Dictionary = Parts.get_def(cells[c])
@@ -206,6 +206,12 @@ static func stats(cells: Dictionary) -> Dictionary:
 		s.shield += float(d.get("shield", 0.0))
 		s.magnet += float(d.get("magnet", 0.0))
 		s.hold += int(d.get("hold", 0))
+		s.fuel += float(d.get("fuel", 0.0))
+		# Engines burn reaction mass; the bridge's jets are cold gas and run for ever.
+		if cells[c] == "engine":
+			s.burn += 1.0
+		else:
+			s.dry_thrust += float(d.get("thrust", 0.0))
 		s.strafe += float(d.get("strafe", 0.0))
 		if cells[c] == "intake":
 			s.intakes += 1

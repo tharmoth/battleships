@@ -38,6 +38,8 @@ var radius: float = CELL
 var stats: Dictionary = {}
 
 var energy: float = 0.0
+## Reaction mass left for the engines (captains only; others never run dry).
+var fuel: float = 0.0
 var shield: float = 0.0
 ## Seconds until the shield starts recharging after a hit.
 var shield_wait: float = 0.0
@@ -101,6 +103,7 @@ func setup(design: Dictionary, at: Vector2, heading: Vector2) -> void:
 	recompute()
 	energy = stats.cap
 	shield = stats.shield
+	fuel = float(stats.get("fuel", 0.0))
 
 
 ## The current design (part ids only).
@@ -125,6 +128,7 @@ func recompute() -> void:
 	radius = (r + 0.75) * CELL
 	energy = minf(energy, stats.cap)
 	shield = minf(shield, stats.shield)
+	fuel = minf(fuel, float(stats.get("fuel", 0.0)))
 
 
 func has_bridge() -> bool:

@@ -3,7 +3,7 @@ class_name SimPickup
 extends RefCounted
 
 var id: int = 0
-## "scrap", "blueprint" or "part" (a whole part cut from a wreck).
+## "scrap", "blueprint", "part" (a whole part cut from a wreck) or "ice" (reaction mass).
 var kind: String = "scrap"
 var value: int = 1
 ## The part a blueprint unlocks, or the part itself.

@@ -2742,3 +2742,61 @@ func test_salvage_input_survives_the_wire() -> void:
 	check_eq(e.get("c", 0), 1)
 	check(NetSession.decode_input(e).salvage, "decoded")
 	check(not NetSession.decode_input(NetSession.encode_input({"aim": Vector2(1, 1)})).salvage, "off by default")
+
+
+func test_engines_burn_reaction_mass_and_a_dry_ship_crawls() -> void:
+	var r := _scoop_world()
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	var cap := float(me.stats.fuel)
+	check(cap > 0.0 and me.fuel == cap, "launched full (%.0f)" % me.fuel)
+	for i in 120:
+		w.step([{"thrust": 1.0}])
+	var burnt := cap - me.fuel
+	check(absf(burnt - 2.0 * float(me.stats.burn)) < 0.2, "a second of full burn per engine (%.2f)" % burnt)
+	var fast := me.vel.length()
+	me.fuel = 0.0
+	me.vel = Vector2.ZERO
+	for i in 120:
+		w.step([{"thrust": 1.0}])
+	check(me.vel.length() < fast * 0.4, "dry, only the bridge jets push (%.0f vs %.0f)" % [me.vel.length(), fast])
+	check(me.vel.length() > 5.0, "but they still push")
+
+
+func test_ice_scooped_through_the_intake_refuels() -> void:
+	var r := _scoop_world()
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	me.fuel = 50.0
+	var mouth := me.cell_world(Vector2i(0, -1))
+	var p := _chunk(w, mouth + me.f * 40.0, -me.f * 20.0, 30)
+	p.kind = "ice"
+	for i in 90:
+		w.step([{}])
+		if not p.alive:
+			break
+	check(not p.alive, "swallowed")
+	check(absf(me.fuel - 80.0) < 0.5, "into the tanks (%.1f)" % me.fuel)
+	check_eq(SimWorld.hold_used(me), 0, "not the hold")
+
+
+func test_ice_fields_break_into_ice() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var found: SimRock = null
+	for y in range(-8, 9):
+		for x in range(-8, 9):
+			w._ensure_sector(Vector2i(x, y))
+	for rk in w.rocks:
+		if rk.ice:
+			found = rk
+			break
+	check(found != null, "some field is ice")
+	if found == null:
+		return
+	w._damage_rock(found, 1.0e6, found.pos, w.player_ship(0).id)
+	var ice := 0
+	for p in w.pickups:
+		if p.kind == "ice":
+			ice += p.value
+	check(ice > 20, "it left reaction mass (%d)" % ice)
