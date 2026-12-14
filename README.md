@@ -136,7 +136,9 @@ The title and pause menus also offer:
 
    Arriving **charts** a room: the star map (Tab) shows it, its gates, and the rooms
    they lead to as **?**. Kill every raider and scavenger in a room and it is **swept
-   clean**: a cache of scrap breaks loose and the chart scouts where each gate leads.
+   clean**: a cache of scrap breaks loose (bigger the deeper you are, doubled in a
+   raider nest, half again in minefields and ion storms) and the chart scouts where
+   each gate leads.
    A swept room stays quiet while you're in it and fills again some time after you
    leave. The HUD's edge markers point home, to the Dreadnought and to job beacons by
    way of the gates, counting gates; the autopilot (H) flies the gates for you.
