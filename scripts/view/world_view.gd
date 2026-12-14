@@ -814,6 +814,10 @@ func _draw_catch_marks(vis: Rect2) -> void:
 		var catch := SimWorld.catch_speed(p)
 		var dv := (p.vel - mine.vel).length()
 		var col := Color(0.6, 0.6, 0.6) if full else catch_tint(dv, catch)
+		# In an arm's grip or a drone's push: it is coming in safely.
+		var handled := p.held >= 0 or p.hauled >= 0
+		if handled:
+			col = catch_tint(0.0, catch)
 		var r := Parts.CELL * 0.85 if p.kind == "part" else 9.0 + minf(float(p.value) * (0.4 if p.kind == "ice" else 1.0), 12.0) * 0.5
 		r = maxf(r, 6.0 / z)
 		var a := clampf(1.2 - sqrt(d2) / MARK_RANGE, 0.15, 0.6)
@@ -826,7 +830,7 @@ func _draw_catch_marks(vis: Rect2) -> void:
 		for m in ms:
 			var to: Vector2 = p.pos - m[0]
 			var dm := to.length()
-			if dm < 600.0 and to.dot(m[1]) > dm * 0.8:
+			if not handled and dm < 600.0 and to.dot(m[1]) > dm * 0.8:
 				# Ahead of an intake: score by distance off its axis and range.
 				var sc := dm + absf(VMath.side(m[1], to)) * 3.0
 				if sc < best_score:

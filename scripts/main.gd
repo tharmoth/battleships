@@ -350,6 +350,14 @@ func _debug_args() -> void:
 			shipyard._open_share.call_deferred()
 		if "--launch" in args:
 			var ld := []
+			if "--armed" in args:
+				# A manipulator arm and a pair of haul drones on the starter.
+				var dd := ShipDesign.starter()
+				dd[Vector2i(-2, -1)] = "arm"
+				dd[Vector2i(2, -1)] = "haul"
+				world.unlocks = Parts.ORDER.duplicate()
+				world.bank = maxi(world.bank, 300)
+				ld = ShipDesign.to_array(dd)
 			if "--drones" in args:
 				var dd := ShipDesign.starter()
 				dd[Vector2i(0, -2)] = "drone_bay"

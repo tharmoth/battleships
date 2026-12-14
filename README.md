@@ -35,6 +35,8 @@ downloadable artifact (see [Web build](#web-build)), or run it from source with 
 | Cut a tow line loose | T | Y |
 | Cutting torch on a hulk (hold) | F or right mouse button | RB |
 | Autopilot: to your waypoint, or home to dock (move to take over) | H | X |
+| Flight computer: lock the chunk, rock or wreck under the mouse (again to let go). Locked, W closes in (a chunk goes into the intake at a safe speed, then the lock moves to the next), S backs off, A/D circle | R or middle mouse button | LB (nearest chunk) |
+| Flight computer: stop and hold still (move to take over) | X | B |
 | Zoom | Mouse wheel | |
 | Mute | F2 | |
 | Hide the HUD (photo mode) | F9 | |
@@ -71,12 +73,16 @@ The title and pause menus also offer:
 2. Shooting a part destroys it. A part cut off from the bridge breaks away. Both
    drop scrap. Scrap only comes aboard through the front face of an **Intake** (the
    striped ring at your bow). There's no drag out here: loose chunks keep their
-   momentum and drift forever, and so does your ship once you stop burning. Nothing
-   pulls scrap in: match a
-   chunk's drift, line up the mouth, then nose onto it. Whatever meets the mouth
-   goes in and its momentum goes into your ship, but a chunk faster than about
-   60 m/s relative (less for a heavy one) dents the intake in proportion to its
-   kinetic energy. Anything that meets the hull elsewhere bounces off. Nearby scrap
+   momentum and drift forever, and so does your ship once you stop burning. To
+   catch one, match its drift, line up the mouth, then nose onto it, or let the
+   flight computer do that: point at a chunk, press **R** to lock it and hold
+   **W**; it flies a braking curve that brings the chunk into the mouth slowly.
+   **X** stops the ship dead. Whatever meets the mouth goes in and its momentum
+   goes into your ship. A chunk a little too fast only knocks the intake; one well
+   over the safe speed (about 60 m/s, less for a heavy one) dents it in proportion
+   to its kinetic energy. Anything that meets the hull elsewhere bounces off, and
+   gently near a mouth. A **Manipulator Arm** grabs slow chunks within reach and
+   feeds them in, and **Haul Drones** fetch them from far away. Nearby scrap
    is marked green (slow enough against you), amber (a knock) or red (it will dent
    the intake); a Δv readout shows the closing speed of the chunk your intake
    points at.

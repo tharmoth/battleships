@@ -320,6 +320,28 @@ func refit(w: SimWorld) -> Dictionary:
 		d[spot] = "cargo"
 		d[ShipDesign.mirrored(spot)] = "cargo"
 		budget -= 16
+	# Collecting gear: a manipulator arm on the cargo line, haul drones once known.
+	for kit in ["arm", "haul"]:
+		if not (kit in w.unlocks) or ShipDesign.count(d, kit) > 0:
+			continue
+		var kit_cost := int(Parts.get_def(kit).cost)
+		var spot := Vector2i(999, 999)
+		for c in _frontier(d):
+			var n := 1 if c.x == 0 else 2
+			if kit_cost * n > budget or (spot.x != 999 and Vector2(c).length() >= Vector2(spot).length()):
+				continue
+			var nd := d.duplicate()
+			nd[c] = kit
+			nd[ShipDesign.mirrored(c)] = kit
+			if kit == "arm" and Adjacency.unlinked(nd).size() > Adjacency.unlinked(d).size():
+				continue
+			if nd.size() <= w.max_cells() and ShipDesign.errors(nd, w.unlocks, true, w.max_cells()).is_empty() \
+					and (ShipDesign.open_intakes(nd) > 0 or ShipDesign.open_intakes(d) == 0):
+				spot = c
+		if spot.x != 999:
+			d[spot] = kit
+			d[ShipDesign.mirrored(spot)] = kit
+			budget -= kit_cost * (1 if spot.x == 0 else 2)
 	guard = 0
 	while guard < 40:
 		guard += 1
@@ -363,7 +385,7 @@ func refit(w: SimWorld) -> Dictionary:
 		var best: Dictionary = {}
 		var best_cost := 0
 		for c in d:
-			if c.x < 0 or d[c] == "bridge" or d[c] == "intake" or d[c] == "cargo":
+			if c.x < 0 or d[c] in ["bridge", "intake", "cargo", "arm", "haul", "conduit"]:
 				continue
 			var n := 1 if c.x == 0 else 2
 			var old_cost := int(Parts.get_def(d[c]).cost)

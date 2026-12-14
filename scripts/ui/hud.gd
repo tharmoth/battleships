@@ -279,7 +279,8 @@ func _paint() -> void:
 		var lines := ["Left thumb fly   ·   Right thumb aim and fire   ·   Hold BOOST to sprint" if touch else
 			("W thrust   ·   A/D turn (tap the other way to stop spinning)   ·   Z/C strafe   ·   Mouse aim   ·   Click fire" if classic else
 			"WASD fly   ·   Mouse aim   ·   Left click fire   ·   Shift boost"),
-			"Match a chunk's drift (green Δv), then nose your intake onto it. Bandits pay far more than rocks."]
+			("Tap LOCK for the nearest chunk, then push forward: the computer brings it into your intake. Bandits pay more than rocks." if touch else
+			"R locks the chunk under the mouse; hold W and the computer flies it into your intake. X stops. Bandits pay more than rocks.")]
 		# A dark band behind the hint so station labels and wreckage don't show through.
 		var bw := 0.0
 		for l in lines:
