@@ -500,13 +500,13 @@ static func draw_ship(ci: CanvasItem, s: SimShip, t: float, flash: float = 0.0) 
 		fill(ci, Rect2(l - Vector2(CELL, CELL) * 0.62, Vector2(CELL, CELL) * 1.24), Color(tint, 0.06))
 	# Scrap aboard fills the holds one after another, front to back.
 	var fills := {}
-	if s.scrap > 0:
+	if s.scrap > 0 or not s.salvage.is_empty():
 		var holds: Array = []
 		for c in s.cells:
 			if s.cells[c].id == "cargo":
 				holds.append(c)
 		holds.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
-		var left := float(s.scrap)
+		var left := float(SimWorld.hold_used(s))
 		var each := float(Parts.get_def("cargo").get("hold", 30))
 		for c in holds:
 			fills[c] = clampf(left / each, 0.0, 1.0)

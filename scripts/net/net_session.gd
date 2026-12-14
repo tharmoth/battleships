@@ -277,6 +277,8 @@ static func encode_input(inp: Dictionary) -> Dictionary:
 		out["f"] = 1
 	if inp.get("boost", false):
 		out["b"] = 1
+	if inp.get("salvage", false):
+		out["c"] = 1
 	return out
 
 
@@ -296,4 +298,5 @@ static func decode_input(e: Dictionary) -> Dictionary:
 		out["strafe"] = float(int(e.s)) / 100.0
 	out["fire"] = int(e.get("f", 0)) == 1
 	out["boost"] = int(e.get("b", 0)) == 1
+	out["salvage"] = int(e.get("c", 0)) == 1
 	return out

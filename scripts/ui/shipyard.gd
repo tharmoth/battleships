@@ -228,7 +228,7 @@ func open(w: SimWorld, player: int, saved: Array = []) -> void:
 	hint_label.text = HINT_KEYS if Input.get_connected_joypads().is_empty() else HINT_PAD
 	if Input.get_connected_joypads().is_empty() and DisplayServer.is_touchscreen_available():
 		hint_label.text = HINT_TOUCH
-	if not (grid.selected in w.unlocks):
+	if not (grid.selected in w.usable_parts(player)):
 		grid.selected = "hull"
 	_refresh()
 	_show_part(grid.selected)
@@ -327,11 +327,12 @@ func _build_palette() -> void:
 	part_buttons.clear()
 	palette.add_child(UiTheme.label("PARTS", 18, UiTheme.ACCENT))
 	var n := 0
+	var usable := world.usable_parts(me)
 	for id in Parts.ORDER:
 		n += 1
 		var b := PartButton.new()
 		b.part = id
-		b.locked = not (id in world.unlocks)
+		b.locked = not (id in usable)
 		b.custom_minimum_size = Vector2(0, 40)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.clip_text = true
@@ -350,8 +351,13 @@ func _build_palette() -> void:
 			b.disabled = true
 			b.tooltip_text = "Destroy enemies carrying its blueprint to unlock."
 		else:
-			b.text = "        %s%s   %d" % ["" if n > 9 else "%d " % n, d.name, int(d.cost)]
+			var held := int(world.stock.get(id, 0))
+			b.text = "        %s%s   %s" % ["" if n > 9 else "%d " % n, d.name, ("%d +%d salvaged" % [int(d.cost), held]) if held > 0 else str(int(d.cost))]
 			b.tooltip_text = d.desc
+			if held > 0:
+				b.tooltip_text += "\n%d in store, cut from wrecks: fitting one costs nothing." % held
+			if not (id in world.unlocks):
+				b.tooltip_text += "\nNo blueprint yet: only what you have on hand."
 		b.pressed.connect(_select.bind(id))
 		b.mouse_entered.connect(_show_part.bind(id))
 		palette.add_child(b)
@@ -373,8 +379,9 @@ func _select(id: String) -> void:
 ## LB / RB on a gamepad step through the parts you can build.
 func _cycle_part(dir: int) -> void:
 	var have: Array = []
+	var usable := world.usable_parts(me)
 	for id in Parts.ORDER:
-		if id in world.unlocks:
+		if id in usable:
 			have.append(id)
 	if have.is_empty():
 		return
@@ -530,8 +537,9 @@ func _load_code() -> void:
 	grid._update_bad()
 	_refresh()
 	var locked := 0
+	var usable := world.usable_parts(me)
 	for c in d:
-		if not (d[c] in world.unlocks):
+		if not (d[c] in usable):
 			locked += 1
 	share_note.text = "Loaded." if locked == 0 else "Loaded, but %d part(s) need blueprints you haven't found." % locked
 	share_panel.hide()
@@ -590,7 +598,7 @@ func _show_part(id: String) -> void:
 	if world == null:
 		return
 	var d := Parts.get_def(id)
-	if not (id in world.unlocks):
+	if not (id in world.usable_parts(me)):
 		info_label.text = "[b]Unknown part[/b]\n[color=#8899aa]Destroy enemies that carry its blueprint. Blueprints show as a cyan ? when the ship breaks apart.[/color]"
 		return
 	var lines: Array[String] = []
@@ -643,7 +651,7 @@ func _refresh() -> void:
 	var st := ShipDesign.stats(d)
 	var owned: Dictionary = world.players[me].design
 	var diff := world.refit_price(me, d)
-	var errs := ShipDesign.errors(d, world.unlocks, true, world.max_cells())
+	var errs := world.build_errors(me, d)
 	var lines: Array[String] = []
 	lines.append("[b][color=#73ccc7]SHIP[/color][/b]   %d / %d parts" % [d.size(), world.max_cells()])
 	# Against the ship you own now: a small green or red change after each stat.
@@ -676,6 +684,12 @@ func _refresh() -> void:
 	lines.append("Fit for     " + fit_text)
 	lines.append("")
 	lines.append("Banked scrap  [color=#ffd95a]%d[/color]" % world.bank)
+	var from_store := world.stock_use(me, d)
+	if not from_store.is_empty():
+		var names: Array[String] = []
+		for id in from_store:
+			names.append("%s x%d" % [Parts.display_name(id), int(from_store[id])] if int(from_store[id]) > 1 else Parts.display_name(id))
+		lines.append("From store    [color=#9fd8ff]%s[/color]" % ", ".join(names))
 	if diff > 0:
 		var col := "ffd95a" if diff <= world.bank else "ff7766"
 		lines.append("Refit cost    [color=#%s]%d[/color]" % [col, diff])
@@ -753,7 +767,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		grid.undo_last()
 	elif k.keycode >= KEY_1 and k.keycode <= KEY_9:
 		var idx := k.keycode - KEY_1
-		if idx < Parts.ORDER.size() and Parts.ORDER[idx] in world.unlocks:
+		if idx < Parts.ORDER.size() and Parts.ORDER[idx] in world.usable_parts(me):
 			_select(Parts.ORDER[idx])
 
 
@@ -786,7 +800,7 @@ func _load_hulk() -> void:
 		# Deep hulks can sprawl past the grid; trim them to what the yard can hold.
 		if absi(c.x) > ShipDesign.HALF or absi(c.y) > ShipDesign.HALF:
 			d.erase(c)
-		elif not (d[c] in world.unlocks):
+		elif not (d[c] in world.usable_parts(me)):
 			d[c] = "hull"
 	d[Vector2i.ZERO] = "bridge"
 	grid.push_undo()

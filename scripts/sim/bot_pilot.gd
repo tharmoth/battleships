@@ -59,7 +59,7 @@ func think(w: SimWorld) -> Array:
 		actions.append({"type": "eject", "player": player})
 		return [{}, actions]
 	var hold := int(s.stats.get("hold", 0))
-	if (s.hp_fraction() < 0.45 and not boss_near) or s.scrap >= mini(cargo_goal, hold - 2):
+	if (s.hp_fraction() < 0.45 and not boss_near) or SimWorld.hold_used(s) >= mini(cargo_goal, hold - 2):
 		mode = "home"
 	var inp := {"aim": s.pos + s.f * 200.0}
 	if mode == "home":
@@ -211,9 +211,9 @@ func _intake(s: SimShip) -> Vector2:
 func _nearest_pickup(w: SimWorld, s: SimShip, r: float) -> SimPickup:
 	var best: SimPickup = null
 	var bd := INF
-	var full := s.scrap >= int(s.stats.get("hold", 0))
+	var room := int(s.stats.get("hold", 0)) - SimWorld.hold_used(s)
 	for p in w.pickups:
-		if full and p.kind == "scrap":
+		if (room <= 0 and p.kind == "scrap") or (room < SimWorld.PART_SPACE and p.kind == "part"):
 			continue
 		var d := (p.pos - s.pos).length_squared()
 		if d > r * r:

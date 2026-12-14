@@ -190,7 +190,10 @@ func on_events(events: Array) -> void:
 						_rumble(0.6, 0.3, 0.12)
 			"pickup", "stolen":
 				if e.t == "pickup" and e.player == me:
-					fx.text(p, "+%d" % e.value, Color(1.0, 0.85, 0.3))
+					if e.has("part"):
+						fx.text(p, "+ " + Parts.display_name(str(e.part)), Color(0.62, 0.85, 1.0))
+					else:
+						fx.text(p, "+%d" % e.value, Color(1.0, 0.85, 0.3))
 				if near:
 					_add_swallow(e)
 					if my != null and e.get("ship", -1) == my.id:
@@ -198,6 +201,12 @@ func on_events(events: Array) -> void:
 						shake = minf(1.0, shake + clampf(float(e.get("mass", 0.2)) * 0.25, 0.03, 0.2))
 					# A puff of grit as it scrapes in.
 					fx.sparks(p, 2, Color(0.8, 0.72, 0.6))
+			"cut_free":
+				if near:
+					fx.sparks(p, 10, Color(1.0, 0.8, 0.45))
+					smoke.explosion(p, 0.25, Vector2.ZERO)
+					if int(e.get("player", -1)) == me:
+						fx.text(p, Parts.display_name(str(e.part)) + " free", Color(0.62, 0.85, 1.0))
 			"clang":
 				if near:
 					var hard := float(e.speed) > SimWorld.CLANG_HURT
@@ -277,6 +286,8 @@ func _draw_world() -> void:
 				var has_bp := s.blueprint != ""
 				var label := "DERELICT  ?" if has_bp else "DERELICT"
 				var mine := world.player_ship(me)
+				if s.ai.get("hulk", false):
+					label = "HULK  ·  hold F to cut parts" if mine != null and (mine.pos - s.pos).length() < 700.0 else "HULK"
 				if world.towed_by(s.id) >= 0:
 					label = "IN TOW"
 				elif mine != null and float(mine.stats.get("magnet", 0.0)) > 0.0:
@@ -323,6 +334,7 @@ func _draw_world() -> void:
 				draw_string(font, s.pos + Vector2(-60, -s.radius - 12), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, col)
 				_draw_health(s)
 	_draw_tows()
+	_draw_torches(vis)
 	_draw_rail_trails(vis)
 	for sh in world.shots:
 		if vis.has_point(sh.pos):
@@ -478,7 +490,25 @@ func _draw_pickup(p: SimPickup) -> void:
 		draw_rect(Rect2(p.pos - Vector2(r, r), Vector2(r, r) * 2), Color(0.45, 0.92, 0.86), false, 2.0)
 		draw_string(font, p.pos + Vector2(-6, 6), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.6, 1, 1))
 		return
+	if p.kind == "part":
+		_draw_loose_part(p.pos, p.id, p.part, 1.0, fade)
+		return
 	_draw_chunk(p.pos, p.id, float(p.value), fade, p.lost)
+
+
+## A whole part cut from a wreck, tumbling slowly, with its torn edges glowing.
+func _draw_loose_part(at: Vector2, id: int, part: String, scale_: float, fade: float) -> void:
+	var h := hash(id)
+	var rate := (0.15 + float(h % 61) / 61.0 * 0.5) * (1.0 if (h >> 5) & 1 == 0 else -1.0)
+	var ang := t * rate + float(h % 628) / 100.0
+	_tri_flush()
+	ShipArt.xf = Transform2D(ang, Vector2.ONE * scale_, 0.0, at)
+	draw_set_transform_matrix(ShipArt.xf)
+	ShipArt.draw_part(self, part, Vector2.ZERO, Color(0.55, 0.55, 0.58), t, Vector2(0, -1), 0.0, 0.7)
+	var e := Parts.CELL * 0.5
+	draw_rect(Rect2(-e, -e, e * 2.0, e * 2.0), Color(1.0, 0.55, 0.25, (0.25 + 0.15 * sin(t * 7.0 + float(h % 9))) * fade), false, 1.2)
+	ShipArt.xf = Transform2D.IDENTITY
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 const CHUNK_LIGHT := Vector2(-0.6, -0.8)
@@ -541,7 +571,7 @@ func _draw_catch_marks(vis: Rect2) -> void:
 	if z < 0.22:
 		return
 	var ms := SimWorld.intake_mouths(mine)
-	var full := mine.scrap >= int(mine.stats.get("hold", 0))
+	var room := int(mine.stats.get("hold", 0)) - SimWorld.hold_used(mine)
 	var reach := world.tractor_reach(mine)
 	var best: SimPickup = null
 	var best_score := INF
@@ -549,19 +579,22 @@ func _draw_catch_marks(vis: Rect2) -> void:
 	var best_out := Vector2.ZERO
 	var w := 1.2 / z
 	var marks := 0
+	var full := room <= 0
+	var best_full := false
 	for p in world.pickups:
-		if p.kind != "scrap" or not vis.has_point(p.pos):
+		if p.kind == "blueprint" or not vis.has_point(p.pos):
 			continue
 		var d2 := (p.pos - mine.pos).length_squared()
 		if d2 > MARK_RANGE * MARK_RANGE:
 			continue
+		full = room < (SimWorld.PART_SPACE if p.kind == "part" else 1)
 		marks += 1
 		if marks > 14:
 			break
 		var catch := SimWorld.catch_speed(p)
 		var dv := (p.vel - mine.vel).length()
 		var col := Color(0.6, 0.6, 0.6) if full else catch_tint(dv, catch)
-		var r := 9.0 + minf(float(p.value), 12.0) * 0.5
+		var r := 9.0 + minf(float(p.value), 12.0) * 0.5 if p.kind == "scrap" else Parts.CELL * 0.85
 		r = maxf(r, 6.0 / z)
 		var a := clampf(1.2 - sqrt(d2) / MARK_RANGE, 0.15, 0.6)
 		col.a = a
@@ -587,10 +620,11 @@ func _draw_catch_marks(vis: Rect2) -> void:
 				var sc := dm + absf(VMath.side(m[1], to)) * 3.0
 				if sc < best_score:
 					best_score = sc
+					best_full = full
 					best = p
 					best_mouth = m[0]
 					best_out = m[1]
-	if best == null or full:
+	if best == null or best_full:
 		return
 	var relv := best.vel - SimWorld.point_vel(mine, best_mouth)
 	var rel := relv.length()
@@ -604,6 +638,61 @@ func _draw_catch_marks(vis: Rect2) -> void:
 	draw_string(font, best.pos + Vector2(22.0, -12.0) / z, label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(tint, 0.9))
 
 
+## Cutting torches at work: a white-hot jet from the hull to the seam, sparks where
+## it bites and a ring filling round the part as it comes loose. A torch that can't
+## bite (the two ships slipping past each other) only sputters, red. With no torch
+## lit, the part it would cut is bracketed, so captains can see what F will do.
+func _draw_torches(vis: Rect2) -> void:
+	var z := camera.zoom.x if camera != null else 1.0
+	for i in world.players.size():
+		var s := world.player_ship(i)
+		if s == null or not vis.grow(400.0).has_point(s.pos):
+			continue
+		if s.cut.is_empty():
+			if i == me and not s.cutting:
+				var tg := world.cut_target(s)
+				if not tg.is_empty():
+					var w: SimShip = tg[0]
+					_draw_brackets(w.cell_world(tg[1]), w.f, Parts.CELL * 0.62, Color(1.0, 0.7, 0.35, 0.35 + 0.15 * sin(t * 4.0)), 1.4 / z)
+			continue
+		var w := world.get_ship(int(s.cut.ship))
+		if w == null or not w.cells.has(s.cut.cell):
+			continue
+		var at := w.cell_world(s.cut.cell)
+		var from := SimWorld.torch_from(s, at)
+		var on: bool = s.cut.get("on", false)
+		var k := clampf(float(s.cut.t) / maxf(float(s.cut.total), 0.01), 0.0, 1.0)
+		# The seam it is working: the side of the cell facing the torch.
+		var seam := at + (from - at).normalized() * Parts.CELL * 0.45
+		if on:
+			var fl := 0.6 + 0.4 * sin(t * 47.0 + float(i))
+			draw_line(from, seam, Color(1.0, 0.55, 0.2, 0.25 * fl), 5.0 / z)
+			draw_line(from, seam, Color(0.85, 0.95, 1.0, 0.85 * fl), 1.6 / z)
+			draw_circle(seam, (3.0 + 2.0 * fl) / z, Color(1.0, 0.95, 0.8, 0.9))
+			if randf() < 0.6:
+				var away := (seam - from).normalized()
+				fx.spark_jet(seam, away, Color(1.0, 0.75, 0.35))
+		else:
+			if fmod(t * 9.0, 1.0) < 0.35:
+				draw_line(from, seam, Color(1.0, 0.35, 0.25, 0.5), 1.2 / z)
+			if i == me:
+				var fs := int(clampf(12.0 / z, 10.0, 40.0))
+				var why := "slipping  Δv %d" % int(round(float(s.cut.get("slip", 0.0)))) if float(s.cut.get("slip", 0.0)) > SimWorld.CUT_MATCH else "no power"
+				draw_string(font, at + Vector2(20.0, 22.0) / z, why, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.5, 0.35, 0.9))
+		_draw_brackets(at, w.f, Parts.CELL * 0.62, Color(1.0, 0.7, 0.35, 0.7), 1.4 / z)
+		draw_arc(at, Parts.CELL * 0.9, -PI * 0.5, -PI * 0.5 + TAU * k, 32, Color(1.0, 0.8, 0.45, 0.8), 2.0 / z)
+
+
+## Four corner brackets round a square of half-size r, turned to heading f.
+func _draw_brackets(at: Vector2, f: Vector2, r: float, col: Color, width: float) -> void:
+	var rt := VMath.right_of(f)
+	var l := r * 0.45
+	for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var k: Vector2 = at + rt * (c.x * r) - f * (c.y * r)
+		draw_line(k, k - rt * (c.x * l), col, width)
+		draw_line(k, k + f * (c.y * l), col, width)
+
+
 ## Chunks being drawn into an intake: [ship id, from and to in the ship's own frame,
 ## age, chunk id, value].
 var swallows: Array = []
@@ -614,7 +703,7 @@ func _add_swallow(e: Dictionary) -> void:
 	var s := world.get_ship(int(e.get("ship", -1)))
 	if s == null or not e.has("at"):
 		return
-	swallows.append([s.id, VMath.to_local(s.pos, s.f, e.pos), VMath.to_local(s.pos, s.f, e.at), 0.0, int(e.get("id", 0)), float(e.get("value", 4))])
+	swallows.append([s.id, VMath.to_local(s.pos, s.f, e.pos), VMath.to_local(s.pos, s.f, e.at), 0.0, int(e.get("id", 0)), float(e.get("value", 4)), str(e.get("part", ""))])
 
 
 func _draw_swallows(delta: float) -> void:
@@ -628,7 +717,10 @@ func _draw_swallows(delta: float) -> void:
 		var k: float = sw[3] / SWALLOW_TIME
 		k = k * k * (3.0 - 2.0 * k)
 		var lp: Vector2 = (sw[1] as Vector2).lerp(sw[2], k)
-		_draw_chunk(VMath.to_world(s.pos, s.f, lp), sw[4], sw[5] * (1.0 - 0.75 * k), 1.0, false)
+		if sw[6] != "":
+			_draw_loose_part(VMath.to_world(s.pos, s.f, lp), sw[4], sw[6], 1.0 - 0.7 * k, 1.0)
+		else:
+			_draw_chunk(VMath.to_world(s.pos, s.f, lp), sw[4], sw[5] * (1.0 - 0.75 * k), 1.0, false)
 	swallows = keep
 
 

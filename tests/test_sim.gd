@@ -2611,3 +2611,134 @@ func test_scavengers_fly_nearest_home() -> void:
 					raiders_near += 1
 	check(near > 0, "scavengers near home (%d)" % near)
 	check_eq(raiders_near, 0, "no raiders in the scavengers' band")
+
+
+func _hulk(w: SimWorld, at: Vector2) -> SimShip:
+	var d := ShipDesign.from_array([[0, 0, "bridge"], [0, 1, "engine"], [-1, 0, "hull"], [1, 0, "hull"],
+		[-1, -1, "armor"], [1, -1, "armor"], [0, -1, "cannon"], [-2, 0, "hull"], [2, 0, "hull"], [0, 2, "hull"]])
+	var e := w._spawn_enemy(d, at, "raider", 1.0, Vector2i(50, 50))
+	e.f = Vector2(0.6, -0.8)
+	e.spin = 0.0
+	var was := {}
+	for c in e.cells:
+		was[c] = e.cell_world(c)
+	w._kill(e)
+	for h in w.ships:
+		if h.kind == "wreck" and h.ai.get("hulk", false):
+			for c in h.cells:
+				check((h.cell_world(c) - was[c]).length() < 0.01, "part %s stayed where it was" % str(c))
+			return h
+	return null
+
+
+func test_a_dead_raider_leaves_a_hulk_to_cut_parts_from() -> void:
+	var r := _scoop_world()
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	var kills0 := int(w.totals.kills)
+	var e := _hulk(w, me.pos + Vector2(0, -150))
+	check(e != null and e.alive and w.ship_by_id.has(e.id), "the hulk stays")
+	if e == null:
+		return
+	check_eq(e.kind, "wreck")
+	check(e.ai.get("hulk", false), "marked as a hulk")
+	check(e.cells.size() >= 2, "sound parts kept (%d)" % e.cells.size())
+	check_eq(int(w.totals.kills), kills0 + 1, "still counts as a kill")
+	var n := e.cells.size()
+	for i in 30:
+		w.step([{}])
+	check(e.alive and e.cells.size() == n, "a hulk without a bridge holds together")
+
+
+func test_the_torch_cuts_a_part_free_only_while_matched() -> void:
+	var r := _scoop_world()
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	var e := _hulk(w, me.pos + Vector2(0, -110))
+	if e == null:
+		check(false, "a hulk")
+		return
+	e.vel = Vector2.ZERO
+	e.ai.spin = 0.0
+	var n := e.cells.size()
+	var tg := w.cut_target(me)
+	# Nothing in reach without the torch's range.
+	check(not tg.is_empty(), "a part in reach")
+	if tg.is_empty():
+		return
+	var at: Vector2 = (tg[0] as SimShip).cell_world(tg[1])
+	# Slipping past each other: the torch can't bite.
+	e.vel = Vector2(90, 0)
+	for i in 20:
+		me.vel = Vector2.ZERO
+		w.step([{"aim": at, "salvage": true}])
+	check(me.cut.is_empty() or float(me.cut.t) == 0.0, "no progress while slipping")
+	e.vel = Vector2.ZERO
+	e.pos = me.pos + Vector2(0, -110)
+	var freed := false
+	for i in 60 * 8:
+		me.vel = Vector2.ZERO
+		e.vel = Vector2.ZERO
+		w.step([{"aim": w.cut_target(me)[0].cell_world(w.cut_target(me)[1]) if not w.cut_target(me).is_empty() else at, "salvage": true}])
+		for ev in w.events:
+			if ev.t == "cut_free":
+				freed = true
+		if freed:
+			break
+	check(freed, "a part came free")
+	check_eq(e.cells.size(), n - 1, "and left the hulk")
+	var parts := 0
+	for p in w.pickups:
+		if p.kind == "part":
+			parts += 1
+	check_eq(parts, 1, "floating loose")
+
+
+func test_a_cut_part_rides_home_and_is_fitted_free() -> void:
+	var r := _scoop_world()
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	# A part with no blueprint yet.
+	var id := ""
+	for pid in Parts.ORDER:
+		if not (pid in w.unlocks) and Parts.weapon(pid).is_empty():
+			id = pid
+			break
+	check(id != "", "some part is still locked")
+	var mouth := me.cell_world(Vector2i(0, -1))
+	var p := _chunk(w, mouth + me.f * 40.0, -me.f * 20.0, 1)
+	p.kind = "part"
+	p.part = id
+	for i in 90:
+		w.step([{}])
+		if not me.salvage.is_empty():
+			break
+	check_eq(me.salvage, [id], "caught whole")
+	check_eq(SimWorld.hold_used(me), SimWorld.PART_SPACE, "it takes hold space")
+	me.pos = Vector2(0, 50)
+	w.step([], [{"type": "dock", "player": 0}])
+	check_eq(int(w.stock.get(id, 0)), 1, "into the store")
+	var d := ShipDesign.starter()
+	d[Vector2i(0, -2)] = id
+	if not ShipDesign.errors(d).is_empty():
+		d.erase(Vector2i(0, -2))
+		d[Vector2i(2, 0)] = id
+	check(w.build_errors(0, d).is_empty(), "a stored part fits without its blueprint: %s" % str(w.build_errors(0, d)))
+	check_eq(w.refit_price(0, d), 0, "and costs nothing")
+	var d2 := d.duplicate()
+	d2[Vector2i(-2, 0)] = id
+	check(not w.build_errors(0, d2).is_empty(), "but only as many as are in store")
+	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(d)}])
+	check_eq(w.players[0].state, "flying")
+	check_eq(int(w.stock.get(id, 0)), 0, "used up")
+	w.stock["hull"] = 2
+	var w2 := _world()
+	w2.load_profile(w.profile())
+	check_eq(int(w2.stock.get("hull", 0)), 2, "the store survives a save")
+
+
+func test_salvage_input_survives_the_wire() -> void:
+	var e := NetSession.encode_input({"aim": Vector2(5, 6), "salvage": true})
+	check_eq(e.get("c", 0), 1)
+	check(NetSession.decode_input(e).salvage, "decoded")
+	check(not NetSession.decode_input(NetSession.encode_input({"aim": Vector2(1, 1)})).salvage, "off by default")

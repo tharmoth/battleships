@@ -17,6 +17,9 @@ var boosting := false
 var show_dock := false
 ## Towing a hulk: offer a button to cut it loose.
 var show_cut := false
+## A wreck in torch reach: offer a hold-to-cut button.
+var show_torch := false
+var cutting := false
 
 var _move_touch := -1
 var _move_center := Vector2.ZERO
@@ -48,6 +51,8 @@ func buttons() -> Dictionary:
 		# Above the radar, under the right thumb's reach.
 		"boost": [Vector2(vs.x - 100.0, vs.y - 250.0 - r), r, "BOOST"],
 	}
+	if show_torch:
+		out["torch"] = [Vector2(vs.x - 100.0 - r * 2.6, vs.y - 250.0 - r), r * 0.9, "TORCH"]
 	if show_cut:
 		out["cut_tow"] = [Vector2(vs.x - 100.0, vs.y - 330.0 - r * 2.0), r * 0.8, "CUT"]
 	if show_dock:
@@ -63,6 +68,7 @@ func release_all() -> void:
 	aim = Vector2.ZERO
 	firing = false
 	boosting = false
+	cutting = false
 
 
 func _input(e: InputEvent) -> void:
@@ -90,6 +96,8 @@ func _input(e: InputEvent) -> void:
 					_button_touch[t.index] = id
 					if id == "boost":
 						boosting = true
+					elif id == "torch":
+						cutting = true
 					else:
 						pressed_button.emit(id)
 					get_viewport().set_input_as_handled()
@@ -109,6 +117,8 @@ func _input(e: InputEvent) -> void:
 			if _button_touch.has(t.index):
 				if _button_touch[t.index] == "boost":
 					boosting = false
+				elif _button_touch[t.index] == "torch":
+					cutting = false
 				_button_touch.erase(t.index)
 			if t.index == _move_touch:
 				_move_touch = -1

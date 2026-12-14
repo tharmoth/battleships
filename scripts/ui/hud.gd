@@ -78,7 +78,7 @@ func _process_body(delta: float) -> void:
 			_left_ring = false
 		if ds.pos.length() > SimWorld.DOCK_RADIUS + 120.0:
 			_left_ring = true
-		dock_worth = (_left_ring or ds.scrap > 0 or ds.tow >= 0) and not (world.arena and SimArena.left(world) > 0)
+		dock_worth = (_left_ring or ds.scrap > 0 or ds.tow >= 0 or not ds.salvage.is_empty()) and not (world.arena and SimArena.left(world) > 0)
 	goal_flash -= delta
 	hurt = maxf(0.0, hurt - delta * 2.5)
 	for pg in pings:
@@ -144,13 +144,16 @@ func _paint() -> void:
 		else:
 			draw_string(font, Vector2(x, y + 51), "no shield", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.5, 0.55, 0.65))
 		var hold := int(s.stats.get("hold", 0))
-		var cargo_text := "CARGO  %d / %d" % [s.scrap, hold]
-		if hold > 0 and s.scrap >= hold:
+		var used := SimWorld.hold_used(s)
+		var cargo_text := "CARGO  %d / %d" % [used, hold]
+		if not s.salvage.is_empty():
+			cargo_text += "  (%s)" % _count(s.salvage.size(), "part")
+		if hold > 0 and used >= hold:
 			cargo_text += "  FULL"
 		var tw := world.get_ship(s.tow) if s.tow >= 0 else null
 		if tw != null:
 			cargo_text += "  + TOW ~%d" % SimWorld.salvage_value(tw, "crane" in world.upgrades)
-		var full := hold > 0 and s.scrap >= hold
+		var full := hold > 0 and used >= hold
 		draw_string(font, Vector2(x, y + 76), cargo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
 			Color(1.0, 0.55, 0.3, 0.7 + 0.3 * sin(t * 5.0)) if full else Color(1.0, 0.85, 0.35))
 	draw_string(font, Vector2(x, y + 98), "BANKED %d scrap" % world.bank, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.85, 0.9))

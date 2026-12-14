@@ -240,6 +240,8 @@ func _ready() -> void:
 var shot_path := ""
 var shot_frame := -1
 var bot := false
+## --hulk: the torch stays on the nearest part of a hulk spawned ahead (debug).
+var hulk_demo := false
 var pilot: BotPilot = null
 var goals: Goals = null
 var music: Music = null
@@ -261,7 +263,7 @@ var frames := 0
 ## Command-line hooks for automated screenshots and playtests:
 ##   -- --autostart --launch --bot --shot=out.png --shot-frame=300 --pos=x,y
 ## Others: --near-boss, --kill-boss (the boss dies at frame 100), --tow (a hulk to tow
-## at frame 60), --scrap-field (loose scrap around the ship at frame 60), --distress, --map, --hurt, --records, --arena, --unlock-all. These
+## at frame 60), --scrap-field (loose scrap around the ship at frame 60), --hulk (a hulk ahead, torch held on it), --distress, --map, --hurt, --records, --arena, --unlock-all. These
 ## poke the world directly, so never use them in a co-op game.
 func _debug_args() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -430,6 +432,9 @@ func _process_body(_d: float) -> void:
 		_note_engines(ts)
 		touch.show_dock = ts != null and ts.pos.length() < SimWorld.DOCK_RADIUS and hud.dock_worth
 		touch.show_cut = ts != null and ts.tow >= 0
+		touch.show_torch = ts != null and not world.cut_target(ts).is_empty()
+		if not touch.show_torch:
+			touch.cutting = false
 		if ts != null:
 			var burn := clampf(absf(ts.thrust) + absf(ts.strafe) * 0.6, 0.0, 1.0)
 			sfx.engine(burn * (1.3 if ts.boost and ts.energy > 1.0 else 1.0), _d)
@@ -491,6 +496,13 @@ func _process_body(_d: float) -> void:
 		for k in 14:
 			var at := ss.pos + VMath.rotate(Vector2(0, -1), k * 0.45) * (120.0 + k * 22.0)
 			world._drop_scrap(at, VMath.rotate(Vector2(1, 0), k * 1.7) * float(k * 18), 6 + k % 7)
+	if frames == 60 and net == null and "--hulk" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		# A raider dies right ahead, drifting with us: hold the torch on what's left.
+		var hs := world.player_ship(me)
+		var hr := world._spawn_enemy(EnemyDesigner.build(world.rng, 260, 1.5, "raider"), hs.pos + hs.f * 150.0, "raider", 1.5, Vector2i(999, 999))
+		hr.vel = hs.vel
+		world._kill(hr)
+		hulk_demo = true
 	if frames == 60 and "--tow" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
 		var ts := world.player_ship(me)
 		ts.stats.magnet = 170.0
@@ -957,7 +969,7 @@ func _setup_input() -> void:
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"boost": [KEY_SHIFT], "dock": [KEY_E], "pause": [KEY_ESCAPE, KEY_P],
-		"fire_key": [KEY_SPACE], "mute": [KEY_F2], "photo": [KEY_F9], "map": [KEY_TAB], "ping": [KEY_Q], "cut_tow": [KEY_T], "autopilot": [KEY_H],
+		"fire_key": [KEY_SPACE], "mute": [KEY_F2], "photo": [KEY_F9], "map": [KEY_TAB], "ping": [KEY_Q], "cut_tow": [KEY_T], "autopilot": [KEY_H], "salvage": [KEY_F],
 		"strafe_left": [KEY_Z], "strafe_right": [KEY_C], "perf_meter": [KEY_F3], "report": [KEY_F8],
 	}
 	for action in keys:
@@ -998,6 +1010,12 @@ func _setup_input() -> void:
 	var xb := InputEventJoypadButton.new()
 	xb.button_index = JOY_BUTTON_X
 	InputMap.action_add_event("autopilot", xb)
+	var rmb := InputEventMouseButton.new()
+	rmb.button_index = MOUSE_BUTTON_RIGHT
+	InputMap.action_add_event("salvage", rmb)
+	var rb := InputEventJoypadButton.new()
+	rb.button_index = JOY_BUTTON_RIGHT_SHOULDER
+	InputMap.action_add_event("salvage", rb)
 	for pair in [["move_left", JOY_AXIS_LEFT_X, -1.0], ["move_right", JOY_AXIS_LEFT_X, 1.0],
 			["move_up", JOY_AXIS_LEFT_Y, -1.0], ["move_down", JOY_AXIS_LEFT_Y, 1.0]]:
 		var j := InputEventJoypadMotion.new()
@@ -1010,6 +1028,17 @@ func _local_input() -> Dictionary:
 	var s := world.player_ship(me)
 	if s == null:
 		return {}
+	if hulk_demo:
+		var tg := world.cut_target(s)
+		var at: Vector2 = (tg[0] as SimShip).cell_world(tg[1]) if not tg.is_empty() else s.pos + s.f * 200.0
+		view.aim_world = at
+		# Hold station on the hulk.
+		var hold := {"aim": at, "salvage": true}
+		if not tg.is_empty():
+			var rel: Vector2 = SimWorld.point_vel(tg[0], at) - s.vel
+			hold["thrust"] = clampf(rel.dot(s.f) / 15.0, -1.0, 1.0)
+			hold["strafe"] = clampf(rel.dot(VMath.right_of(s.f)) / 15.0, -1.0, 1.0)
+		return hold
 	if touch.active:
 		# Not aiming: the ship looks where it is flying.
 		var look := s.f
@@ -1019,7 +1048,7 @@ func _local_input() -> Dictionary:
 			look = touch.move.normalized()
 		var t_aim := s.pos + look * 400.0
 		view.aim_world = t_aim
-		return {"aim": t_aim, "fire": touch.firing, "boost": touch.boosting, "move": touch.move}
+		return {"aim": t_aim, "fire": touch.firing, "boost": touch.boosting, "move": touch.move, "salvage": touch.cutting}
 	var mouse := view.get_global_mouse_position()
 	var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
 	var aim := mouse
@@ -1030,6 +1059,7 @@ func _local_input() -> Dictionary:
 		"aim": aim,
 		"fire": Input.is_action_pressed("fire") or Input.is_action_pressed("fire_key"),
 		"boost": Input.is_action_pressed("boost"),
+		"salvage": Input.is_action_pressed("salvage"),
 	}
 	var mv := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var side := Input.get_axis("strafe_left", "strafe_right")
@@ -1842,6 +1872,12 @@ func _handle_events(events: Array) -> void:
 						sortie_report = "Banked %d scrap: your best haul yet!\n%s" % [int(e.scrap), sortie_report]
 					if int(e.get("refined", 0)) > 0:
 						sortie_report += "\nThe refinery squeezed out %d extra scrap." % int(e.refined)
+					var cut: Array = e.get("parts", [])
+					if not cut.is_empty():
+						var names: Array[String] = []
+						for id in cut:
+							names.append(Parts.display_name(str(id)))
+						sortie_report += "\nTo the store: %s. Fitting them costs nothing." % ", ".join(names)
 					if salvage_note != "":
 						sortie_report += "\n" + salvage_note
 						salvage_note = ""

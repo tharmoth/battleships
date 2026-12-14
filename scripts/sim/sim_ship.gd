@@ -63,6 +63,12 @@ var burning: bool = false
 
 ## Scrap carried home (players) or dropped on death (enemies carry some as loot).
 var scrap: int = 0
+## Parts cut from wrecks riding in the hold (part ids), sold to the yard's store on docking.
+var salvage: Array = []
+## The cutting torch is held on (captains).
+var cutting: bool = false
+## What the torch is working on: {ship, cell, t, total}, or empty.
+var cut: Dictionary = {}
 ## Part id this ship drops as a blueprint when destroyed, or "".
 var blueprint: String = ""
 ## Structure changed this tick: check what is still attached to the bridge.
@@ -174,3 +180,4 @@ func clear_controls() -> void:
 	face = Vector2.ZERO
 	fire = false
 	boost = false
+	cutting = false

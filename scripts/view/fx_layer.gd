@@ -53,6 +53,13 @@ func sparks(pos: Vector2, n: int, col: Color) -> void:
 		_add(pos, Vector2(cos(a), sin(a)) * randf_range(60, 220), randf_range(0.15, 0.35), col, 2.0)
 
 
+## A spray of hot metal off a cutting torch, thrown back the way the jet points.
+func spark_jet(pos: Vector2, dir: Vector2, col: Color) -> void:
+	for i in 2:
+		var a := dir.angle() + randf_range(-1.1, 1.1)
+		_add(pos, Vector2(cos(a), sin(a)) * randf_range(40, 170), randf_range(0.12, 0.4), col.lerp(Color(1, 1, 0.85), randf() * 0.6), 1.5)
+
+
 func explosion(pos: Vector2, size: float, team: int) -> void:
 	var col := Color(1.0, 0.55, 0.2) if team != 0 else Color(0.4, 0.8, 1.0)
 	var n := int(clampf(8.0 * size, 4.0, 40.0))

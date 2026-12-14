@@ -60,6 +60,22 @@ const INTAKE_MOUTH := 20.0
 ## Share of a part's cost dropped as scrap when it is shot away, or falls off whole.
 const DROP_DESTROYED := 0.12
 const DROP_DETACHED := 0.3
+## Share of a dead bandit's sound parts that stay on its hulk.
+const HULK_KEEP := 0.65
+## How long a hulk drifts before it breaks up, in seconds.
+const HULK_TIME := 240.0
+## The cutting torch: how far it reaches from the hull, how slowly the two ships
+## must be moving against each other for it to bite, its energy draw, and how long
+## a part takes (a base plus a second per CUT_HP of the part's hit points).
+const CUT_RANGE := 100.0
+const CUT_MATCH := 40.0
+const CUT_DRAIN := 5.0
+const CUT_BASE := 2.0
+const CUT_HP := 35.0
+## Hold space a whole part takes up (a cargo hold holds 30).
+const PART_SPACE := 10
+## How long a cut part floats before it is lost.
+const PART_TTL := 150.0
 ## Seconds without being hit before the crew starts patching the hull, and how fast.
 const CALM_TIME := 6.0
 const SELF_REPAIR := 3.0
@@ -109,6 +125,9 @@ var players: Array = []
 var bank: int = 0
 ## Parts the crew can build.
 var unlocks: Array = []
+## Parts cut from wrecks and sold to the yard: part id -> how many are in store.
+## A part in store can be fitted even before its blueprint is found, and costs nothing.
+var stock: Dictionary = {}
 var boss_defeated: bool = false
 var boss_id: int = -1
 var boss_pos := Vector2.ZERO
@@ -176,9 +195,71 @@ func refit_price(p: int, to: Dictionary) -> int:
 	var paid_old := maxi(ShipDesign.cost(pl.design) - credit, 0)
 	var paid_new := ShipDesign.cost(to) - mini(credit, ShipDesign.cost(to))
 	var diff := paid_new - paid_old
+	# Parts taken from the store are already paid for.
+	var free := 0
+	var use := stock_use(p, to)
+	for id in use:
+		free += int(Parts.get_def(id).cost) * int(use[id])
 	if "drydock" in upgrades:
-		return int(float(paid_new) * 0.85) - int(float(paid_old) * 0.85)
-	return diff
+		return int(float(paid_new) * 0.85) - int(float(paid_old) * 0.85) - int(float(free) * 0.85)
+	return diff - free
+
+
+## Parts a refit to `to` would take from the store: those beyond what captain p's
+## ship already has. id -> count.
+func stock_use(p: int, to: Dictionary) -> Dictionary:
+	if stock.is_empty():
+		return {}
+	var had := _part_counts(players[p].design)
+	var out := {}
+	var want := _part_counts(to)
+	for id in want:
+		var extra := int(want[id]) - int(had.get(id, 0))
+		var n := mini(extra, int(stock.get(id, 0)))
+		if n > 0:
+			out[id] = n
+	return out
+
+
+static func _part_counts(d: Dictionary) -> Dictionary:
+	var out := {}
+	for c in d:
+		out[d[c]] = int(out.get(d[c], 0)) + 1
+	return out
+
+
+## Parts captain p may fit: known blueprints, parts in store, and what the ship
+## (or the one they lost) already carries.
+func usable_parts(p: int) -> Array:
+	var out := unlocks.duplicate()
+	for id in stock:
+		if int(stock[id]) > 0 and not (id in out):
+			out.append(id)
+	if p >= 0 and p < players.size():
+		for d in [players[p].design, players[p].get("lost", {})]:
+			for c in d:
+				if not (d[c] in out):
+					out.append(d[c])
+	return out
+
+
+## Why captain p can't launch design d, or [] if they can.
+func build_errors(p: int, d: Dictionary) -> Array[String]:
+	var errs := ShipDesign.errors(d, usable_parts(p), true, max_cells())
+	if not errs.is_empty():
+		return errs
+	# A part with no blueprint: only as many as the old ship had plus what's in store.
+	var had := _part_counts(players[p].design)
+	var lost := _part_counts(players[p].get("lost", {}))
+	var want := _part_counts(d)
+	for id in want:
+		if id in unlocks:
+			continue
+		var can := maxi(int(had.get(id, 0)), int(lost.get(id, 0))) + int(stock.get(id, 0))
+		if int(want[id]) > can:
+			errs.append("Only %d %s on hand (no blueprint yet)." % [can, Parts.display_name(id)])
+			break
+	return errs
 
 
 ## What rebuilding captain p's lost ship costs now (-1: nothing to buy back).
@@ -363,6 +444,7 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 	Probe.add("sim.collide", pt)
 	pt = Probe.t()
 	_step_pickups()
+	_step_salvage()
 	Probe.add("sim.pickups", pt)
 	pt = Probe.t()
 	_structure()
@@ -409,7 +491,7 @@ func _apply_action(a: Dictionary) -> void:
 			var d := ShipDesign.from_array(a.get("design", []))
 			if d.is_empty():
 				d = pl.design
-			var errs := ShipDesign.errors(d, unlocks, true, max_cells())
+			var errs := build_errors(p, d)
 			if not errs.is_empty():
 				events.append({"t": "launch_failed", "player": p, "reason": errs[0]})
 				return
@@ -418,6 +500,11 @@ func _apply_action(a: Dictionary) -> void:
 				events.append({"t": "launch_failed", "player": p, "reason": "Not enough scrap (%d more needed)." % (diff - bank)})
 				return
 			bank -= diff
+			var use := stock_use(p, d)
+			for id in use:
+				stock[id] = int(stock[id]) - int(use[id])
+				if int(stock[id]) <= 0:
+					stock.erase(id)
 			pl["credit"] = mini(int(pl.get("credit", 0)), ShipDesign.cost(d))
 			if not pl.get("lost", {}).is_empty() and ShipDesign.cost(d) >= ShipDesign.cost(pl.lost) and ShipDesign.same(d, pl.lost):
 				pl["lost"] = {}
@@ -495,11 +582,16 @@ func _apply_action(a: Dictionary) -> void:
 				events.append({"t": "dock_refused", "player": p})
 				return
 			_salvage_tow(p, s)
+			var parts: Array = s.salvage.duplicate()
+			for id in parts:
+				stock[id] = int(stock.get(id, 0)) + 1
+			totals.parts = int(totals.get("parts", 0)) + parts.size()
+			s.salvage.clear()
 			var refined := s.scrap * 20 / 100 if "refinery" in upgrades else 0
 			bank += s.scrap + refined
 			var best: bool = s.scrap > int(totals.best_haul) and int(totals.best_haul) > 0
 			totals.best_haul = maxi(int(totals.best_haul), s.scrap)
-			events.append({"t": "dock", "player": p, "scrap": s.scrap, "best": best, "refined": refined})
+			events.append({"t": "dock", "player": p, "scrap": s.scrap, "best": best, "refined": refined, "parts": parts})
 			SimContracts.pay(self, p)
 			s.scrap = 0
 			_remove_ship(s)
@@ -528,6 +620,7 @@ func _control_player(p: int, inp) -> void:
 	s.aim = inp.get("aim", s.pos + s.f * 300.0)
 	s.fire = bool(inp.get("fire", false))
 	s.boost = bool(inp.get("boost", false))
+	s.cutting = bool(inp.get("salvage", false))
 	# Missiles lock onto the enemy nearest the cursor.
 	if tick % 6 == 0 or get_ship(s.target_id) == null:
 		s.target_id = _nearest_enemy_to(s.aim, 1, 420.0)
@@ -570,6 +663,12 @@ func _remove_ship(s: SimShip) -> void:
 func _step_ship(s: SimShip) -> void:
 	if s.kind == "wreck":
 		# Dead hulks just drift and turn; nothing aboard works.
+		if s.ai.get("hulk", false) and tick >= int(s.ai.get("until", 0)) and towed_by(s.id) < 0:
+			for c in s.cells:
+				events.append({"t": "explode", "pos": s.cell_world(c), "size": 0.6, "team": 1, "part": s.cells[c].id,
+					"debris": true, "vel": s.vel, "f": s.f, "kind": "wreck", "owner": -1, "faction": s.faction})
+			_remove_ship(s)
+			return
 		s.f = VMath.rotate_small(s.f, float(s.ai.get("spin", 0.1)) * DT).normalized()
 		s.vel -= s.vel * 0.2 * DT
 		s.pos += s.vel * DT
@@ -930,6 +1029,124 @@ func towed_by(id: int) -> int:
 	return -1
 
 
+## What's left of a dead bandit drifts on as a hulk: a new ship (so nothing that
+## tracked the crew mistakes it for them), no power, no loot left aboard.
+func _make_hulk(s: SimShip) -> void:
+	var h := _spawn_ship(s.design(), s.pos, s.f, 1, "wreck")
+	# Same parts, same place: its centre of mass moved as the rest blew away.
+	h.pos = VMath.to_world(s.pos, s.f, (h.com - s.com) * Parts.CELL)
+	h.vel = point_vel(s, h.pos)
+	for c in h.cells:
+		h.cells[c].hp = s.cells[c].hp
+	h.name = s.name
+	h.faction = s.faction
+	h.tier = s.tier
+	h.sector = s.sector
+	h.energy = 0.0
+	h.shield = 0.0
+	h.ai = {"spin": s.spin + rng.range_f(-0.3, 0.3), "hulk": true, "until": tick + int(HULK_TIME * TICK_RATE)}
+
+
+## Hold space in use: loose scrap plus whole parts.
+static func hold_used(s: SimShip) -> int:
+	return s.scrap + s.salvage.size() * PART_SPACE
+
+
+## The wreck part a captain's torch would cut: the one in reach nearest the aim
+## point. [ship, cell, torch start] or [].
+func cut_target(s: SimShip) -> Array:
+	var best: Array = []
+	var bd := INF
+	for w in ships:
+		if not w.alive or w.kind != "wreck" or (w.pos - s.pos).length() > s.radius + w.radius + CUT_RANGE:
+			continue
+		for c in w.cells:
+			if w.cells[c].id == "bridge":
+				continue
+			var at := w.cell_world(c)
+			var from := torch_from(s, at)
+			if (from - at).length() > CUT_RANGE:
+				continue
+			var d := (at - s.aim).length_squared()
+			if d < bd:
+				bd = d
+				best = [w, c, from]
+	# Stay on the part already being cut unless the aim has clearly moved to another:
+	# a slowly turning hulk shouldn't make the torch hop and lose its work.
+	if not s.cut.is_empty() and not best.is_empty():
+		var cw := get_ship(int(s.cut.ship))
+		if cw != null and cw.cells.has(s.cut.cell):
+			var at := cw.cell_world(s.cut.cell)
+			var from := torch_from(s, at)
+			if (from - at).length() <= CUT_RANGE and (at - s.aim).length() <= sqrt(bd) + Parts.CELL:
+				return [cw, s.cut.cell, from]
+	return best
+
+
+## Where on a ship the torch fires from: the hull cell nearest the work.
+static func torch_from(s: SimShip, at: Vector2) -> Vector2:
+	var best := s.pos
+	var bd := INF
+	for c in s.cells:
+		var p := s.cell_world(c)
+		var d := (p - at).length_squared()
+		if d < bd:
+			bd = d
+			best = p
+	return best
+
+
+## Captains holding the torch on a wreck cut it apart, one part at a time. It only
+## bites while the two ships hold still against each other.
+func _step_salvage() -> void:
+	for i in players.size():
+		var s := player_ship(i)
+		if s == null:
+			continue
+		if not s.cutting:
+			s.cut = {}
+			continue
+		var tg := cut_target(s)
+		if tg.is_empty():
+			s.cut = {}
+			continue
+		var w: SimShip = tg[0]
+		var c: Vector2i = tg[1]
+		if s.cut.is_empty() or int(s.cut.ship) != w.id or s.cut.cell != c:
+			s.cut = {"ship": w.id, "cell": c, "t": 0.0, "total": CUT_BASE + float(w.cells[c].max) / CUT_HP}
+		var at := w.cell_world(c)
+		var slip := (point_vel(w, at) - point_vel(s, at)).length()
+		s.cut["slip"] = slip
+		s.cut["on"] = slip <= CUT_MATCH and s.energy > 1.0
+		if not s.cut.on:
+			continue
+		s.energy -= CUT_DRAIN * DT
+		s.cut.t = float(s.cut.t) + DT
+		if float(s.cut.t) >= float(s.cut.total):
+			_cut_free(s, w, c)
+			s.cut = {}
+
+
+## A part comes free of its wreck and floats loose, moving as the wreck did there.
+func _cut_free(s: SimShip, w: SimShip, c: Vector2i) -> void:
+	var at := w.cell_world(c)
+	var id: String = w.cells[c].id
+	var p := SimPickup.new()
+	p.id = next_id
+	next_id += 1
+	p.kind = "part"
+	p.part = id
+	p.value = 1
+	p.pos = at
+	var out := (at - w.pos).normalized() if at != w.pos else w.f
+	p.vel = point_vel(w, at) + out * 10.0
+	p.ttl = PART_TTL
+	pickups.append(p)
+	w.cells.erase(c)
+	w.dirty = true
+	events.append({"t": "cut_free", "player": s.owner, "part": id, "pos": at, "ship": w.id})
+
+
 ## What the yard would pay for a hulk: its parts (less damage) and the scrap aboard.
 static func salvage_value(w: SimShip, crane := false) -> int:
 	var v := 0.0
@@ -1240,7 +1457,8 @@ func _destroy_cell(o: SimShip, c: Vector2i, source: int) -> void:
 	var d := Parts.get_def(part)
 	events.append({"t": "explode", "pos": wp, "size": 1.0 if part != "reactor" else 2.2, "team": o.team, "part": part})
 	if o.team == 1:
-		_drop_scrap(wp, o.vel, int(float(d.cost) * DROP_DESTROYED + rng.rand_float()))
+		var rate := DROP_DETACHED if o.ai.get("hulk", false) else DROP_DESTROYED
+		_drop_scrap(wp, o.vel, int(float(d.cost) * rate + rng.rand_float()))
 	if o.kind == "mine" and o.ai.has("ttl"):
 		# A laid mine shot out carries the same light charge as one going off.
 		pending_blasts.append([wp, 60.0, 26.0, 1, source])
@@ -1257,6 +1475,13 @@ func _structure() -> void:
 		if not s.dirty or not s.alive:
 			continue
 		s.dirty = false
+		if s.ai.get("hulk", false):
+			# A dead hulk has no bridge to hold it together: what's left just drifts on as one.
+			if s.cells.is_empty():
+				_remove_ship(s)
+			else:
+				s.recompute()
+			continue
 		var b = s.bridge_cell()
 		if b == null:
 			dead.append(s)
@@ -1290,18 +1515,47 @@ func _kill(s: SimShip) -> void:
 	if not ship_by_id.has(s.id):
 		return
 	var killer := get_ship(s.last_hit_by)
+	# A bandit ship that dies leaves its hulk behind: the worst-hit parts and some
+	# others blow, the biggest piece left drifts on as a wreck to cut parts from.
+	var hulk := s.team == 1 and s.kind in ABANDONS and not arena and s.cells.size() >= 4
+	var keep := {}
+	if hulk:
+		var sound := {}
+		for c in s.cells:
+			var cell: Dictionary = s.cells[c]
+			# The dead bridge is the frame the rest hangs off; it stays if it isn't shot through.
+			if float(cell.hp) > float(cell.max) * 0.3 and (cell.id == "bridge" or rng.chance(HULK_KEEP)):
+				sound[c] = cell.id
+		# Only the biggest piece still in one piece holds together.
+		for c in sound:
+			if keep.size() >= sound.size() / 2 + 1:
+				break
+			var piece := ShipDesign.connected(sound, c, true)
+			if piece.size() > keep.size():
+				keep = piece
+	var kept := keep.size()
 	for c in s.cells.keys():
+		var cell: Dictionary = s.cells[c]
+		var part: String = cell.id
+		if keep.has(c):
+			continue
 		var wp := s.cell_world(c)
-		var part: String = s.cells[c].id
 		events.append({"t": "explode", "pos": wp, "size": 0.8, "team": s.team, "part": part,
 			"debris": true, "vel": s.vel + (wp - s.pos) * 0.8, "f": s.f, "kind": s.kind, "owner": s.owner, "faction": s.faction})
 		if s.team == 1:
 			_drop_scrap(wp, s.vel, int(float(Parts.get_def(part).cost) * DROP_DETACHED))
-	events.append({"t": "explode", "pos": s.pos, "size": 2.5 + s.radius / 60.0, "team": s.team})
+		if hulk:
+			s.cells.erase(c)
+	if hulk and kept == 0:
+		hulk = false
+	events.append({"t": "explode", "pos": s.pos, "size": (1.4 if hulk else 2.5) + s.radius / 60.0, "team": s.team})
 	if s.kind == "drone" or s.kind == "mine" or s.kind == "civilian":
 		# Only a drone (its bay builds another), a spent mine or a freighter (SimDistress notices).
 		_remove_ship(s)
 		return
+	for id in s.salvage:
+		_drop_part(s, id, s.team == 0)
+	s.salvage.clear()
 	if s.scrap > 0:
 		var first := pickups.size()
 		_drop_scrap(s.pos, s.vel, s.scrap)
@@ -1355,6 +1609,8 @@ func _kill(s: SimShip) -> void:
 			if sec.ids.is_empty():
 				sec.state = "cleared"
 				sec.until = tick + int(SECTOR_RESPAWN * TICK_RATE)
+		if hulk:
+			_make_hulk(s)
 		if s.id == boss_id:
 			boss_defeated = true
 			boss_id = -1
@@ -1477,7 +1733,10 @@ static func chunk_mass(value: int) -> float:
 
 ## Mass of a ship now, cargo included.
 func ship_mass(s: SimShip) -> float:
-	return maxf(float(s.stats.get("mass", 1.0)), 0.5) + float(s.scrap) * CARGO_MASS
+	var m := maxf(float(s.stats.get("mass", 1.0)), 0.5) + float(s.scrap) * CARGO_MASS
+	for id in s.salvage:
+		m += float(Parts.get_def(id).get("mass", 1.0))
+	return m
 
 
 ## Every open intake mouth of a ship: [where, which way it opens, its cell].
@@ -1520,14 +1779,14 @@ func _step_pickups() -> void:
 		if p.ttl <= 0.0:
 			p.alive = false
 			continue
-		p.vel -= p.vel * (SCRAP_DRAG if p.kind == "scrap" else 1.6) * DT
+		p.vel -= p.vel * (1.6 if p.kind == "blueprint" else SCRAP_DRAG) * DT
 		for k in collectors.size():
 			var s := collectors[k]
 			var d := s.pos - p.pos
 			var captain := s.kind == "player"
 			if p.kind != "scrap" and not captain:
 				continue
-			if p.kind != "scrap":
+			if p.kind == "blueprint":
 				# Plans are light: any part of the ship catches them.
 				var pull: float = PICKUP_RADIUS + float(s.stats.magnet) + s.radius
 				var d2 := d.length_squared()
@@ -1546,12 +1805,13 @@ func _step_pickups() -> void:
 			var reach := tractor_reach(s)
 			if d.length_squared() > (s.radius + reach) * (s.radius + reach):
 				continue
-			var room := int(s.stats.get("hold", 0)) - s.scrap
-			if room > 0 and _tractor(s, p, mouths[k], reach, room, captain, salvage_perk):
+			var room := int(s.stats.get("hold", 0)) - hold_used(s)
+			var fits := room >= (PART_SPACE if p.kind == "part" else 1)
+			if fits and _tractor(s, p, mouths[k], reach, room, captain, salvage_perk):
 				break
 			if not p.alive:
 				break
-			if _bounce_off_hull(s, p) and captain and (room <= 0 or int(s.stats.intakes) == 0) and s.owner >= 0 and s.owner < players.size():
+			if _bounce_off_hull(s, p) and captain and (not fits or int(s.stats.intakes) == 0) and s.owner >= 0 and s.owner < players.size():
 				var pl: Dictionary = players[s.owner]
 				if tick >= int(pl.get("full_note", 0)):
 					pl["full_note"] = tick + 6 * TICK_RATE
@@ -1658,6 +1918,14 @@ func _tractor(s: SimShip, p: SimPickup, ms: Array, reach: float, room: int, capt
 ## A pickup slid into an intake: its momentum goes into the ship and its load aboard.
 func _swallow(s: SimShip, p: SimPickup, mouth: Vector2, rel: Vector2, room: int, captain: bool, salvage_perk: bool) -> bool:
 	var ms_ := ship_mass(s)
+	if p.kind == "part":
+		var mp := pickup_mass(p)
+		s.vel += rel * mp / (ms_ + mp)
+		p.alive = false
+		s.salvage.append(p.part)
+		events.append({"t": "pickup", "player": s.owner, "ship": s.id, "pos": p.pos, "at": mouth, "id": p.id,
+			"speed": rel.length(), "mass": mp, "value": 0, "part": p.part})
+		return true
 	var got: int = mini(p.value, room)
 	var mc := pickup_mass(p) * float(got) / float(maxi(p.value, 1))
 	s.vel += rel * mc / (ms_ + mc)
@@ -1667,7 +1935,7 @@ func _swallow(s: SimShip, p: SimPickup, mouth: Vector2, rel: Vector2, room: int,
 	var base := {"ship": s.id, "pos": p.pos, "at": mouth, "id": p.id, "speed": rel.length(), "mass": mc}
 	if not captain:
 		# A scavenger's: stolen, and back out when it is shot.
-		s.scrap = mini(s.scrap + got, int(s.stats.get("hold", 0)))
+		s.scrap = mini(s.scrap + got, int(s.stats.get("hold", 0)) - s.salvage.size() * PART_SPACE)
 		base.merge({"t": "stolen", "value": got})
 		events.append(base)
 		return true
@@ -1675,7 +1943,7 @@ func _swallow(s: SimShip, p: SimPickup, mouth: Vector2, rel: Vector2, room: int,
 	var gain := got
 	if salvage_perk and not p.lost:
 		gain = int(round(float(got) * SimPerks.SALVAGE))
-	s.scrap = mini(s.scrap + gain, int(s.stats.get("hold", 0)))
+	s.scrap = mini(s.scrap + gain, int(s.stats.get("hold", 0)) - s.salvage.size() * PART_SPACE)
 	if not p.lost:
 		totals.scrap += gain
 	base.merge({"t": "pickup", "player": s.owner, "value": gain})
@@ -1703,7 +1971,7 @@ func _bounce_off_hull(s: SimShip, p: SimPickup) -> bool:
 	if vn < 0.0:
 		dv += -n * vn * (1.0 + SCRAP_BOUNCE) - (rel - n * vn) * 0.2
 	p.vel += dv
-	var mc := chunk_mass(p.value)
+	var mc := pickup_mass(p)
 	s.vel -= dv * mc / (ship_mass(s) + mc)
 	var speed := absf(vn)
 	if vn < -40.0:
@@ -1711,9 +1979,30 @@ func _bounce_off_hull(s: SimShip, p: SimPickup) -> bool:
 	return true
 
 
+## A part from a ship's hold, loose in space again (lost: a fallen captain's, kept longer).
+func _drop_part(s: SimShip, id: String, lost: bool) -> void:
+	var p := SimPickup.new()
+	p.id = next_id
+	next_id += 1
+	p.kind = "part"
+	p.part = id
+	p.pos = s.pos + VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28)) * rng.range_f(0.0, s.radius * 0.6)
+	p.vel = s.vel + (p.pos - s.pos) * 0.4
+	p.ttl = LOST_CARGO_TIME if lost else PART_TTL
+	p.lost = lost
+	pickups.append(p)
+
+
 ## Whatever no longer fits after a hold is shot away spills out into space.
 func _spill_cargo(s: SimShip) -> void:
-	var over := s.scrap - int(s.stats.get("hold", 0))
+	var over := hold_used(s) - int(s.stats.get("hold", 0))
+	if over <= 0:
+		return
+	# Whole parts go first: they take the most room.
+	while over > 0 and not s.salvage.is_empty():
+		_drop_part(s, s.salvage.pop_back(), true)
+		over -= PART_SPACE
+	over = mini(maxi(over, 0), s.scrap)
 	if over <= 0:
 		return
 	s.scrap -= over
@@ -2440,7 +2729,7 @@ func profile() -> Dictionary:
 		"aces_dead": aces_dead.duplicate(), "contract": contract.duplicate(), "contracts_done": contracts_done,
 		"contract_skips": contract_skips, "forts_dead": forts_dead.duplicate(), "mined": _mined_left(), "license": license,
 		"upgrades": upgrades.duplicate(), "wings": wings, "perks": perks.duplicate(), "perk_offer": perk_offer.duplicate(), "perk_credits": perk_credits,
-		"lost": lost, "credits": credits}
+		"lost": lost, "credits": credits, "stock": stock.duplicate()}
 
 
 func load_profile(p: Dictionary) -> void:
@@ -2450,6 +2739,12 @@ func load_profile(p: Dictionary) -> void:
 	for id in u:
 		if Parts.DEFS.has(str(id)) and not (str(id) in unlocks):
 			unlocks.append(str(id))
+	stock.clear()
+	var st = p.get("stock", {})
+	if st is Dictionary:
+		for id in st:
+			if Parts.DEFS.has(str(id)) and int(st[id]) > 0:
+				stock[str(id)] = int(st[id])
 	boss_defeated = bool(p.get("boss_defeated", false))
 	boss_level = int(p.get("boss_level", 1 if boss_defeated else 0))
 	if p.has("boss_x"):
