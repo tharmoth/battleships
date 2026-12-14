@@ -34,12 +34,18 @@ var touch := false
 var classic := true
 ## Radio chatter, bottom left: [callsign, text, colour, age in seconds].
 var comms: Array = []
+## A room's name across the middle of the screen as you arrive: [title, line, age].
+var _banner: Array = []
 
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func banner(title: String, line: String) -> void:
+	_banner = [title, line, 0.0]
 
 
 func message(text: String, col := Color(0.88, 0.86, 0.8), life := 4.0) -> void:
@@ -80,6 +86,10 @@ func _process_body(delta: float) -> void:
 			_left_ring = true
 		dock_worth = (_left_ring or ds.scrap > 0 or ds.tow >= 0 or not ds.salvage.is_empty()) and not (world.arena and SimArena.left(world) > 0)
 	goal_flash -= delta
+	if not _banner.is_empty():
+		_banner[2] += delta
+		if _banner[2] > 6.0:
+			_banner = []
 	hurt = maxf(0.0, hurt - delta * 2.5)
 	for pg in pings:
 		pg[3] -= delta
@@ -198,7 +208,10 @@ func _paint() -> void:
 	var loc := "%.1f km from home   ·   Danger: %s" % [pos.length() / 1000.0, dname]
 	if world.rooms_on:
 		var rr := SimRooms.room_of(pos)
-		loc = "%s   ·   %s   ·   Danger: %s" % [SimRooms.name(world.seed_value, rr), SimRooms.THEMES[SimRooms.theme(world, rr)].name, dname]
+		if rr == SimRooms.HOME:
+			loc = "Home   ·   Danger: %s" % dname
+		else:
+			loc = "%s   ·   %s   ·   Danger: %s" % [SimRooms.name(world.seed_value, rr), SimRooms.THEMES[SimRooms.theme(world, rr)].name, dname]
 	if world.arena:
 		loc = "Arena   ·   wave %d" % world.wave
 		tier = SimArena.tier(maxi(world.wave, 1))
@@ -277,6 +290,13 @@ func _paint() -> void:
 	if autopilot != "":
 		_center_text(size.y - 62, autopilot, 14, Color(0.6, 1.0, 0.75, 0.6 + 0.25 * sin(Time.get_ticks_msec() * 0.004)))
 	_draw_comms(size)
+	if not _banner.is_empty() and s != null:
+		var age: float = _banner[2]
+		var alpha := clampf(age * 2.5, 0.0, 1.0) * clampf((6.0 - age) / 1.2, 0.0, 1.0)
+		var by := size.y * 0.24
+		draw_rect(Rect2(0, by - 34, size.x, 62), Color(0.0, 0.02, 0.04, 0.45 * alpha))
+		_center_text(by, str(_banner[0]).to_upper(), 24, Color(0.75, 0.95, 1.0, alpha))
+		_center_text(by + 22, str(_banner[1]), 14, Color(0.75, 0.85, 0.9, 0.85 * alpha))
 	if victory_time >= 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.1, 0.08, 0, 0.3))
 		_center_text(size.y * 0.35, SimWorld.boss_name(world.boss_level - 1).to_upper() + " DESTROYED", 46, Color(1.0, 0.85, 0.35))
@@ -415,8 +435,11 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 			var d := Vector2.from_angle(s.vel.angle() + PI * 0.5 * (k - 1))
 			draw_line(pv + d * 5.0, pv + d * 9.0, col, 1.5)
 		draw_string(font, pv + Vector2(10, 4), "%d m/s" % int(spd), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(col, col.a * 0.8))
-	_edge_marker(Vector2.ZERO, size, Color(0.45, 0.92, 0.86, 0.85), "HOME %.1fkm" % (s.pos.length() / 1000.0))
-	if not world.boss_defeated:
+	if world.rooms_on:
+		_draw_room_markers(s, size)
+	else:
+		_edge_marker(Vector2.ZERO, size, Color(0.45, 0.92, 0.86, 0.85), "HOME %.1fkm" % (s.pos.length() / 1000.0))
+	if not world.boss_defeated and not world.rooms_on:
 		var d := (world.boss_pos - s.pos).length()
 		_edge_marker(world.boss_pos, size, Color(1.0, 0.55, 0.2, 0.7), "??? %.1fkm" % (d / 1000.0))
 	for p in world.pickups:
@@ -438,14 +461,16 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 			map.waypoint = Vector2.INF
 			message("Waypoint reached.", Color(0.6, 1.0, 0.6), 2.0)
 		else:
-			_edge_marker(map.waypoint, size, Color(0.6, 1.0, 0.6, 0.9), "WAYPOINT %.1fkm" % (wd / 1000.0))
+			var wr := _route(s, map.waypoint)
+			_edge_marker(wr[0], size, Color(0.6, 1.0, 0.6, 0.9), "WAYPOINT %s" % wr[1])
 			var wsp := _to_screen(map.waypoint)
 			if Rect2(Vector2.ZERO, size).has_point(wsp):
 				draw_arc(wsp, 14.0, 0.0, TAU, 20, Color(0.6, 1.0, 0.6, 0.7), 2.0)
 	var c: Dictionary = world.contract
 	if (c.get("kind", "") == "beacon" or c.get("kind", "") == "escort") and int(c.have) < int(c.need):
 		var bp := Vector2(float(c.x), float(c.y))
-		_edge_marker(bp, size, Color(0.62, 0.78, 0.8, 0.9), "%s %.1fkm" % ["BEACON" if c.kind == "beacon" else "JUMP POINT", (bp - s.pos).length() / 1000.0])
+		var br := _route(s, bp)
+		_edge_marker(br[0], size, Color(0.62, 0.78, 0.8, 0.9), "%s %s" % ["BEACON" if c.kind == "beacon" else "JUMP POINT", br[1]])
 	var esc := world.get_ship(int(world.escort.get("civ", -1)))
 	if esc != null:
 		_edge_marker(esc.pos, size, ShipArt.CIVILIAN_TINT, "ESCORT %.1fkm" % ((esc.pos - s.pos).length() / 1000.0))
@@ -488,6 +513,37 @@ func _draw_markers(s: SimShip, size: Vector2) -> void:
 		var civ := world.get_ship(int(world.distress.civ))
 		if civ != null:
 			_edge_marker(civ.pos, size, ShipArt.CIVILIAN_TINT, "MAYDAY %.1fkm" % ((civ.pos - s.pos).length() / 1000.0))
+
+
+## Where to point for a place, and how far it is: straight at it in this room, else at
+## the gate on the way, counted in gates.
+func _route(s: SimShip, goal: Vector2) -> Array:
+	if not world.rooms_on:
+		return [goal, "%.1fkm" % ((goal - s.pos).length() / 1000.0)]
+	var a := SimRooms.room_of(s.pos)
+	var b := SimRooms.room_of(goal)
+	if a == b:
+		return [goal, "%.1fkm" % ((goal - s.pos).length() / 1000.0)]
+	var n := SimRooms.hops(world, a, b)
+	return [SimRooms.nav_point(world, s.pos, goal), "%d gate%s" % [n, "" if n == 1 else "s"]]
+
+
+## In rooms: home (by way of the gates), the Dreadnought once charted, and this room's
+## gates when they are off screen.
+func _draw_room_markers(s: SimShip, size: Vector2) -> void:
+	var here := SimRooms.room_of(s.pos)
+	var hr := _route(s, Vector2.ZERO)
+	_edge_marker(hr[0], size, Color(0.45, 0.92, 0.86, 0.85), "HOME %s" % hr[1])
+	if not world.boss_defeated and SimRooms.charted(world, world.boss_room) >= 0:
+		var br := _route(s, world.boss_pos)
+		_edge_marker(br[0], size, Color(1.0, 0.55, 0.2, 0.7), "DREADNOUGHT %s" % br[1])
+	var home_next := SimRooms.next_hop(world, here, SimRooms.HOME)
+	for b in SimRooms.links(world.seed_value, here):
+		if b == home_next:
+			continue
+		var g := SimRooms.gate_pos(here, b)
+		var known := SimRooms.charted(world, b) >= 1
+		_edge_marker(g, size, Color(0.6, 0.85, 1.0, 0.55), ("GATE · " + SimRooms.name(world.seed_value, b)) if known else "GATE · ?")
 
 
 func _draw_radar(s: SimShip, size: Vector2) -> void:

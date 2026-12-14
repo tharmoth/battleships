@@ -28,6 +28,10 @@ func _gui_input(e: InputEvent) -> void:
 		return
 	if mb.button_index == MOUSE_BUTTON_LEFT:
 		waypoint = (mb.position - _c) / _k
+		if world != null and world.rooms_on:
+			# A room on the chart: head for its middle.
+			var r := SimRooms.room_of(waypoint)
+			waypoint = SimRooms.center(r) if SimRooms.charted(world, r) >= 0 else Vector2.INF
 		accept_event()
 	elif mb.button_index == MOUSE_BUTTON_RIGHT:
 		waypoint = Vector2.INF
@@ -40,6 +44,38 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
+## The rooms on the chart, at true scale: bubbles, the gates between them, names.
+func _draw_rooms(c: Vector2, k: float) -> void:
+	var here := SimRooms.room_of(world.player_ship(me).pos) if world.player_ship(me) != null else SimRooms.HOME
+	# Gate lines first, under the bubbles: from every room whose gates you have seen.
+	for key in world.charted:
+		var r := SimRooms.from_key(str(key))
+		if int(world.charted[key]) < 2:
+			continue
+		for b in SimRooms.links(world.seed_value, r):
+			var a := c + SimRooms.gate_pos(r, b) * k
+			var z := c + SimRooms.gate_pos(b, r) * k
+			draw_line(a, z, Color(0.6, 0.85, 1.0, 0.45), 2.0)
+	for key in world.charted:
+		var r := SimRooms.from_key(str(key))
+		var lvl := int(world.charted[key])
+		var rc := c + SimRooms.center(r) * k
+		var rad := SimRooms.radius(r) * k
+		var tier := SimRooms.room_tier(r, SimRooms.center(r))
+		var col := Color(0.45, 0.92, 0.86).lerp(Color(1.0, 0.35, 0.25), clampf(tier / 6.0, 0.0, 1.0))
+		if lvl <= 0:
+			draw_arc(rc, rad, 0.0, TAU, 32, Color(0.6, 0.6, 0.65, 0.4), 1.0)
+			draw_string(font, rc + Vector2(-20, 5), "?", HORIZONTAL_ALIGNMENT_CENTER, 40, 14, Color(0.7, 0.7, 0.75, 0.6))
+			continue
+		draw_circle(rc, rad, Color(col, 0.10 if lvl >= 2 else 0.04))
+		draw_arc(rc, rad, 0.0, TAU, 40, Color(col, 0.75 if r == here else 0.45), 2.5 if r == here else 1.5)
+		var nm := SimRooms.name(world.seed_value, r)
+		var dn: String = DANGER[mini(int(tier), DANGER.size() - 1)]
+		var th: String = SimRooms.THEMES[SimRooms.theme(world, r)].name
+		draw_string(font, rc + Vector2(-80, -rad - 16), nm + ("  ✓" if lvl >= 3 else ""), HORIZONTAL_ALIGNMENT_CENTER, 160, 12, Color(col, 0.9))
+		draw_string(font, rc + Vector2(-80, -rad - 4), "%s · %s" % [dn, th], HORIZONTAL_ALIGNMENT_CENTER, 160, 10, Color(col, 0.65))
+
+
 func _draw() -> void:
 	if world == null:
 		return
@@ -49,6 +85,10 @@ func _draw() -> void:
 	var you := s.pos if s != null else Vector2.ZERO
 	# Fit home, the boss and everything explored.
 	var reach := maxf(world.boss_pos.length() + 1500.0, you.length() + 1500.0)
+	if world.rooms_on:
+		reach = you.length() + SimRooms.SPACING
+		for key in world.charted:
+			reach = maxf(reach, SimRooms.center(SimRooms.from_key(str(key))).length() + SimRooms.SPACING * 0.6)
 	if world.arena:
 		reach = you.length() + 2500.0
 		for e in world.ships:
@@ -58,8 +98,10 @@ func _draw() -> void:
 	var k := (minf(size.x, size.y) * 0.5 - 50.0) / reach
 	_c = c
 	_k = k
+	if world.rooms_on:
+		_draw_rooms(c, k)
 	# Visited sectors.
-	for sc in world.sectors:
+	for sc in (world.sectors if not world.rooms_on else {}):
 		var r := Rect2((Vector2(sc) * SimWorld.SECTOR) * k + c, Vector2.ONE * SimWorld.SECTOR * k)
 		var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR
 		if center.length() < SimWorld.SAFE_RADIUS + 600.0:
@@ -79,7 +121,7 @@ func _draw() -> void:
 				zz.append(r.position + Vector2(r.size.x * j / 6.0, r.size.y * (0.35 if j % 2 == 0 else 0.65)))
 			draw_polyline(zz, Color(0.55, 0.7, 1.0, 0.45), 1.0)
 	# Danger bands.
-	for i in DANGER.size():
+	for i in (DANGER.size() if not world.rooms_on else 0):
 		var rr := (SimWorld.SAFE_RADIUS + i * SimWorld.TIER_DIST) * k
 		var dc := Color(0.6, 1.0, 0.8).lerp(Color(1.0, 0.35, 0.3), clampf(i / 5.0, 0.0, 1.0))
 		draw_arc(c, rr, 0.0, TAU, 96, Color(dc, 0.25), 1.0, true)
@@ -100,8 +142,10 @@ func _draw() -> void:
 			draw_circle(c + p.pos * k, 3.5, Color(1.0, 0.85, 0.35))
 		if p.kind == "blueprint":
 			draw_rect(Rect2(c + p.pos * k - Vector2(3, 3), Vector2(6, 6)), Color(0.45, 0.92, 0.86))
-	# Wanted aces' lairs.
+	# Wanted aces' lairs (in rooms, once their room is scouted).
 	for i in (0 if world.arena else world.ace_pos.size()):
+		if world.rooms_on and SimRooms.charted(world, world.ace_rooms[i]) < 1:
+			continue
 		var ap: Vector2 = c + world.ace_pos[i] * k
 		var nm: String = SimWorld.ACES[i].name
 		if i in world.aces_dead:
@@ -116,7 +160,7 @@ func _draw() -> void:
 			draw_colored_polygon(star, Color(1.0, 0.82, 0.3))
 			draw_string(font, ap + Vector2(10, 4), "WANTED: " + nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.82, 0.3))
 	# Outposts in explored space.
-	for sc in world.sectors:
+	for sc in (world.sectors if not world.rooms_on else {}):
 		if world.has_graveyard(sc):
 			var gp: Vector2 = c + (Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR * k
 			draw_line(gp + Vector2(-4, -4), gp + Vector2(4, 4), Color(0.7, 0.7, 0.75, 0.9), 2.0)
@@ -156,7 +200,7 @@ func _draw() -> void:
 		draw_string(font, jp + Vector2(9, 4), "Survey beacon (job)" if jc.kind == "beacon" else "Jump point (escort job)", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.62, 0.78, 0.8))
 	# The Dreadnought.
 	var bp := c + world.boss_pos * k
-	if world.arena:
+	if world.arena or (world.rooms_on and SimRooms.charted(world, world.boss_room) < 1):
 		pass
 	elif world.boss_defeated:
 		draw_arc(bp, 7.0, 0.0, TAU, 16, Color(0.6, 0.6, 0.6), 1.5)
@@ -199,4 +243,10 @@ func _draw() -> void:
 		draw_rect(Rect2(x, y - 10, 12, 12), Color(fd.tint, 0.6))
 		draw_string(font, Vector2(x + 18, y), fd.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(fd.tint, 0.9))
 		x += 120.0
-	draw_string(font, Vector2(x, y), "Shaded squares: space you have explored (hatched: nebula, zigzag: ion storm)", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTheme.MUTED)
+	var legend := "Shaded squares: space you have explored (hatched: nebula, zigzag: ion storm)"
+	if world.rooms_on:
+		legend = "Rooms you have charted, linked by their gates. ?: seen through a gate. ✓: swept clean. Click a room to set a waypoint."
+		var deep := SimRooms.ring(world.boss_room)
+		if SimRooms.charted(world, world.boss_room) < 1 and not world.boss_defeated:
+			draw_string(font, Vector2(24, 116), "The Dreadnought is said to lie %d gates out." % deep, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.55, 0.2, 0.85))
+	draw_string(font, Vector2(x, y), legend, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTheme.MUTED)

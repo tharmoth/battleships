@@ -601,7 +601,7 @@ func _rec_begin(world_seed: int, prof: Dictionary, resume: bool) -> void:
 	rec = {}
 	if world.arena or net != null:
 		return
-	rec = {"seed": world_seed, "profile": prof.duplicate(true), "resume": resume, "difficulty": world.difficulty, "start_tick": world.tick,
+	rec = {"seed": world_seed, "profile": prof.duplicate(true), "resume": resume, "difficulty": world.difficulty, "start_tick": world.tick, "rooms": world.rooms_on,
 		"window": [get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y], "ticks": PackedStringArray()}
 	_rec_enc = {}
 	_rec_zoom = -1.0
@@ -757,6 +757,8 @@ func _replay_setup(path: String) -> bool:
 	var resume := bool(r.get("resume", not prof.is_empty()))
 	if resume:
 		world.load_profile(prof)
+	if bool(r.get("rooms", false)):
+		world.use_rooms(prof)
 	world.difficulty = int(r.get("difficulty", 1))
 	net = null
 	_enter_game(prof, resume)
@@ -776,12 +778,13 @@ const FRAME_CHECKS := {
 	"home": {"pos": Vector2(0, 700), "far": false, "big": false},
 	"home_far": {"pos": Vector2(0, 700), "far": true, "big": false},
 	# High danger (tier 3) in a late-game ship, at the usual zoom and zoomed right out.
-	"high": {"pos": Vector2(0, -6100), "far": false, "big": true},
-	"high_far": {"pos": Vector2(0, -6100), "far": true, "big": true},
+	# (In rooms, the middle of a room that deep.)
+	"high": {"pos": Vector2(0, -6100), "room": Vector2i(1, -3), "far": false, "big": true},
+	"high_far": {"pos": Vector2(0, -6100), "room": Vector2i(1, -3), "far": true, "big": true},
 	# Severe (tier 4), zoomed out.
-	"severe_far": {"pos": Vector2(4400, -6200), "far": true, "big": true},
+	"severe_far": {"pos": Vector2(4400, -6200), "room": Vector2i(2, -3), "far": true, "big": true},
 	# A gunship with one of every weapon against a few raiders: to see the guns.
-	"guns": {"pos": Vector2(0, -6100), "far": false, "big": true, "ship": "guns"},
+	"guns": {"pos": Vector2(0, -6100), "room": Vector2i(1, -3), "far": false, "big": true, "ship": "guns"},
 }
 const FC_GUNS := [
 	"...WJKW...",
@@ -851,12 +854,14 @@ func _frame_check_tick() -> void:
 	if fc_n < 0:
 		# Launched: off to the scene, and start counting.
 		s.pos = sc.pos
+		if world.rooms_on and sc.has("room"):
+			s.pos = SimRooms.center(sc.room) + Vector2(0, 300)
 		fc_n = 0
 		Probe.on = true
 		if sc.get("ship", "") == "guns":
 			var k := 0
 			for fac in ["corsairs", "bastion", "scrappers"]:
-				var at: Vector2 = sc.pos + VMath.rotate(Vector2(0, -1), -0.9 + 0.9 * k) * (560.0 + 90.0 * k)
+				var at: Vector2 = s.pos + VMath.rotate(Vector2(0, -1), -0.9 + 0.9 * k) * (560.0 + 90.0 * k)
 				var e := world._spawn_enemy(EnemyDesigner.build(world.rng, 240, 2.4, "raider", fac), at, "raider", 2.4, Vector2i(999, 999))
 				e.faction = fac
 				e.ai["target"] = s.id
@@ -1249,8 +1254,14 @@ func _autopilot(inp: Dictionary) -> void:
 		elif (auto_target - s.pos).length() > 400.0:
 			_stop_autopilot("Waypoint cleared. You have the helm.")
 			return
-	var off := auto_target - s.pos
-	var dist := off.length()
+	# In rooms the way runs through gates: steer for the next one, and count the
+	# rest of the trip as a few km a gate.
+	var steer := SimRooms.nav_point(world, s.pos, auto_target)
+	var via_gate := steer != auto_target
+	var hops := SimRooms.hops(world, SimRooms.room_of(s.pos), SimRooms.room_of(auto_target)) if via_gate else 0
+	var off := steer - s.pos
+	var leg := off.length()
+	var dist := leg + float(maxi(hops, 0)) * 4000.0
 	# Timed in sim ticks, so a fast display or a long pause can't trip it.
 	if dist < auto_best - 50.0:
 		auto_best = dist
@@ -1275,15 +1286,19 @@ func _autopilot(inp: Dictionary) -> void:
 	if s.fuel > 0.0:
 		cruise = minf(cruise, maxf(SimWorld.dv_left(s) * 0.3, 60.0))
 	var speed := minf(cruise, sqrt(2.0 * acc * 0.45 * maxf(dist - 60.0, 0.0)))
+	if via_gate:
+		# Through the gate at a fair clip: there's no stopping at it.
+		speed = minf(cruise, maxf(sqrt(2.0 * acc * 0.45 * maxf(leg - 60.0, 0.0)), 220.0))
 	# The stick asks for a velocity and the ship burns to match it (killing drift on
 	# the way); the smallest it can ask for is a crawl toward the target.
 	var top := maxf(float(st.get("top_speed", 400.0)), 50.0)
-	var dir := world.steer_around_rocks(s.pos, s.radius, off / maxf(dist, 1.0))
+	var dir := world.steer_around_rocks(s.pos, s.radius, off / maxf(leg, 1.0))
 	inp["move"] = dir * clampf(speed / top, 0.12, 1.0)
 	inp.erase("thrust")
 	inp.erase("turn")
-	inp["boost"] = bool(inp.get("boost", false)) or (dist > 2500.0 and s.energy > float(st.get("cap", 30.0)) * 0.6 and s.f.dot(dir) > 0.95)
-	hud.autopilot = "AUTOPILOT  ·  %s %.1f km  ·  move to take the helm" % ["HOME" if auto_home else "WAYPOINT", dist / 1000.0]
+	inp["boost"] = bool(inp.get("boost", false)) or (leg > 2500.0 and s.energy > float(st.get("cap", 30.0)) * 0.6 and s.f.dot(dir) > 0.95)
+	var how_far := "%.1f km" % (dist / 1000.0) if not via_gate else "%d gate%s" % [hops, "" if hops == 1 else "s"]
+	hud.autopilot = "AUTOPILOT  ·  %s %s  ·  move to take the helm" % ["HOME" if auto_home else "WAYPOINT", how_far]
 
 
 func _on_touch_button(id: String) -> void:
@@ -1444,6 +1459,8 @@ func _start(resume: bool) -> void:
 	me = world.add_player("Captain")
 	if resume:
 		world.load_profile(prof)
+	if not "--open-space" in OS.get_cmdline_user_args():
+		world.use_rooms(prof)
 	world.difficulty = difficulty
 	_rec_begin(world_seed, prof, resume)
 	net = null
@@ -1561,7 +1578,10 @@ func _enter_game(prof: Dictionary, resume: bool) -> void:
 
 
 func _on_launch(design: Dictionary) -> void:
-	pending_actions.append({"type": "launch", "player": me, "design": ShipDesign.to_array(design)})
+	var act := {"type": "launch", "player": me, "design": ShipDesign.to_array(design)}
+	if shipyard.launch_room != "":
+		act["room"] = shipyard.launch_room
+	pending_actions.append(act)
 
 
 func _open_pause() -> void:
@@ -2017,6 +2037,24 @@ func _handle_events(events: Array) -> void:
 				sfx.play("blueprint", -8.0, 1.0)
 			"raid_gone":
 				hud.message("The raiders have pulled out. No bounty this time.", UiTheme.MUTED, 5.0)
+			"gate":
+				if int(e.get("player", -1)) == me:
+					sfx.play("blueprint", -14.0, 1.6, 1.0)
+			"room":
+				if int(e.player) == me and world.rooms_on:
+					var rr := SimRooms.from_key(str(e.room))
+					var th: Dictionary = SimRooms.THEMES[SimRooms.theme(world, rr)]
+					var dn: String = SimWorld.DANGER[mini(int(SimRooms.room_tier(rr, SimRooms.center(rr))), SimWorld.DANGER.size() - 1)]
+					var gates := SimRooms.links(world.seed_value, rr).size()
+					var head := "%s  ·  %s  ·  Danger: %s" % [SimRooms.name(world.seed_value, rr), th.name, dn]
+					if rr == SimRooms.HOME:
+						head = "Home  ·  Kestrel-9's bubble"
+					hud.banner(head, "%s  %d gate%s out.%s" % [th.blurb, gates, "" if gates == 1 else "s",
+						"  Charted: you can launch straight here from the shipyard." if bool(e.first) and rr != SimRooms.HOME else ""])
+			"room_clear":
+				if int(e.player) == me:
+					hud.message("ROOM CLEAR. A cache breaks loose (%d scrap), and the chart shows where every gate here leads." % int(e.worth), UiTheme.GOLD, 6.0)
+					sfx.play("blueprint", -6.0, 1.2)
 			"dock_refused":
 				if int(e.player) == me and Time.get_ticks_msec() - refused_ms > 4000:
 					refused_ms = Time.get_ticks_msec()
@@ -2154,7 +2192,10 @@ func _handle_events(events: Array) -> void:
 				sfx.play("blueprint", -4.0, 0.8)
 				_save()
 			"boss_return":
-				hud.message("A %s has jumped in, %.0f km out. Its escorts are hungry." % [SimWorld.boss_name(int(e.level)), e.pos.length() / 1000.0], Color(1.0, 0.55, 0.2), 8.0)
+				if world.rooms_on:
+					hud.message("A %s has jumped in, %d gates out. Its escorts are hungry." % [SimWorld.boss_name(int(e.level)), SimRooms.ring(world.boss_room)], Color(1.0, 0.55, 0.2), 8.0)
+				else:
+					hud.message("A %s has jumped in, %.0f km out. Its escorts are hungry." % [SimWorld.boss_name(int(e.level)), e.pos.length() / 1000.0], Color(1.0, 0.55, 0.2), 8.0)
 				sfx.play("alarm", -8.0, 0.8, 1.0)
 				_save()
 			"victory":

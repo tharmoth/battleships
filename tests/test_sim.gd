@@ -2974,3 +2974,187 @@ func test_new_parts_have_glyphs() -> void:
 		have[EnemyDesigner.GLYPHS[ch]] = true
 	for id in Parts.ORDER:
 		check(have.has(id), "%s has a code letter" % id)
+
+
+# ---------------------------------------------------------------- rooms and gates
+
+func _rooms_world(seed_v := 5) -> SimWorld:
+	var w := SimWorld.new(seed_v)
+	w.add_player("A")
+	w.use_rooms()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	return w
+
+
+func test_every_room_is_as_many_gates_from_home_as_its_ring() -> void:
+	var w := SimWorld.new(3)
+	w.use_rooms()
+	var bad := 0
+	for r in SimRooms.all_rooms():
+		if SimRooms.hops(w, r, SimRooms.HOME) != SimRooms.ring(r):
+			bad += 1
+		for n in SimRooms.links(w.seed_value, r):
+			check(SimRooms.linked(w.seed_value, n, r), "gates work both ways")
+	check(bad == 0, "every room reaches home in ring-many gates (%d don't)" % bad)
+	check(SimRooms.links(w.seed_value, SimRooms.HOME).size() == 4, "home has a gate on every side")
+	# Bubbles never touch.
+	for r in SimRooms.all_rooms():
+		for d in [Vector2i(1, 0), Vector2i(0, 1)]:
+			check(SimRooms.radius(r) + SimRooms.radius(r + d) + 800.0 < SimRooms.SPACING, "a gap of void between rooms")
+
+
+func test_rooms_get_more_dangerous_ring_by_ring() -> void:
+	for k in range(1, SimRooms.MAX_RING + 1):
+		for r in SimRooms.ring_rooms(k):
+			var t := SimRooms.room_tier(r)
+			check(t >= float(k - 1) and t < float(k), "ring %d room within its band (%.2f)" % [k, t])
+	check(SimRooms.tier(Vector2(0, -500)) == 0.0, "home is safe near the station")
+	var w := SimWorld.new(1)
+	w.use_rooms()
+	check(w.danger_at(SimRooms.center(Vector2i(0, 3))) > 2.0, "the world's danger follows the rooms")
+
+
+func test_a_rooms_wall_throws_a_ship_back() -> void:
+	var w := _rooms_world()
+	var s := w.player_ship(0)
+	s.pos = Vector2(SimRooms.HOME_RADIUS + 50.0, 0)
+	s.vel = Vector2(300, 0)
+	w.step([{}], [])
+	check(s.pos.length() <= SimRooms.HOME_RADIUS, "back inside the wall")
+	check(s.vel.x < 0.0, "bounced back in")
+
+
+func test_a_gate_carries_a_captain_and_their_tow_to_the_next_room() -> void:
+	var w := _rooms_world()
+	var s := w.player_ship(0)
+	var b: Vector2i = SimRooms.links(w.seed_value, SimRooms.HOME)[0]
+	s.pos = SimRooms.gate_pos(SimRooms.HOME, b) - Vector2(b) * 30.0
+	var wreck := w._spawn_ship(EnemyDesigner.from_rows(["H", "B"]), s.pos - Vector2(b) * 110.0, Vector2(0, -1), 1, "wreck")
+	s.tow = wreck.id
+	s.vel = Vector2(b) * 120.0
+	var jumped := false
+	for i in 3:
+		w.step([{}], [])
+		for e in w.events:
+			if e.t == "gate":
+				jumped = true
+	check(jumped, "a gate event")
+	check(SimRooms.room_of(s.pos) == b, "the captain is in the next room")
+	check(SimRooms.room_of(wreck.pos) == b, "the tow came too")
+	check(SimRooms.charted(w, b) >= 2, "the room is charted")
+	check(s.vel.length() <= SimRooms.EXIT_SPEED, "out of the gate no faster than the cap")
+	# Straight back is blocked for a moment (no ping-pong).
+	s.pos = SimRooms.gate_pos(b, SimRooms.HOME)
+	w.step([{}], [])
+	check(SimRooms.room_of(s.pos) == b, "no jump while the gate cools")
+
+
+func test_raiders_only_go_for_captains_in_their_own_room() -> void:
+	var w := _rooms_world()
+	var s := w.player_ship(0)
+	var b: Vector2i = SimRooms.links(w.seed_value, SimRooms.HOME)[0]
+	# A raider just across the void from the captain: close, but another room.
+	s.pos = SimRooms.gate_pos(SimRooms.HOME, b) - Vector2(b) * 400.0
+	var at := SimRooms.center(b) - Vector2(b) * (SimRooms.radius(b) - 200.0)
+	var e := w._spawn_enemy(EnemyDesigner.build(w.rng, 80, 1.0, "raider"), at, "raider", 1.0, Vector2i(999, 999))
+	for i in 60:
+		s.pos = SimRooms.gate_pos(SimRooms.HOME, b) - Vector2(b) * 400.0
+		w.step([{}], [])
+	check(int(e.ai.get("target", -1)) != s.id, "no target through the wall")
+
+
+func test_deep_launch_goes_to_a_charted_room_for_a_fee() -> void:
+	var w := SimWorld.new(5)
+	w.add_player("A")
+	w.use_rooms()
+	var r: Vector2i = SimRooms.ring_rooms(2)[0]
+	w.bank = 1000
+	w.step([], [{"type": "launch", "player": 0, "design": [], "room": SimRooms.key(r)}])
+	check(w.player_ship(0) == null, "an uncharted room can't be launched to")
+	SimRooms.chart(w, r, 2)
+	w.step([], [{"type": "launch", "player": 0, "design": [], "room": SimRooms.key(r)}])
+	var s := w.player_ship(0)
+	check(s != null, "launched")
+	check(SimRooms.room_of(s.pos) == r, "out in the charted room")
+	check(w.bank == 1000 - SimRooms.launch_fee(r), "the fee is paid (%d)" % w.bank)
+	check(SimRooms.launch_fee(r) > SimRooms.launch_fee(SimRooms.ring_rooms(1)[0]), "deeper costs more")
+
+
+func test_sweeping_a_room_drops_a_cache_and_scouts_its_gates() -> void:
+	var w := _rooms_world()
+	var s := w.player_ship(0)
+	var r: Vector2i = SimRooms.ring_rooms(2)[1]
+	s.pos = SimRooms.center(r)
+	s.vel = Vector2.ZERO
+	var cleared := false
+	for i in 400:
+		s.pos = SimRooms.center(r)
+		s.vel = Vector2.ZERO
+		s.cells[Vector2i.ZERO].hp = 999.0
+		# The crew sweeps the room: everything hostile in it dies.
+		if i == 100:
+			for o in w.ships:
+				if o.alive and o.team == 1 and SimRooms.room_of(o.pos) == r:
+					o.alive = false
+		w.step([{}], [])
+		for e in w.events:
+			if e.t == "room_clear":
+				cleared = true
+	var had := 0
+	check(SimRooms.charted(w, r) >= 2, "visited")
+	# Only rooms that held something can be swept.
+	if cleared:
+		check(SimRooms.charted(w, r) == 3, "cleared on the chart")
+		for n in SimRooms.links(w.seed_value, r):
+			check(SimRooms.charted(w, n) >= 1, "its gates are scouted")
+	else:
+		for o in w.ships:
+			if o.team == 1 and o.kind in ["raider", "hauler", "outpost", "scavenger"]:
+				had += 1
+		check(had == 0, "a room with raiders in it got swept")
+
+
+func test_rooms_and_the_chart_survive_a_save() -> void:
+	var w := _rooms_world(9)
+	var r: Vector2i = SimRooms.ring_rooms(3)[2]
+	SimRooms.chart(w, r, 3)
+	var prof := w.profile()
+	var w2 := SimWorld.new(9)
+	w2.add_player("A")
+	w2.load_profile(JSON.parse_string(JSON.stringify(prof)))
+	w2.use_rooms(prof)
+	check(w2.rooms_on, "rooms on")
+	check(SimRooms.charted(w2, r) == 3, "the chart kept")
+	check(w2.boss_room == w.boss_room, "the Dreadnought in the same room")
+	check(w2.ace_rooms == w.ace_rooms, "aces in the same rooms")
+
+
+func test_sectors_outside_the_bubbles_stay_empty() -> void:
+	var w := _rooms_world()
+	var s := w.player_ship(0)
+	var b: Vector2i = SimRooms.ring_rooms(2)[0]
+	s.pos = SimRooms.center(b)
+	for i in 120:
+		s.pos = SimRooms.center(b)
+		s.vel = Vector2.ZERO
+		w.step([{}], [])
+	for rk in w.rocks:
+		check(SimRooms.inside(rk.pos, rk.radius), "rock inside a bubble")
+	for o in w.ships:
+		check(SimRooms.inside(o.pos), "%s inside a bubble" % o.kind)
+
+
+func test_routes_go_gate_by_gate() -> void:
+	var w := SimWorld.new(2)
+	w.use_rooms()
+	var far: Vector2i = SimRooms.ring_rooms(3)[4]
+	var p := SimRooms.center(far)
+	var cur := SimRooms.HOME
+	var steps := 0
+	while cur != far and steps < 10:
+		var nx := SimRooms.next_hop(w, cur, far)
+		check(SimRooms.linked(w.seed_value, cur, nx), "each hop is a gate")
+		check(SimRooms.nav_point(w, SimRooms.center(cur), p) == SimRooms.gate_pos(cur, nx), "steer for that gate")
+		cur = nx
+		steps += 1
+	check(cur == far and steps == 3, "there in three gates")

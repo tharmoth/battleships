@@ -166,6 +166,16 @@ func on_events(events: Array) -> void:
 				if near:
 					fx.sparks(p, 3, Color(0.4, 0.7, 1.0))
 				flashes[e.ship] = 0.6
+			"gate":
+				# A warp: the gate flares where the ship went in and where it came out.
+				fx.ring(e.from, 20.0, 260.0, 0.6, Color(0.6, 0.95, 1.0, 0.8))
+				fx.ring(p, 260.0, 20.0, 0.5, Color(0.6, 0.95, 1.0, 0.8))
+				fx.sparks(p, 14, Color(0.7, 0.95, 1.0))
+				if my != null and e.ship == my.id:
+					shake = minf(1.0, shake + 0.25)
+					_rumble(0.3, 0.5, 0.25)
+			"room_clear":
+				fx.ring(p, 40.0, 900.0, 1.4, Color(1.0, 0.85, 0.4, 0.6))
 			"explode":
 				if near and e.get("debris", false):
 					var tint := ShipArt.team_tint(e.team, e.kind, e.owner, e.faction)
@@ -270,6 +280,8 @@ func _draw() -> void:
 
 func _draw_world() -> void:
 	var vis := _visible_rect()
+	if world.rooms_on and not skip.has("rooms"):
+		_draw_rooms(vis)
 	if not skip.has("station"):
 		_draw_station(vis)
 	_draw_beacon(vis)
@@ -346,6 +358,79 @@ func _draw_world() -> void:
 	if not skip.has("debris"):
 		_draw_debris(vis)
 	_draw_lock()
+
+
+## Room walls (a glowing membrane, the void beyond it veiled) and their warp gates.
+func _draw_rooms(vis: Rect2) -> void:
+	var S := SimRooms.SPACING
+	var x0 := int(floor((vis.position.x - SimRooms.HOME_RADIUS) / S + 0.5))
+	var x1 := int(floor((vis.end.x + SimRooms.HOME_RADIUS) / S + 0.5))
+	var y0 := int(floor((vis.position.y - SimRooms.HOME_RADIUS) / S + 0.5))
+	var y1 := int(floor((vis.end.y + SimRooms.HOME_RADIUS) / S + 0.5))
+	var px := 1.0 / maxf(camera.zoom.x, 0.05)
+	for ry in range(y0, y1 + 1):
+		for rx in range(x0, x1 + 1):
+			var r := Vector2i(rx, ry)
+			if not SimRooms.exists(r):
+				continue
+			var c := SimRooms.center(r)
+			var rad := SimRooms.radius(r)
+			if not vis.grow(rad + 500.0).has_point(c) and not Rect2(c - Vector2(rad, rad), Vector2(rad, rad) * 2.0).intersects(vis):
+				continue
+			var danger := clampf(SimRooms.room_tier(r, c) / 6.0, 0.0, 1.0)
+			var tint := Color(0.35, 0.85, 0.8).lerp(Color(1.0, 0.35, 0.25), danger)
+			# The void outside: a veil that deepens away from the wall.
+			for k in 4:
+				draw_arc(c, rad + 60.0 + 120.0 * k, 0.0, TAU, 128, Color(0.0, 0.0, 0.01, 0.7 - 0.15 * k), 122.0)
+			# The membrane: a bright skin that ripples, with a soft glow inside it.
+			for k in 5:
+				draw_arc(c, rad - 14.0 * k, 0.0, TAU, 160, Color(tint, 0.16 - 0.03 * k), 14.0)
+			var segs := 96
+			var pts := PackedVector2Array()
+			for i in segs + 1:
+				var a := TAU * i / segs
+				var wob := 6.0 * sin(a * 9.0 + t * 0.7 + float(rx * 3 + ry)) + 4.0 * sin(a * 23.0 - t * 1.1)
+				pts.append(c + Vector2(cos(a), sin(a)) * (rad + wob))
+			draw_polyline(pts, Color(tint, 0.75), maxf(3.0, 2.0 * px))
+			for b in SimRooms.links(world.seed_value, r):
+				_draw_gate(r, b, vis, px)
+
+
+## A warp gate: a slowly turning ring with a bright eye, and where it leads.
+func _draw_gate(a: Vector2i, b: Vector2i, vis: Rect2, px: float) -> void:
+	var g := SimRooms.gate_pos(a, b)
+	if not vis.grow(300.0).has_point(g):
+		return
+	var known := SimRooms.charted(world, b)
+	var danger := clampf(SimRooms.room_tier(b, SimRooms.center(b)) / 6.0, 0.0, 1.0)
+	var col := Color(0.45, 0.9, 1.0).lerp(Color(1.0, 0.45, 0.3), danger) if known >= 1 else Color(0.7, 0.72, 0.8)
+	var rr := SimRooms.GATE_RADIUS
+	backdrop_glow(g, rr * 2.2, Color(col, 0.25 + 0.08 * sin(t * 2.0)))
+	for k in 6:
+		var a0 := TAU * k / 6.0 + t * (0.6 if k % 2 == 0 else -0.4)
+		draw_arc(g, rr, a0, a0 + 0.7, 8, Color(col, 0.85), 4.0)
+	draw_arc(g, rr * 0.62, 0.0, TAU, 40, Color(col, 0.3 + 0.2 * sin(t * 3.0 + g.x)), 2.0)
+	var swirl := fmod(t * 0.5, 1.0)
+	draw_arc(g, rr * (0.9 - 0.7 * swirl), 0.0, TAU, 32, Color(col, 0.5 * swirl), 1.5)
+	draw_circle(g, 8.0, Color(1, 1, 1, 0.6 + 0.3 * sin(t * 5.0)))
+	# A chevron pointing out through the wall.
+	var out := Vector2(b - a)
+	var side := out.orthogonal()
+	for k in 2:
+		var tip := g + out * (rr + 26.0 + 16.0 * k + fmod(t * 20.0, 16.0))
+		draw_polyline(PackedVector2Array([tip - out * 10.0 + side * 12.0, tip, tip - out * 10.0 - side * 12.0]), Color(col, 0.6 - 0.25 * k), 2.5)
+	var title := SimRooms.name(world.seed_value, b) if known >= 1 else "UNCHARTED"
+	var dn: String = SimWorld.DANGER[mini(int(SimRooms.room_tier(b, SimRooms.center(b))), SimWorld.DANGER.size() - 1)]
+	var sub := ("%s  ·  %s" % [dn, SimRooms.THEMES[SimRooms.theme(world, b)].name]) if known >= 1 else "Danger: %s" % dn
+	if b == SimRooms.next_hop(world, a, SimRooms.HOME) and a != SimRooms.HOME:
+		sub += "  ·  HOMEWARD"
+	var fs := int(clampf(13.0 * px, 13.0, 40.0))
+	draw_string(font, g + Vector2(-150, -rr - 18.0 - fs), title.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 300, fs, Color(col, 0.95))
+	draw_string(font, g + Vector2(-150, -rr - 14.0), sub, HORIZONTAL_ALIGNMENT_CENTER, 300, int(fs * 0.85), Color(col, 0.7))
+
+
+func backdrop_glow(at: Vector2, rad: float, col: Color) -> void:
+	draw_texture_rect(smoke.glow, Rect2(at - Vector2(rad, rad), Vector2(rad, rad) * 2.0), false, col)
 
 
 ## Corner brackets on the enemy your guns are leading (aim assist).

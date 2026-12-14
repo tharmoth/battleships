@@ -180,12 +180,59 @@ func _ready() -> void:
 	buyback_button = UiTheme.button("", _buyback, 15)
 	buyback_button.visible = false
 	rv.add_child(buyback_button)
+	deep_button = UiTheme.button("", _cycle_deep, 13)
+	deep_button.visible = false
+	rv.add_child(deep_button)
 	launch_button = UiTheme.button("LAUNCH  [Space]", _launch, 22)
 	launch_button.custom_minimum_size = Vector2(0, 56)
 	rv.add_child(launch_button)
 
 
 var paint_button: Button
+## Deep launch: the charted room to launch out to ("" for the station's own tubes).
+var deep_button: Button
+var launch_room := ""
+
+
+## Rooms a ship can be launched straight out to: every one visited, nearest first.
+func deep_rooms() -> Array:
+	var out: Array = [""]
+	if world == null or not world.rooms_on or world.arena:
+		return out
+	var rs: Array = []
+	for k in world.charted:
+		var r := SimRooms.from_key(str(k))
+		if r != SimRooms.HOME and int(world.charted[k]) >= 2:
+			rs.append(r)
+	rs.sort_custom(func(a, b): return SimRooms.ring(a) < SimRooms.ring(b) or (SimRooms.ring(a) == SimRooms.ring(b) and SimRooms.key(a) < SimRooms.key(b)))
+	for r in rs:
+		out.append(SimRooms.key(r))
+	return out
+
+
+func _cycle_deep() -> void:
+	var opts := deep_rooms()
+	var i := opts.find(launch_room)
+	launch_room = opts[(i + 1) % opts.size()]
+	_refresh()
+
+
+func deep_fee() -> int:
+	return SimRooms.launch_fee(SimRooms.from_key(launch_room)) if launch_room != "" else 0
+
+
+func _refresh_deep() -> void:
+	var opts := deep_rooms()
+	if not (launch_room in opts):
+		launch_room = ""
+	deep_button.visible = opts.size() > 1
+	if launch_room == "":
+		deep_button.text = "Launch from: the station  (click for deep launch)"
+		return
+	var r := SimRooms.from_key(launch_room)
+	var dn: String = SimWorld.DANGER[mini(int(SimRooms.room_tier(r, SimRooms.center(r))), SimWorld.DANGER.size() - 1)]
+	deep_button.text = "Deep launch: %s  ·  %s  ·  %d gates out  ·  %d scrap" % [SimRooms.name(world.seed_value, r), dn, SimRooms.ring(r), deep_fee()]
+	deep_button.modulate = Color(1, 1, 1) if deep_fee() <= world.bank else Color(1, 0.6, 0.55)
 ## The paint the game has asked for but the world may not have applied yet.
 var chosen_paint := -1
 
@@ -763,6 +810,8 @@ func _refresh() -> void:
 	if buyback_button.visible:
 		buyback_button.text = "Buy back your lost ship  (%d scrap)" % bb
 		buyback_button.modulate = Color(1, 1, 1) if bb <= world.bank else Color(1, 0.6, 0.55)
+	_refresh_deep()
+	diff += deep_fee()
 	launch_button.disabled = not errs.is_empty() or diff > world.bank
 	var label := "LAUNCH  [Space]"
 	if diff > 0 and diff <= world.bank:

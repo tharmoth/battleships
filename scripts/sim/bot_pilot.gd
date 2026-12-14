@@ -20,6 +20,8 @@ var explore_dir := Vector2(1, -0.4).normalized()
 var last_refit := ""
 ## How bold the bot is: the cargo it carries before heading home.
 var cargo_goal := 60
+## Rooms: the room it is making for next.
+var goal_room := Vector2i(999, 999)
 
 
 func _init(p: int = 0) -> void:
@@ -73,7 +75,7 @@ func think(w: SimWorld) -> Array:
 		mode = "hunt"
 	var inp := {"aim": s.pos + s.f * 200.0}
 	if mode == "home":
-		var to := -s.pos
+		var to := SimRooms.nav_point(w, s.pos, Vector2.ZERO) - s.pos
 		inp["move"] = to.normalized()
 		inp["boost"] = s.energy > s.stats.cap * 0.5 and s.fuel > float(s.stats.get("fuel", 0.0)) * 0.3
 		var threat := _nearest_enemy(w, s, 700.0)
@@ -163,6 +165,8 @@ func think(w: SimWorld) -> Array:
 		inp["move"] = to_spot.normalized() if to_spot.length() > 60.0 else Vector2.ZERO
 		if to_spot.length() < 200.0 and s.vel.length() > civ.vel.length() + 40.0:
 			inp["move"] = -(s.vel - civ.vel).normalized()
+	elif w.rooms_on:
+		inp["move"] = _roam(w, s, max_tier)
 	else:
 		# Explore outward, but only as far as the ship is strong. Nothing around for a
 		# while: try another heading.
@@ -182,6 +186,41 @@ func think(w: SimWorld) -> Array:
 		inp["move"] = w.steer_around_rocks(s.pos, s.radius, inp["move"])
 	_unstick(w, s, inp)
 	return [inp, actions]
+
+
+## In rooms: sweep this room, and once it has gone quiet move on through a gate, to a
+## room it hasn't seen if it can, deeper if the ship is strong enough.
+func _roam(w: SimWorld, s: SimShip, max_tier: float) -> Vector2:
+	var here := SimRooms.room_of(s.pos)
+	if s.value() >= 700 and not w.boss_defeated:
+		goal_room = w.boss_room
+	elif w.tick - idle_since > 12 * SimWorld.TICK_RATE or not SimRooms.exists(goal_room):
+		idle_since = w.tick
+		var best := Vector2i(999, 999)
+		var best_score := -1.0e9
+		for n in SimRooms.links(w.seed_value, here):
+			var t := SimRooms.room_tier(n)
+			if t > max_tier:
+				continue
+			var sc := float(SimRng.hash3(w.tick / 600, n.x, n.y) % 100) * 0.01
+			if SimRooms.charted(w, n) < 2:
+				sc += 2.0
+			if SimRooms.ring(n) > SimRooms.ring(here):
+				sc += 1.0
+			if sc > best_score:
+				best_score = sc
+				best = n
+		goal_room = best if best.x != 999 else SimRooms.next_hop(w, here, SimRooms.HOME)
+	var target: Vector2
+	if goal_room == here:
+		# Sweep the room: points round its middle.
+		target = SimRooms.center(here) + explore_dir * SimRooms.radius(here) * 0.55
+		if (target - s.pos).length() < 250.0:
+			explore_dir = VMath.rotate(explore_dir, 1.3)
+	else:
+		target = SimRooms.nav_point(w, s.pos, SimRooms.center(goal_room))
+	var to := target - s.pos
+	return to.normalized() * clampf(to.length() / 700.0, 0.35, 1.0)
 
 
 ## Wedged against rocks and barely moving: shoot the way clear.

@@ -453,7 +453,7 @@ static func tick30(w: SimWorld) -> void:
 			continue
 		var n := hostiles(w, r)
 		v.had = maxi(int(v.had), n)
-		if n == 0 and int(v.had) >= 2:
+		if n == 0 and int(v.had) >= 1:
 			v.done = true
 			_cleared(w, r, s)
 	# A room nobody is in forgets it was swept: it fills again in time.
@@ -466,7 +466,7 @@ static func tick30(w: SimWorld) -> void:
 static func hostiles(w: SimWorld, r: Vector2i) -> int:
 	var n := 0
 	for o in w.ships:
-		if o.alive and o.team == 1 and not (o.kind in ["wreck", "mine", "cache"]) and room_of(o.pos) == r:
+		if o.alive and o.team == 1 and o.kind in ["raider", "hauler", "outpost", "boss", "escort", "scavenger"] and room_of(o.pos) == r:
 			n += 1
 	return n
 

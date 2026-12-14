@@ -162,6 +162,8 @@ func _begin(msg: Dictionary) -> void:
 	var prof: Dictionary = msg.get("profile", {})
 	if not prof.is_empty():
 		world.load_profile(prof)
+	if not bool(msg.get("arena", false)) and not world.arena:
+		world.use_rooms(prof)
 	# Prime the pipeline: the first DELAY ticks carry no input from anyone.
 	for t in range(1, DELAY + 1):
 		inputs[t] = {}

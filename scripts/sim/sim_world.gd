@@ -2299,8 +2299,23 @@ func _manage_sectors() -> void:
 			anchors.append(s.pos)
 	if anchors.is_empty():
 		return
-	# Spawn the sectors around each player.
+	# Spawn the sectors around each player (in rooms: the whole room they are in, so
+	# a room is all there the moment they arrive).
+	var anchor_rooms := {}
 	for a in anchors:
+		if rooms_on:
+			var rr := SimRooms.room_of(a)
+			if anchor_rooms.has(rr):
+				continue
+			anchor_rooms[rr] = true
+			var c := SimRooms.center(rr)
+			var rad := SimRooms.radius(rr)
+			var lo := Vector2i(int(floor((c.x - rad) / SECTOR)), int(floor((c.y - rad) / SECTOR)))
+			var hi := Vector2i(int(floor((c.x + rad) / SECTOR)), int(floor((c.y + rad) / SECTOR)))
+			for sy in range(lo.y, hi.y + 1):
+				for sx in range(lo.x, hi.x + 1):
+					_ensure_sector(Vector2i(sx, sy))
+			continue
 		var sc := Vector2i(int(floor(a.x / SECTOR)), int(floor(a.y / SECTOR)))
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
@@ -2325,10 +2340,13 @@ func _manage_sectors() -> void:
 			continue
 		var center := (Vector2(rk.sector) + Vector2(0.5, 0.5)) * SECTOR
 		var near_r := false
-		for a in anchors:
-			if (center - a).length() < DESPAWN_DIST + 800.0 + SECTOR:
-				near_r = true
-				break
+		if rooms_on:
+			near_r = anchor_rooms.has(SimRooms.room_of(rk.pos))
+		else:
+			for a in anchors:
+				if (center - a).length() < DESPAWN_DIST + 800.0 + SECTOR:
+					near_r = true
+					break
 		keep[rk.sector] = near_r
 		if not near_r:
 			rk.alive = false
@@ -2351,10 +2369,13 @@ func _manage_sectors() -> void:
 			if defended:
 				continue
 		var near := false
-		for a in anchors:
-			if (s.pos - a).length() < DESPAWN_DIST:
-				near = true
-				break
+		if rooms_on:
+			near = anchor_rooms.has(SimRooms.room_of(s.pos))
+		else:
+			for a in anchors:
+				if (s.pos - a).length() < DESPAWN_DIST:
+					near = true
+					break
 		if not near:
 			gone.append(s)
 	for s in gone:
@@ -2408,6 +2429,9 @@ func _ensure_sector(sc: Vector2i) -> void:
 	if sec.state == "active":
 		return
 	if sec.state == "cleared" and tick < int(sec.until):
+		return
+	# A swept room stays swept while anyone is still in it.
+	if rooms_on and bool(room_visit.get(SimRooms.key(SimRooms.room_of(center)), {}).get("done", false)):
 		return
 	if not sec.ids.is_empty():
 		return
@@ -2852,7 +2876,7 @@ func profile() -> Dictionary:
 		"aces_dead": aces_dead.duplicate(), "contract": contract.duplicate(), "contracts_done": contracts_done,
 		"contract_skips": contract_skips, "forts_dead": forts_dead.duplicate(), "mined": _mined_left(), "license": license,
 		"upgrades": upgrades.duplicate(), "wings": wings, "perks": perks.duplicate(), "perk_offer": perk_offer.duplicate(), "perk_credits": perk_credits,
-		"lost": lost, "credits": credits, "stock": stock.duplicate()}
+		"lost": lost, "credits": credits, "stock": stock.duplicate(), "rooms": rooms_on, "charted": charted.duplicate()}
 
 
 func load_profile(p: Dictionary) -> void:
@@ -2939,8 +2963,24 @@ func load_profile(p: Dictionary) -> void:
 	var t := _dict(p, "totals")
 	for k in totals:
 		totals[k] = int(t.get(k, 0))
+	for k in ["rooms", "rooms_cleared", "deepest_ring"]:
+		if t.has(k):
+			totals[k] = int(t[k])
+	charted.clear()
+	var ch := _dict(p, "charted")
+	for k in ch:
+		if SimRooms.exists(SimRooms.from_key(str(k))):
+			charted[str(k)] = clampi(int(ch[k]), 0, 3)
 	if p.get("arena", false):
 		SimArena.setup(self)
+
+
+## A campaign's space is in rooms (unless its save says it predates them and wants
+## the open plane: none do yet, so every campaign gets rooms). Call after load_profile.
+func use_rooms(p: Dictionary = {}) -> void:
+	if arena or not bool(p.get("rooms", true)):
+		return
+	SimRooms.enable(self)
 
 
 ## Cleared rock fields and how many ticks each has left to grow back (for the save).
