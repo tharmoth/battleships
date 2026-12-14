@@ -55,10 +55,24 @@ const ROCK_DAMAGE := 0.0003
 const CATCH_SPEED := 60.0
 ## Intake damage per unit of kinetic energy (mass x speed squared / 2) past the safe speed.
 const IMPACT_DAMAGE := 0.0006
-## How far in front of an intake's face it takes things in (px), and how much
-## wider each Tractor makes its mouth.
-const MOUTH_REACH := 8.0
-const TRACTOR_WIDEN := 0.04
+## How far in front of an intake's face it takes things in (px).
+const MOUTH_REACH := 20.0
+## Half an intake mouth's width, as a share of a cell: the lip flares wider than the cell.
+const MOUTH_HALF := 0.8
+## A chunk up to this much (m/s) over its safe catch speed only knocks the intake.
+const KNOCK_BAND := 35.0
+## Off the hull right beside a mouth, scrap barely bounces: it settles by the lip.
+const LIP_BOUNCE := 0.05
+## Manipulator arms: how far from its cell an arm reaches (px), how fast it swings a
+## chunk round to the intake (px/s), and the fastest drift against the ship (m/s) it
+## can grab.
+const ARM_REACH := 150.0
+const ARM_SPEED := 110.0
+const ARM_GRAB := 140.0
+## Haul drones: how far out they fetch, how fast they bring a chunk in, how hard they push.
+const HAUL_RANGE := 450.0
+const HAUL_SPEED := 85.0
+const HAUL_ACCEL := 140.0
 ## Mass each scrap carried adds to a captain's ship.
 const CARGO_MASS := 0.06
 ## How lively scrap is off the hull (1 = a perfect bounce).
@@ -483,6 +497,7 @@ func step(inputs: Array = [], actions: Array = []) -> void:
 	_rock_collisions()
 	Probe.add("sim.collide", pt)
 	pt = Probe.t()
+	_step_arms()
 	_step_pickups()
 	_step_salvage()
 	Probe.add("sim.pickups", pt)
@@ -1089,7 +1104,7 @@ const TOW_REACH := 70.0
 const TOW_VALUE := 0.7
 
 
-## Captains with a tractor can tow derelicts home: fly close and the line latches.
+## Captains with a manipulator arm can tow derelicts home: fly close and the line latches.
 ## A taut line drags the hulk along, and its mass drags on the tug.
 func _step_tows() -> void:
 	for i in players.size():
@@ -1816,7 +1831,7 @@ func _contact_cell(s: SimShip, toward: Vector2) -> Vector2i:
 
 # ---------------------------------------------------------------- scrap and blueprints
 
-func _drop_scrap(at: Vector2, base_vel: Vector2, value: int) -> void:
+func _drop_scrap(at: Vector2, base_vel: Vector2, value: int, drift_lo := 12.0, drift_hi := 55.0) -> void:
 	if value <= 0:
 		return
 	var pieces := clampi(int(ceil(float(value) / 12.0)), 1, 5)
@@ -1831,7 +1846,7 @@ func _drop_scrap(at: Vector2, base_vel: Vector2, value: int) -> void:
 		p.value = v
 		p.pos = at
 		# The wreck's momentum carries on in its pieces, and they drift slowly apart.
-		p.vel = base_vel * 0.7 + VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28)) * rng.range_f(12.0, 55.0)
+		p.vel = base_vel * 0.7 + VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28)) * rng.range_f(drift_lo, drift_hi)
 		p.ttl = 75.0 + rng.range_f(0.0, 15.0)
 		pickups.append(p)
 
@@ -1846,7 +1861,7 @@ func _drop_ice(at: Vector2, fuel: int) -> void:
 		p.kind = "ice"
 		p.value = maxi(fuel / pieces, 5)
 		p.pos = at
-		p.vel = VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28)) * rng.range_f(10.0, 40.0)
+		p.vel = VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28)) * rng.range_f(5.0, 25.0)
 		p.ttl = 80.0 + rng.range_f(0.0, 15.0)
 		pickups.append(p)
 
@@ -1876,9 +1891,9 @@ static func intake_mouths(s: SimShip) -> Array:
 	return m
 
 
-## Half the width of a ship's intake mouths: a cell, wider with Tractors (and the perk).
+## Half the width of a ship's intake mouths: wider than the cell (and wider still with the perk).
 func mouth_half(s: SimShip) -> float:
-	var w := Parts.CELL * 0.5 + minf(float(s.stats.get("magnet", 0.0)) * TRACTOR_WIDEN, 14.0)
+	var w := Parts.CELL * MOUTH_HALF
 	if "magnet" in perks and s.kind == "player":
 		w += SimPerks.MOUTH
 	return w
@@ -1887,6 +1902,202 @@ func mouth_half(s: SimShip) -> float:
 ## How fast a point of a ship is moving, its spin included.
 static func point_vel(s: SimShip, at: Vector2) -> Vector2:
 	return s.vel + VMath.right_of(at - s.pos) * s.spin
+
+
+## Manipulator arms and haul drones, for every captain's ship. Arms reach for loose
+## chunks near them, take up their drift (the momentum goes into the ship) and swing
+## them round the hull into an intake. Drones fly out to chunks farther off and push
+## them in front of the mouth at a speed it can take.
+func _step_arms() -> void:
+	var salvage_perk := "salvage" in perks
+	for i in players.size():
+		var s := player_ship(i)
+		if s == null:
+			continue
+		var arms: Array = s.stats.get("arms", [])
+		var drones := int(s.stats.get("haul", 0))
+		if arms.is_empty() and drones == 0 and s.arm.is_empty() and s.haul_ids.is_empty():
+			continue
+		var mouths := intake_mouths(s)
+		_step_hauls(s, drones, mouths)
+		var live := {}
+		for a in arms:
+			live[a[0]] = true
+		for c in s.arm.keys():
+			if not live.has(c) or not s.cells.has(c) or mouths.is_empty():
+				_arm_let_go(s, c)
+		if mouths.is_empty():
+			continue
+		for a in arms:
+			var c: Vector2i = a[0]
+			if not s.cells.has(c):
+				continue
+			if s.arm.has(c):
+				_arm_carry(s, c, float(a[2]), mouths, salvage_perk)
+			else:
+				_arm_grab(s, c, float(a[1]))
+
+
+func _pickup_by_id(id: int) -> SimPickup:
+	for p in pickups:
+		if p.id == id:
+			return p
+	return null
+
+
+## Whether ship s has room aboard for pickup p (ice goes to the tanks).
+func _fits(s: SimShip, p: SimPickup) -> bool:
+	if p.kind == "blueprint":
+		return false
+	if p.kind == "ice":
+		return s.fuel < float(s.stats.get("fuel", 0.0)) - 1.0
+	var room := int(s.stats.get("hold", 0)) - hold_used(s)
+	return room >= (PART_SPACE if p.kind == "part" else 1)
+
+
+static func _nearest_mouth(mouths: Array, at: Vector2) -> Array:
+	var best: Array = mouths[0]
+	var bd := INF
+	for m in mouths:
+		var d := (at - (m[0] as Vector2)).length_squared()
+		if d < bd:
+			bd = d
+			best = m
+	return best
+
+
+func _arm_let_go(s: SimShip, c: Vector2i) -> void:
+	var p := _pickup_by_id(int(s.arm[c]))
+	if p != null and p.held == s.id:
+		p.held = -1
+	s.arm.erase(c)
+
+
+func _arm_grab(s: SimShip, c: Vector2i, reach: float) -> void:
+	var base := s.cell_world(c)
+	var best: SimPickup = null
+	var bd := reach * reach
+	for p in pickups:
+		if not p.alive or p.held >= 0 or p.kind == "blueprint":
+			continue
+		var d2 := (p.pos - base).length_squared()
+		if d2 > bd or (p.vel - point_vel(s, p.pos)).length() > ARM_GRAB or not _fits(s, p):
+			continue
+		best = p
+		bd = d2
+	if best == null:
+		return
+	# The arm takes up the chunk's drift; the ship takes the other side of it.
+	var rel := best.vel - point_vel(s, best.pos)
+	var mc := pickup_mass(best)
+	s.vel += rel * mc / (ship_mass(s) + mc)
+	best.vel = point_vel(s, best.pos)
+	best.held = s.id
+	if best.hauled >= 0:
+		best.hauled = -1
+	s.arm[c] = best.id
+	events.append({"t": "arm", "ship": s.id, "pos": best.pos, "player": s.owner})
+
+
+## Where to steer something coming in to a mouth: straight in from in front of it,
+## or round the hull (on a circle just clear of it) from anywhere else.
+static func _mouth_path(s: SimShip, at: Vector2, m: Array, clear: float) -> Vector2:
+	var face: Vector2 = m[0]
+	var out: Vector2 = m[1]
+	var rp := at - s.pos
+	var ahead := (at - face).dot(out)
+	var off := absf(VMath.side(out, at - face))
+	if ahead > -4.0 and off < maxf(ahead * 0.6, Parts.CELL * 0.6):
+		return face - out * 2.0
+	if ahead > 40.0:
+		# Well out in front: come to the line of the mouth first.
+		return face + out * minf(ahead, 70.0)
+	var r := maxf(rp.length(), s.radius + clear)
+	var ang := VMath.angle_to(rp / maxf(rp.length(), 0.01), out)
+	return s.pos + VMath.rotate(rp / maxf(rp.length(), 0.01), clampf(ang, -0.6, 0.6)) * r
+
+
+func _arm_carry(s: SimShip, c: Vector2i, speed: float, mouths: Array, salvage_perk: bool) -> void:
+	var p := _pickup_by_id(int(s.arm[c]))
+	if p == null or not p.alive or p.held != s.id:
+		s.arm.erase(c)
+		return
+	if not _fits(s, p) or (p.pos - s.cell_world(c)).length() > ARM_REACH * 3.0:
+		_arm_let_go(s, c)
+		return
+	var m := _nearest_mouth(mouths, p.pos)
+	var face: Vector2 = m[0]
+	var goal := _mouth_path(s, p.pos, m, 20.0)
+	var to := goal - p.pos
+	var d := to.length()
+	if (p.pos - face).length() < 7.0:
+		# Into the intake, gently.
+		var rel := (p.vel - point_vel(s, face)) * 0.2
+		var room := int(s.stats.get("hold", 0)) - hold_used(s)
+		_swallow(s, p, face, rel, room, true, salvage_perk)
+		if p.alive:
+			p.held = -1
+		s.arm.erase(c)
+		return
+	p.vel = point_vel(s, p.pos) + to / maxf(d, 0.01) * minf(speed, d * 8.0 + 10.0)
+
+
+## Haul drones: send idle ones out to the nearest chunks with room for them, and push
+## the ones out there in toward a mouth.
+func _step_hauls(s: SimShip, drones: int, mouths: Array) -> void:
+	var keep: Array = []
+	for id in s.haul_ids:
+		var p := _pickup_by_id(int(id))
+		if p == null:
+			continue
+		if p.alive and p.held < 0 and p.hauled == s.id and not mouths.is_empty() and _fits(s, p) and (p.pos - s.pos).length() < HAUL_RANGE + 300.0 and keep.size() < drones:
+			keep.append(id)
+		elif p.hauled == s.id:
+			p.hauled = -1
+	s.haul_ids = keep
+	if mouths.is_empty() or drones <= 0:
+		return
+	if s.haul_ids.size() < drones and (tick + s.id) % 10 == 0:
+		var best: SimPickup = null
+		var bd := HAUL_RANGE * HAUL_RANGE
+		for p in pickups:
+			if not p.alive or p.held >= 0 or p.hauled >= 0 or p.kind == "blueprint" or not _fits(s, p):
+				continue
+			var d2 := (p.pos - s.pos).length_squared()
+			if d2 < bd and d2 > (s.radius + 30.0) * (s.radius + 30.0) and not _rock_between(s.pos, p.pos):
+				best = p
+				bd = d2
+		if best != null:
+			best.hauled = s.id
+			s.haul_ids.append(best.id)
+			events.append({"t": "haul", "ship": s.id, "pos": best.pos, "player": s.owner})
+	for id in s.haul_ids:
+		var p := _pickup_by_id(int(id))
+		var m := _nearest_mouth(mouths, p.pos)
+		var face: Vector2 = m[0]
+		var out: Vector2 = m[1]
+		var goal := _mouth_path(s, p.pos, m, 45.0)
+		var want: Vector2
+		if goal == face - out * 2.0:
+			# Lined up in front of the mouth: in at under half its safe speed.
+			want = point_vel(s, face) - out * catch_speed(p) * 0.45
+		else:
+			var to := goal - p.pos
+			want = point_vel(s, goal) + to.normalized() * minf(HAUL_SPEED, to.length() * 1.2 + 15.0)
+		p.vel += (want - p.vel).limit_length(HAUL_ACCEL * DT)
+
+
+## Whether a rock stands between two points (haul drones can't fly through rock).
+func _rock_between(a: Vector2, b: Vector2) -> bool:
+	var ab := b - a
+	var len2 := ab.length_squared()
+	if len2 < 1.0:
+		return false
+	for rk in rocks_near((a + b) * 0.5, sqrt(len2) * 0.5):
+		var t := clampf((rk.pos - a).dot(ab) / len2, 0.0, 1.0)
+		if (a + ab * t - rk.pos).length_squared() < rk.radius * rk.radius:
+			return true
+	return false
 
 
 func _step_pickups() -> void:
@@ -1906,6 +2117,15 @@ func _step_pickups() -> void:
 			p.alive = false
 			continue
 		p.vel -= p.vel * (1.6 if p.kind == "blueprint" else SCRAP_DRAG) * DT
+		if p.held >= 0:
+			# In an arm's grip: the arm moves it (and lets go if its ship is gone).
+			var holder := get_ship(p.held)
+			if holder == null or not holder.alive:
+				p.held = -1
+			else:
+				p.ttl = maxf(p.ttl, 10.0)
+				p.pos += p.vel * DT
+				continue
 		for k in collectors.size():
 			var s := collectors[k]
 			var d := s.pos - p.pos
@@ -2000,8 +2220,10 @@ func _intake(s: SimShip, p: SimPickup, ms: Array, room: int, captain: bool, salv
 		var speed := rel.length()
 		var safe := catch_speed(p)
 		if speed > safe:
+			# A little too fast only knocks; well over, the impact dents the intake.
 			var mc := pickup_mass(p)
-			var dmg := 0.5 * mc * (speed * speed - safe * safe) * IMPACT_DAMAGE
+			var hard := safe + KNOCK_BAND
+			var dmg := 0.5 * mc * (speed * speed - hard * hard) * IMPACT_DAMAGE if speed > hard else 0.0
 			events.append({"t": "clang", "ship": s.id, "pos": face, "speed": speed, "intake": true, "hurt": dmg >= 1.0})
 			if dmg >= 0.5:
 				_damage_cell(s, m[2], dmg, "ram", -1, face)
@@ -2072,8 +2294,15 @@ func _bounce_off_hull(s: SimShip, p: SimPickup) -> bool:
 	var rel := p.vel - point_vel(s, p.pos)
 	var vn := rel.dot(n)
 	var dv := n * 6.0
+	# By the lip of an intake it hardly bounces: it settles where a nudge puts it in.
+	var bounce := SCRAP_BOUNCE
+	for m in intake_mouths(s):
+		if (p.pos - (m[0] as Vector2)).length_squared() < Parts.CELL * Parts.CELL * 1.7:
+			bounce = LIP_BOUNCE
+			dv = n * 2.0
+			break
 	if vn < 0.0:
-		dv += -n * vn * (1.0 + SCRAP_BOUNCE) - (rel - n * vn) * 0.2
+		dv += -n * vn * (1.0 + bounce) - (rel - n * vn) * 0.2
 	p.vel += dv
 	var mc := pickup_mass(p)
 	s.vel -= dv * mc / (ship_mass(s) + mc)
@@ -2894,14 +3123,15 @@ func load_profile(p: Dictionary) -> void:
 	var u := _arr(p, "unlocks")
 	unlocks = Parts.starting_unlocks()
 	for id in u:
-		if Parts.DEFS.has(str(id)) and not (str(id) in unlocks):
-			unlocks.append(str(id))
+		var pid := Parts.canon(str(id))
+		if Parts.DEFS.has(pid) and not (pid in unlocks):
+			unlocks.append(pid)
 	stock.clear()
 	var st = p.get("stock", {})
 	if st is Dictionary:
 		for id in st:
-			if Parts.DEFS.has(str(id)) and int(st[id]) > 0:
-				stock[str(id)] = int(st[id])
+			if Parts.DEFS.has(Parts.canon(str(id))) and int(st[id]) > 0:
+				stock[Parts.canon(str(id))] = int(st[id])
 	boss_defeated = bool(p.get("boss_defeated", false))
 	boss_level = int(p.get("boss_level", 1 if boss_defeated else 0))
 	if p.has("boss_x"):
@@ -3214,7 +3444,8 @@ func _damage_rock(rk: SimRock, dmg: float, at: Vector2, source: int) -> void:
 		if rk.ice:
 			_drop_ice(rk.pos, int(rk.radius * ICE_PER_R))
 		else:
-			_drop_scrap(rk.pos, Vector2.ZERO, value)
+			# A rock comes apart gently: its chunks drift off slower than a wreck's.
+			_drop_scrap(rk.pos, Vector2.ZERO, value, 5.0, 25.0)
 	if src != null and src.team == 0 and contract.get("kind", "") == "rocks":
 		SimContracts.progress(self, 1)
 	if rk.radius >= 45.0:

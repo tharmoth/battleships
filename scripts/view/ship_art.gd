@@ -383,11 +383,28 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 				bar(ci, c + a * h * 0.25, c + a * h * 0.85, col, 1.5 * s)
 			dot(ci, c, 2.0 * s, Color(1.0, 0.4, 0.3, 0.6 + 0.4 * sin(t * 6.0)))
 			frame(ci, rect, edge, 1.2 * s)
-		"tractor":
+		"arm":
+			# A folded arm on a turntable: shoulder, elbow, a three-fingered claw.
 			_plate(ci, rect, base, s)
-			for i in 3:
-				var r := h * (0.3 + 0.3 * fmod(t * 0.8 + i / 3.0, 1.0))
-				ring(ci, c, r, Color(col, 0.9 - r / h), 1.5)
+			disc(ci, c + Vector2(0, h * 0.35), h * 0.38, base.lerp(col, 0.25))
+			ring(ci, c + Vector2(0, h * 0.35), h * 0.38, col.darkened(0.2), 1.2 * s)
+			var elbow := c + Vector2(h * 0.45, -h * 0.15)
+			var wrist := c + Vector2(-h * 0.1, -h * 0.6)
+			bar(ci, c + Vector2(0, h * 0.35), elbow, col, 2.6 * s)
+			bar(ci, elbow, wrist, col.lightened(0.15), 2.0 * s)
+			dot(ci, elbow, 2.0 * s, col.lightened(0.4))
+			for k in 3:
+				var a := Vector2(0, -1).rotated(-0.7 + 0.7 * k)
+				bar(ci, wrist, wrist + a * h * 0.28, col.lightened(0.3), 1.3 * s)
+			frame(ci, rect, edge, 1.2 * s)
+		"haul":
+			# A drone rack: two little drones docked nose-out, a hatch between them.
+			_plate(ci, rect, base.darkened(0.1), s)
+			bar(ci, c + Vector2(0, -h * 0.8), c + Vector2(0, h * 0.8), edge, 1.0 * s)
+			for k in [-1.0, 1.0]:
+				var dc := c + Vector2(k * h * 0.45, 0)
+				disc(ci, dc, h * 0.3, col.darkened(0.15))
+				dot(ci, dc + Vector2(0, -h * 0.18), 1.6 * s, Color(1.0, 0.9, 0.5, 0.6 + 0.4 * sin(t * 3.0 + k)))
 			frame(ci, rect, edge, 1.2 * s)
 		"conduit":
 			# A bare junction: a plus of pipe, a gold cargo line and a blue fuel line.

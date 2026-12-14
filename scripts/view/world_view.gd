@@ -295,6 +295,7 @@ func _draw_world() -> void:
 	_draw_swallows(get_process_delta_time())
 	_tri_flush()
 	_draw_catch_marks(vis)
+	_draw_arms(vis)
 	_draw_helm()
 	for s in world.ships:
 		if vis.grow(s.radius).has_point(s.pos) and not skip.has("ships"):
@@ -671,6 +672,50 @@ func _draw_chunk(at: Vector2, id: int, value: float, fade: float, lost: bool, ic
 		_tri_idx.append(b)
 		_tri_idx.append(b + 1 + k)
 		_tri_idx.append(b + 1 + (k + 1) % n)
+
+
+## Manipulator arms reaching out to the chunks they hold (shoulder, elbow, claw),
+## and haul drones nosed in behind the chunks they push.
+func _draw_arms(vis: Rect2) -> void:
+	var by_id := {}
+	for i in world.players.size():
+		var s := world.player_ship(i)
+		if s == null or (s.arm.is_empty() and s.haul_ids.is_empty()) or not vis.grow(600.0).has_point(s.pos):
+			continue
+		if by_id.is_empty():
+			for p in world.pickups:
+				by_id[p.id] = p
+		var col := Color(0.35, 0.95, 0.82)
+		for c in s.arm:
+			var p: SimPickup = by_id.get(s.arm[c], null)
+			if p == null or not s.cells.has(c):
+				continue
+			var base := s.cell_world(c)
+			var to := p.pos - base
+			var d := to.length()
+			var seg := SimWorld.ARM_REACH * 0.55
+			var mid := base + to * 0.5
+			var bend := sqrt(maxf(seg * seg - d * d * 0.25, 0.0))
+			var side := VMath.right_of(to / maxf(d, 0.01))
+			if side.dot(base - s.pos) < 0.0:
+				side = -side
+			var elbow := mid + side * minf(bend, 60.0)
+			draw_line(base, elbow, col.darkened(0.25), 4.0)
+			draw_line(elbow, p.pos, col, 3.0)
+			draw_circle(elbow, 3.0, col.lightened(0.3))
+			for k in 3:
+				var a := (p.pos - elbow).normalized().rotated(-0.8 + 0.8 * k)
+				draw_line(p.pos - a * 3.0, p.pos + a * 7.0, col.lightened(0.4), 1.5)
+		for id in s.haul_ids:
+			var p: SimPickup = by_id.get(id, null)
+			if p == null:
+				continue
+			var m: Array = FlightComputer.mouth(s, p.pos)
+			var dir := ((m[0] as Vector2) - p.pos).normalized()
+			var at := p.pos - dir * 13.0
+			var r := VMath.right_of(dir)
+			draw_colored_polygon(PackedVector2Array([at + dir * 6.0, at - dir * 4.0 + r * 4.0, at - dir * 4.0 - r * 4.0]), Color(0.95, 0.85, 0.4))
+			draw_line(at - dir * 4.0, at - dir * (9.0 + 3.0 * sin(t * 40.0 + float(id))), Color(1.0, 0.6, 0.25, 0.8), 2.0)
 
 
 ## The flight computer's markers, after ΔV's: round the ship, a diamond where it is

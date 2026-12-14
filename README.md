@@ -225,9 +225,9 @@ On your first campaign, a **Goal** panel walks you through these steps.
 - **Ship graveyards**: about one sector in eleven past the Low band holds the hulks
   of an old battle: three to five derelicts, picked over by a scavenger at most. They
   show on the star map once explored (a grey cross) and on the status line when
-  you're inside one. Bring a tractor.
+  you're inside one. Bring a manipulator arm.
 - **Derelicts** are drifting wrecks with no crew. They're free salvage, and some carry
-  blueprints. Shoot them apart for scrap, or, with a **Tractor** aboard, fly close and a
+  blueprints. Shoot them apart for scrap, or, with a **Manipulator Arm** aboard, fly close and a
   tow line latches on. The hulk's mass drags on you. Dock with it in tow and the yard
   strips it for 70% of its parts' value (less damage), plus any plans aboard. That's
   far more than shooting it apart. Press **T** (or the CUT button) to cut it loose in a
@@ -288,11 +288,12 @@ Boosters are blueprints found farther out; raiders fit them too, more often deep
 | Railgun | A slug at 5,200 m/s with the longest reach (1,750 m). It punches through up to three parts in a line, kicks the ship back when it fires and leaves a trail of glowing gas. Slow to turn and hungry for energy. Found deep. |
 | PDC | Shoots down incoming missiles on its own. |
 | Shield | A bubble that soaks damage while energy lasts. It stops railgun slugs dead. |
-| Intake | The only way scrap, cut parts and ice get aboard. Front face only: keep the cell ahead of it empty. Chunks that meet it faster than about 60 m/s relative (less for heavy ones) dent it. |
+| Intake | The only way scrap, cut parts and ice get aboard. Front face only: keep the cell ahead of it empty. Its mouth flares wider than the cell. Chunks that meet it faster than about 60 m/s relative (less for heavy ones) knock it; another 35 m/s on top and they dent it. |
 | Fuel Tank | 240 more reaction mass (more Δv), but only when linked to an Engine (touching it, or through other tanks or Conduits). Goes up when shot through. |
 | Cargo Hold | Carries 30 scrap, but only when linked to an Intake (touching it, or through other holds or Conduits). Your hold is the sum of your linked holds. |
 | Conduit | Cheap pipework that carries both lines (cargo and fuel) across the ship, so holds and tanks needn't touch the intake or engines. |
-| Tractor | Widens your intakes' mouths. Also tows derelicts. |
+| Manipulator Arm | Reaches about 150 m for loose chunks, takes up their drift and swings them round the hull into the intake, one at a time. Only works linked to the intake like a hold. Rangefinders lengthen it, Coolant Loops speed it up. Also tows derelicts. |
+| Haul Drones | Two drones fetch chunks from up to 450 m and push them into the intake at a safe speed. Can't fly through rock. A blueprint: found on haulers, and in caches of swept rooms. |
 | Repair | Slowly repairs damaged parts during a sortie, all the way. Without one, the crew only patches parts back to 60% once you're out of the fight for a few seconds. |
 | Antenna | Each one (up to three) lets you zoom out farther and stretches the radar. |
 | Tracker | Every turret turns 40% faster (up to three trackers). |

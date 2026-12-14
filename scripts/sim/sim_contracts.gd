@@ -20,7 +20,8 @@ static func post(world: SimWorld) -> void:
 		kinds.append("ace")
 	if n >= 3:
 		kinds.append("escort")
-	if n >= 2 and "tractor" in world.unlocks:
+	# Salvage jobs once the captain flies with a manipulator arm (it holds the tow line).
+	if n >= 2 and not world.players.is_empty() and ShipDesign.count(world.players[0].design, "arm") > 0:
 		kinds.append("tow")
 	var kind: String = str(srng.pick(kinds))
 	if world.contract_skips == 0 and n < 2:

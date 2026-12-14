@@ -8,7 +8,7 @@ const TIER_PARTS := [
 	["hull", "engine", "cannon", "reactor", "battery"],
 	["armor", "gyro", "rocket", "prow", "bulkhead"],
 	["flak", "laser", "antenna", "rangefinder", "injector"],
-	["missile", "tractor", "tracker", "drone_bay", "coolant"],
+	["missile", "arm", "tracker", "drone_bay", "coolant", "haul"],
 	["pdc", "shield", "ion", "plate", "coupling"],
 	["repair", "railgun", "fusion", "overcharger"],
 ]
@@ -67,8 +67,8 @@ static var force_layout := -1
 const DREADNOUGHT_NAMES := ["Dreadnought", "Carrier", "Lancer"]
 const GLYPHS := {"A": "armor", "B": "bridge", "H": "hull", "E": "engine", "G": "gyro",
 	"R": "reactor", "T": "battery", "C": "cannon", "L": "laser", "M": "missile",
-	"F": "flak", "P": "pdc", "S": "shield", "X": "tractor", "Q": "repair", "W": "railgun", "K": "rocket", "N": "antenna", "Y": "tracker", "I": "ion", "Z": "plate", "U": "fusion", "D": "drone_bay", "V": "prow", "J": "intake", "O": "cargo", "r": "rcs", "f": "tank",
-	"c": "conduit", "b": "bulkhead", "a": "rangefinder", "o": "coolant", "x": "overcharger", "p": "coupling", "i": "injector"}
+	"F": "flak", "P": "pdc", "S": "shield", "X": "arm", "Q": "repair", "W": "railgun", "K": "rocket", "N": "antenna", "Y": "tracker", "I": "ion", "Z": "plate", "U": "fusion", "D": "drone_bay", "V": "prow", "J": "intake", "O": "cargo", "r": "rcs", "f": "tank",
+	"c": "conduit", "b": "bulkhead", "a": "rangefinder", "o": "coolant", "x": "overcharger", "p": "coupling", "i": "injector", "h": "haul"}
 
 
 ## Who flies out here. Each sector belongs to one faction; each builds and fights its own way.
@@ -310,8 +310,8 @@ static func _choose(rng: SimRng, st: Dictionary, allowed: Array, role: String, f
 		return "repair"
 	if roll < 0.82 and "pdc" in allowed and ShipDesign.count(cells, "pdc") < 2:
 		return "pdc"
-	if roll < 0.86 and "tractor" in allowed and ShipDesign.count(cells, "tractor") < 1:
-		return "tractor"
+	if roll < 0.86 and "arm" in allowed and ShipDesign.count(cells, "arm") < 1:
+		return "arm"
 	if roll < 0.89 and "tracker" in allowed and st.weapons >= 3 and ShipDesign.count(cells, "tracker") < 1:
 		return "tracker"
 	if roll < 0.91 and "antenna" in allowed and ShipDesign.count(cells, "antenna") < 1:

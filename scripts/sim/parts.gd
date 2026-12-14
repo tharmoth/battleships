@@ -13,7 +13,9 @@
 ##   drain     energy per second while thrusting (engines) or working (repair, shield regen)
 ##   weapon    a weapon block (see WEAPON fields below)
 ##   shield    shield capacity added to the ship's bubble
-##   magnet    extra scrap pull radius (toward the ship's intakes)
+##   magnet    lets the ship tow derelicts, and pulls blueprints in from farther off
+##   arm       a manipulator arm: grabs nearby chunks and feeds the intake (see SimWorld)
+##   haul      haul drones the part sends out to push chunks to the intake
 ##   hold      scrap the part can carry (cargo holds)
 ##   fuel      reaction mass the part holds (seconds of one engine at full burn)
 ##   repair    hit points repaired per second to nearby parts
@@ -133,10 +135,15 @@ const DEFS := {
 		"color": Color(0.35, 0.6, 1.0), "start": false,
 		"desc": "Adds to a bubble that absorbs shots. Recharges after a pause.",
 	},
-	"tractor": {
-		"name": "Tractor", "cost": 18, "mass": 1.3, "hp": 12, "magnet": 170.0,
-		"color": Color(0.3, 0.95, 0.8), "start": false,
-		"desc": "Widens your intakes' mouths, so scrap is easier to catch. Also tows derelicts: fly close to latch on, dock to sell the hulk.",
+	"arm": {
+		"name": "Manipulator Arm", "cost": 24, "mass": 1.6, "hp": 14, "magnet": 170.0, "arm": 1,
+		"color": Color(0.3, 0.95, 0.8), "start": true,
+		"desc": "Reaches out for loose chunks (scrap, ice, cut parts) near it, takes up their drift and feeds them into your intake, one at a time. It has to be linked to the intake like a hold: touching it, a hold or a Conduit. Also tows derelicts: fly close to latch on, dock to sell the hulk.",
+	},
+	"haul": {
+		"name": "Haul Drones", "cost": 55, "mass": 2.2, "hp": 14, "haul": 2,
+		"color": Color(0.95, 0.85, 0.35), "start": false,
+		"desc": "Two small drones fly out to chunks up to 450 m away and push them to the mouth of your intake at a speed it can take. They can't fetch through rock.",
 	},
 	"repair": {
 		"name": "Repair Bay", "cost": 40, "mass": 2.4, "hp": 16, "repair": 4.0, "drain": 2.0,
@@ -245,7 +252,7 @@ const DEFS := {
 
 ## The order parts appear in the shipyard palette.
 const ORDER := ["bridge", "hull", "armor", "engine", "rcs", "gyro", "reactor", "battery", "intake", "cargo", "tank", "conduit",
-	"cannon", "flak", "laser", "rocket", "ion", "missile", "railgun", "pdc", "shield", "tractor", "repair",
+	"cannon", "flak", "laser", "rocket", "ion", "missile", "railgun", "pdc", "shield", "arm", "haul", "repair",
 	"drone_bay", "antenna", "tracker", "bulkhead", "rangefinder", "coolant", "overcharger", "coupling", "injector",
 	"plate", "prow", "fusion"]
 
@@ -256,6 +263,15 @@ static func starting_unlocks() -> Array:
 		if DEFS[id].get("start", false):
 			out.append(id)
 	return out
+
+
+## Parts renamed since older saves and share codes were written: old id -> new id.
+const RENAMED := {"tractor": "arm"}
+
+
+## A part id as it is now (an old save's "tractor" is an "arm").
+static func canon(id: String) -> String:
+	return RENAMED.get(id, id)
 
 
 static func get_def(id: String) -> Dictionary:

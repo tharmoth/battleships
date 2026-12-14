@@ -491,8 +491,30 @@ static func _cleared(w: SimWorld, r: Vector2i, s: SimShip) -> void:
 	var at := fit(s.pos + s.f * 260.0, 200.0)
 	for i in 3:
 		w._drop_scrap(at + VMath.rotate(Vector2(30, 0), float(i) * 2.1), s.vel, worth / 3)
+	# Plans in the cache: Haul Drones from two gates out, else (half the time) a part
+	# the yard doesn't know yet, of the room's danger.
+	var plan := ""
+	if ring(r) >= 2 and not ("haul" in w.unlocks):
+		plan = "haul"
+	elif SimRng.hash3(w.seed_value ^ 0xB1E, r.x, r.y) % 2 == 0:
+		var options: Array = []
+		for id in EnemyDesigner.parts_for_tier(t + 0.5):
+			if id in Parts.ORDER and not (id in w.unlocks) and not (id in w.banned):
+				options.append(id)
+		if not options.is_empty():
+			plan = options[SimRng.hash3(w.seed_value, r.x * 7, r.y * 13) % options.size()]
+	if plan != "":
+		var bp := SimPickup.new()
+		bp.id = w.next_id
+		w.next_id += 1
+		bp.kind = "blueprint"
+		bp.part = plan
+		bp.pos = at + s.f * 40.0
+		bp.vel = s.vel
+		bp.ttl = 120.0
+		w.pickups.append(bp)
 	w.totals.rooms_cleared = int(w.totals.get("rooms_cleared", 0)) + 1
-	w.events.append({"t": "room_clear", "player": s.owner, "room": key(r), "pos": at, "worth": worth})
+	w.events.append({"t": "room_clear", "player": s.owner, "room": key(r), "pos": at, "worth": worth, "plan": plan})
 
 
 ## Where raiders arriving from elsewhere (hunters, a raid) come out in room r, and

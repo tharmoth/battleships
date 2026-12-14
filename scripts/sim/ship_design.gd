@@ -65,8 +65,8 @@ static func from_code(code: String) -> Dictionary:
 static func from_array(arr: Array) -> Dictionary:
 	var out := {}
 	for e in arr:
-		if e is Array and e.size() == 3 and Parts.DEFS.has(str(e[2])):
-			out[Vector2i(int(e[0]), int(e[1]))] = str(e[2])
+		if e is Array and e.size() == 3 and Parts.DEFS.has(Parts.canon(str(e[2]))):
+			out[Vector2i(int(e[0]), int(e[1]))] = Parts.canon(str(e[2]))
 	return out
 
 
@@ -195,6 +195,7 @@ static func stats(cells: Dictionary) -> Dictionary:
 		"weapons": 0, "dps": 0.0, "cost": 0, "cells": cells.size(), "sensor": 0.0, "track": 0.0, "drones": 0,
 		"hold": 0, "intakes": 0, "strafe": 0.0, "fuel": 0.0, "burn": 0.0, "dry_thrust": 0.0,
 		"unlinked_holds": 0, "unlinked_tanks": 0, "hold_all": 0,
+		"arms": [], "unlinked_arms": 0, "haul": 0,
 	}
 	var mods := Adjacency.mods(cells)
 	s["mods"] = mods
@@ -217,6 +218,14 @@ static func stats(cells: Dictionary) -> Dictionary:
 			s.unlinked_holds += 1
 		else:
 			s.hold += int(d.get("hold", 0))
+		if cells[c] == "arm":
+			# An arm only feeds the intake when it is linked to it, like a hold. Each
+			# is [cell, reach, swing speed]: Rangefinders lengthen it, Coolant speeds it.
+			if holds.has(c):
+				s.arms.append([c, SimWorld.ARM_REACH * (1.0 + float(m.get("range", 0.0))), SimWorld.ARM_SPEED * (1.0 + float(m.get("rate", 0.0)))])
+			else:
+				s.unlinked_arms += 1
+		s.haul += int(d.get("haul", 0))
 		if cells[c] == "tank" and not tanks.has(c):
 			s.unlinked_tanks += 1
 		else:

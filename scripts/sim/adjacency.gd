@@ -3,7 +3,8 @@
 ##
 ## Networks:
 ##   cargo  a Cargo Hold only holds scrap if it is linked to an Intake, through other
-##          holds or Conduits (the scrap has to get there).
+##          holds or Conduits (the scrap has to get there); a Manipulator Arm only
+##          feeds the intake when it is linked the same way.
 ##   fuel   a Fuel Tank only feeds the engines if it is linked to an Engine, through
 ##          other tanks or Conduits. The bridge's own reserve always counts.
 ## Boosters: a part with a "boost" block improves the parts touching it (4-neighbours)
@@ -18,7 +19,7 @@ extends RefCounted
 const N4 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 ## Parts each network runs through.
-const CARGO_NET := {"intake": true, "cargo": true, "conduit": true}
+const CARGO_NET := {"intake": true, "cargo": true, "conduit": true, "arm": true}
 const FUEL_NET := {"engine": true, "tank": true, "conduit": true}
 
 ## The most each bonus can add up to (as a share: 0.75 = +75%).
@@ -65,7 +66,7 @@ static func unlinked(cells: Dictionary) -> Dictionary:
 	var holds := holds_linked(cells)
 	var tanks := tanks_linked(cells)
 	for c in cells:
-		if (cells[c] == "cargo" and not holds.has(c)) or (cells[c] == "tank" and not tanks.has(c)):
+		if ((cells[c] == "cargo" or cells[c] == "arm") and not holds.has(c)) or (cells[c] == "tank" and not tanks.has(c)):
 			out[c] = true
 	return out
 
@@ -75,7 +76,8 @@ static func accepts(booster: String, id: String) -> bool:
 	var what: String = Parts.get_def(booster).get("boosts", "")
 	match what:
 		"weapon":
-			return Parts.is_weapon(id)
+			# A manipulator arm takes a Rangefinder (reach) and a Coolant Loop (speed).
+			return Parts.is_weapon(id) or (id == "arm" and booster in ["rangefinder", "coolant"])
 		"engine":
 			return id == "engine"
 		"power":

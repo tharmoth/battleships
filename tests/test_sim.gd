@@ -1316,7 +1316,7 @@ func test_nebulae_lie_out_past_the_calm_band_and_blind_sensors() -> void:
 	check(not spotted[true], "unseen in a nebula")
 
 
-func test_a_tractor_tows_a_derelict_home_for_salvage() -> void:
+func test_an_arm_tows_a_derelict_home_for_salvage() -> void:
 	var w := _world()
 	w.step([], [{"type": "launch", "player": 0, "design": []}])
 	var me := w.player_ship(0)
@@ -1328,7 +1328,7 @@ func test_a_tractor_tows_a_derelict_home_for_salvage() -> void:
 	wr.scrap = 20
 	for i in 5:
 		w.step([], [])
-	check_eq(me.tow, -1, "no tractor, no tow line")
+	check_eq(me.tow, -1, "no arm, no tow line")
 	me.stats.magnet = 170.0
 	wr.pos = me.pos + Vector2(0, -(me.radius + wr.radius + 30.0))
 	var latched := false
@@ -1362,12 +1362,14 @@ func test_a_tractor_tows_a_derelict_home_for_salvage() -> void:
 func test_a_salvage_job_counts_hulks_towed_home() -> void:
 	var w := _world()
 	w.contracts_done = 4
-	check(not ("tractor" in w.unlocks), "no tractor yet")
+	check_eq(ShipDesign.count(w.players[0].design, "arm"), 0, "the starter has no arm")
 	for i in 40:
 		w.contract_skips = i
 		SimContracts.post(w)
-		check(str(w.contract.kind) != "tow", "no salvage jobs without a tractor")
-	w.unlocks.append("tractor")
+		check(str(w.contract.kind) != "tow", "no salvage jobs without an arm")
+	var armed := ShipDesign.starter()
+	armed[Vector2i(-2, -1)] = "arm"
+	w.players[0].design = armed
 	var found := false
 	for i in 40:
 		w.contract_skips = i
@@ -1375,7 +1377,7 @@ func test_a_salvage_job_counts_hulks_towed_home() -> void:
 		if str(w.contract.kind) == "tow":
 			found = true
 			break
-	check(found, "salvage jobs get posted once a tractor is in the yard")
+	check(found, "salvage jobs get posted once the captain flies with an arm")
 	check(SimContracts.text(w.contract).begins_with("Tow 1 derelict"), SimContracts.text(w.contract))
 	w.step([], [{"type": "launch", "player": 0, "design": []}])
 	var me := w.player_ship(0)
@@ -3191,3 +3193,178 @@ func test_the_gate_relay_halves_deep_launch() -> void:
 	w.upgrades.append("relay")
 	check(SimRooms.deep_fee(w, r) == full / 2, "half price")
 	check(SimRooms.deep_fee(w, SimRooms.HOME) == 0, "home is free")
+
+
+## A ship sitting still in quiet space, with no rocks or loose scrap about.
+func _still(design: Dictionary) -> Array:
+	var r := _flying(ShipDesign.to_array(design))
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	w.rocks.clear()
+	w.pickups.clear()
+	me.vel = Vector2.ZERO
+	me.f = Vector2(0, -1)
+	return r
+
+
+func test_the_flight_computer_puts_a_drifting_chunk_in_clean() -> void:
+	var r := _still(ShipDesign.starter())
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	var p := _chunk(w, me.pos + Vector2(260, 180), Vector2(-20, 35), 10)
+	var hp0: float = me.cells[Vector2i(0, -1)].hp
+	var dents := 0
+	for i in 60 * 10:
+		var t := FlightComputer.target_state(w, "pickup", p.id)
+		if t.is_empty():
+			break
+		w.step([FlightComputer.approach(w, me, t, 1.0, 0.0, -1.0)[0]])
+		for e in w.events:
+			if e.t == "clang" and e.get("intake", false):
+				dents += 1
+	check_eq(me.scrap, 10, "in the hold")
+	check_eq(dents, 0, "it never came in too fast")
+	check_eq(me.cells[Vector2i(0, -1)].hp, hp0, "the intake is unhurt")
+
+
+func test_the_flight_computer_holds_a_lock_and_stops_a_ship() -> void:
+	var r := _still(ShipDesign.starter())
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	# Hold: match a chunk's drift and keep the range.
+	var p := _chunk(w, me.pos + Vector2(0, -300), Vector2(40, 0), 5)
+	for i in 60 * 6:
+		w.step([FlightComputer.approach(w, me, FlightComputer.target_state(w, "pickup", p.id), 0.0, 0.0, 300.0)[0]])
+	check((me.vel - p.vel).length() < 6.0, "drifting with it (%.1f m/s off)" % (me.vel - p.vel).length())
+	check(absf((p.pos - me.pos).length() - 300.0) < 60.0, "about the range it was told (%.0f)" % (p.pos - me.pos).length())
+	# Stop: from a fast sideways drift, back to rest.
+	w.pickups.clear()
+	me.vel = Vector2(260, 90)
+	for i in 60 * 8:
+		w.step([FlightComputer.stop(w, me)])
+	check(me.vel.length() < 3.0, "at rest (%.1f m/s)" % me.vel.length())
+
+
+func test_the_flight_computer_steers_round_a_rock() -> void:
+	var r := _still(ShipDesign.starter())
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	var rk := w._add_rock(me.pos + Vector2(0, -400), 60.0, 1, Vector2i(999, 999), 0.0)
+	var want := FlightComputer.clear_path(w, me, Vector2(0, -200))
+	var to := rk.pos - me.pos
+	check(absf(VMath.side(want.normalized(), to)) > 0.0, "it bends the course")
+	# Along the new course the ship passes clear of the rock.
+	var off := absf(VMath.side(want.normalized(), to))
+	check(off > rk.radius + me.radius, "and passes clear (%.0f)" % off)
+	check(FlightComputer.clear_path(w, me, Vector2(200, 0)) == Vector2(200, 0), "a clear course is left alone")
+
+
+func test_an_arm_feeds_nearby_chunks_into_the_intake() -> void:
+	var d := ShipDesign.starter()
+	d[Vector2i(-2, -1)] = "arm"
+	check(not Adjacency.unlinked(d).has(Vector2i(-2, -1)), "an arm beside a hold is linked")
+	var r := _still(d)
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	check_eq(me.stats.arms.size(), 1, "one working arm")
+	# Off to the side and behind the bow: it has to come round the hull.
+	_chunk(w, me.cell_world(Vector2i(-2, 0)) + Vector2(-90, 30), Vector2(10, -15), 6)
+	_chunk(w, me.cell_world(Vector2i(-2, -1)) + Vector2(-60, -100), Vector2(-8, 0), 4)
+	var hp0: float = me.cells[Vector2i(0, -1)].hp
+	for i in 60 * 8:
+		w.step([{}])
+	check_eq(me.scrap, 10, "both chunks fed in")
+	check_eq(me.cells[Vector2i(0, -1)].hp, hp0, "gently")
+	# An arm off on its own feeds nothing.
+	var lone := ShipDesign.starter()
+	lone[Vector2i(-1, 2)] = "arm"
+	check(Adjacency.unlinked(lone).has(Vector2i(-1, 2)), "an arm out of the cargo line is not linked")
+	check_eq(ShipDesign.stats(lone).arms.size(), 0, "and does no work")
+
+
+func test_an_arm_will_not_grab_what_flies_past_fast() -> void:
+	var d := ShipDesign.starter()
+	d[Vector2i(-2, -1)] = "arm"
+	var r := _still(d)
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	var p := _chunk(w, me.cell_world(Vector2i(-2, -1)) + Vector2(-140, -60), Vector2(0, 1) * (SimWorld.ARM_GRAB + 60.0), 6)
+	for i in 30:
+		w.step([{}])
+	check_eq(p.held, -1, "too fast to catch hold of")
+
+
+func test_haul_drones_fetch_chunks_from_afar() -> void:
+	var d := ShipDesign.starter()
+	d[Vector2i(2, -1)] = "haul"
+	var r := _still(d)
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	_chunk(w, me.pos + Vector2(380, 120), Vector2(0, 12), 5)
+	_chunk(w, me.pos + Vector2(-300, 250), Vector2(-10, 0), 5)
+	var hp0: float = me.cells[Vector2i(0, -1)].hp
+	for i in 60 * 20:
+		w.step([{}])
+		if me.scrap >= 10:
+			break
+	check_eq(me.scrap, 10, "both brought in")
+	check_eq(me.cells[Vector2i(0, -1)].hp, hp0, "at a speed the intake takes")
+	# Not through rock.
+	w.pickups.clear()
+	var rat := me.pos + Vector2(0, 220)
+	w._add_rock(rat, 60.0, 1, Vector2i(int(floor(rat.x / SimWorld.SECTOR)), int(floor(rat.y / SimWorld.SECTOR))), 0.0)
+	var hid := _chunk(w, me.pos + Vector2(0, 400), Vector2.ZERO, 5)
+	for i in 30:
+		w.step([{}])
+	check_eq(hid.hauled, -1, "a chunk behind a rock is left")
+
+
+func test_a_chunk_a_little_too_fast_only_knocks_the_intake() -> void:
+	var r := _scoop_world()
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	var mouth := me.cell_world(Vector2i(0, -1)) + me.f * Parts.CELL * 0.5
+	var hp0: float = me.cells[Vector2i(0, -1)].hp
+	var p := _chunk(w, mouth + me.f * 40.0, Vector2.ZERO, 6)
+	p.vel = -me.f * (SimWorld.catch_speed(p) + SimWorld.KNOCK_BAND * 0.6)
+	for i in 30:
+		w.step([{}])
+	check_eq(me.scrap, 6, "in")
+	check_eq(me.cells[Vector2i(0, -1)].hp, hp0, "a knock, no dent")
+	# The mouth is wider than the cell: a chunk a little off to one side goes in.
+	var q := _chunk(w, mouth + me.f * 40.0 + VMath.right_of(me.f) * Parts.CELL * 0.7, -me.f * 20.0, 4)
+	for i in 150:
+		w.step([{}])
+	check(not q.alive and me.scrap == 10, "the flared lip takes it")
+
+
+func test_old_tractors_load_as_manipulator_arms() -> void:
+	var d := ShipDesign.from_array([[0, 0, "bridge"], [1, 0, "tractor"]])
+	check_eq(d.get(Vector2i(1, 0), ""), "arm", "a saved tractor is an arm now")
+	var w := _world()
+	w.load_profile({"unlocks": ["tractor", "laser"], "stock": {"tractor": 2}})
+	check("arm" in w.unlocks and not ("tractor" in w.unlocks), "unlocked as an arm")
+	check_eq(int(w.stock.get("arm", 0)), 2, "stock carried over")
+	check(ShipDesign.from_code("BS1:X/B").values().has("arm"), "an old share code's X is an arm")
+
+
+func test_the_heading_input_survives_the_network_codec() -> void:
+	var inp := {"thrust": 0.5, "strafe": -0.25, "face": Vector2(0.6, -0.8)}
+	var back := NetSession.decode_input(NetSession.encode_input(inp))
+	check(back.has("face") and (back.face - Vector2(0.6, -0.8)).length() < 0.002, "heading kept (%s)" % str(back.get("face")))
+	check_eq(back.thrust, 0.5, "thrust kept")
+
+
+func test_sweeping_a_room_two_gates_out_turns_up_haul_drone_plans() -> void:
+	var w := _world()
+	w.use_rooms({})
+	var r: Vector2i = SimRooms.ring_rooms(2)[0]
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	me.pos = SimRooms.center(r)
+	SimRooms._cleared(w, r, me)
+	var plans := []
+	for p in w.pickups:
+		if p.kind == "blueprint":
+			plans.append(p.part)
+	check("haul" in plans, "haul drone plans in the cache (%s)" % str(plans))

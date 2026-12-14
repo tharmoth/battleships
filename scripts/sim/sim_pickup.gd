@@ -15,3 +15,7 @@ var ttl: float = 60.0
 var alive: bool = true
 ## A fallen captain's cargo: lasts much longer and is marked on screen.
 var lost: bool = false
+## The ship whose manipulator arm has hold of it (-1: none). An arm moves it.
+var held: int = -1
+## The ship whose haul drone is pushing it in (-1: none).
+var hauled: int = -1

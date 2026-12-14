@@ -520,6 +520,10 @@ func _process_body(_d: float) -> void:
 		for k in 14:
 			var at := ss.pos + VMath.rotate(Vector2(0, -1), k * 0.45) * (120.0 + k * 22.0)
 			world._drop_scrap(at, VMath.rotate(Vector2(1, 0), k * 1.7) * float(k * 18), 6 + k % 7)
+	if frames == 70 and net == null and "--lock" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		# Lock the nearest chunk and close in on it, as if W were held.
+		_helm_lock(Vector2.INF)
+		helm_debug_close = 1.0
 	if frames == 60 and net == null and "--hulk" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
 		# A raider dies right ahead, drifting with us: hold the torch on what's left.
 		var hs := world.player_ship(me)
@@ -1345,6 +1349,8 @@ var helm_id := -1
 var helm_hold := -1.0
 ## What the HUD draws: the velocity against the target, the one wanted, range...
 var helm_info := {}
+## --lock: close in as if W were held (for screenshots).
+var helm_debug_close := 0.0
 
 
 func _helm_stop(note := "Stopping. Move to take the helm.") -> void:
@@ -1439,7 +1445,7 @@ func _helm(inp: Dictionary) -> void:
 	var stick := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if touch.active and touch.move != Vector2.ZERO:
 		stick = touch.move
-	var close := -stick.y if absf(stick.y) > 0.2 else 0.0
+	var close := -stick.y if absf(stick.y) > 0.2 else helm_debug_close
 	var orbit := stick.x if absf(stick.x) > 0.2 else 0.0
 	if close != 0.0:
 		helm_hold = -1.0
@@ -1450,7 +1456,7 @@ func _helm(inp: Dictionary) -> void:
 	_helm_apply(inp, res[0])
 	helm_info = info
 	var rel: Vector2 = info.rel
-	var closing := -rel.dot((t.pos - s.pos).normalized())
+	var closing := rel.dot((t.pos - s.pos).normalized())
 	var what := "CHUNK" if helm_kind == "pickup" else helm_kind.to_upper()
 	if t.has("chunk"):
 		var p: SimPickup = t.chunk
@@ -2238,7 +2244,8 @@ func _handle_events(events: Array) -> void:
 						"  Charted: you can launch straight here from the shipyard." if bool(e.first) and rr != SimRooms.HOME else ""])
 			"room_clear":
 				if int(e.player) == me:
-					hud.message("ROOM CLEAR. A cache breaks loose (%d scrap), and the chart shows where every gate here leads." % int(e.worth), UiTheme.GOLD, 6.0)
+					var plan := str(e.get("plan", ""))
+					hud.message("ROOM CLEAR. A cache breaks loose (%d scrap%s), and the chart shows where every gate here leads." % [int(e.worth), (", and plans for the " + str(Parts.get_def(plan).name)) if plan != "" else ""], UiTheme.GOLD, 6.0)
 					sfx.play("blueprint", -6.0, 1.2)
 			"dock_refused":
 				if int(e.player) == me and Time.get_ticks_msec() - refused_ms > 4000:
