@@ -27,12 +27,13 @@ downloadable artifact (see [Web build](#web-build)), or run it from source with 
 | Fly | W thrusts along the ship's heading, S reverses, A/D turn (arrow keys too). The ship turns with momentum: let go and it keeps spinning unless it has a gyro, so tap the other way to stop. Z / C strafe | Left stick (the ship flies the way you push) |
 | Aim | Mouse | Right stick |
 | Fire | Left mouse button or Space | Right trigger |
-| Boost (uses energy) | Shift | Left trigger |
+| Boost (uses energy and 2.5x fuel) | Shift | Left trigger |
 | Dock (inside the dashed docking ring) | E | A |
 | Pause / menu | Esc or P | Start |
 | Star map (click it to set a waypoint) | Tab | Back |
 | Ping a spot for your crew (co-op) | Q (at the mouse) | Right stick click (ahead) |
 | Cut a tow line loose | T | Y |
+| Cutting torch on a hulk (hold) | F or right mouse button | RB |
 | Autopilot: to your waypoint, or home to dock (move to take over) | H | X |
 | Zoom | Mouse wheel | |
 | Mute | F2 | |
@@ -70,14 +71,15 @@ The title and pause menus also offer:
 2. Shooting a part destroys it. A part cut off from the bridge breaks away. Both
    drop scrap. Scrap only comes aboard through an **Intake** (the striped ring
    at your bow). There's no drag out here: loose chunks keep their momentum and
-   drift. The intake throws a tractor cone out ahead of its mouth that draws chunks in
-   and bleeds off their speed, but only so hard. A chunk that meets the mouth at under
-   95 m/s relative is swallowed and its momentum goes into your ship; faster ones
-   clang off (and dent the intake at a real lick), and anything that meets the hull
-   elsewhere bounces off. So match a chunk's drift, then nose in. Nearby scrap is
-   marked green (slow enough against you), amber (the tractor can still slow it) or
-   red (it will bounce), and a Δv readout shows the closing speed of the chunk your
-   intake points at.
+   drift. The intake throws a weak tractor cone out ahead of its mouth that nudges
+   chunks toward it, but it can't do the flying for you. A chunk is swallowed only if
+   it meets the mouth slowly (about 60 m/s relative, less for a heavy one) and
+   head-on; then its momentum goes into your ship. Too fast, or sliding across the
+   mouth, and it skids off the lip (and dents the intake at a real lick). Anything
+   that meets the hull elsewhere bounces off. So match a chunk's drift, line up, then
+   nose in. Nearby scrap is marked green (slow enough against you), amber (close) or
+   red (it will bounce); a Δv readout shows the closing speed of the chunk your
+   intake points at, and says "drifting across" when it would skid.
 3. You can carry only what your **Cargo Holds** fit (30 scrap each; the starter has
    two). You can see the scrap heaped in each hold. A full hold takes nothing more, a
    hold shot away spills what no longer fits, and every scrap aboard adds weight: a
@@ -96,7 +98,21 @@ The title and pause menus also offer:
 6. In the shipyard, paint parts onto the grid and press **Launch**. A refit costs
    the difference between the new design and the old one. Removing parts refunds them.
 7. Cyan **?** pickups are blueprints. Each one unlocks a new part type.
-8. The danger level shown at the top of the screen rises with distance from home.
+8. **Salvage.** A bandit that dies leaves a **hulk**: its biggest sound piece, drifting.
+   Hold **F** (right mouse button, RB on a gamepad, TORCH on touch) to cut the part
+   nearest your aim free with the torch. The torch only bites while the two ships
+   hold still against each other (it says "slipping" when they don't), and a part
+   takes a few seconds. A loose part drifts like scrap: catch it in the intake (it
+   takes 10 hold space). Docked, parts go into the yard's **store**: fitting a stored
+   part costs nothing, and you can fit one even before you've found its blueprint.
+   Hulks break up after four minutes.
+9. **Reaction mass.** Engines burn fuel: one unit a second per engine at full thrust,
+   two and a half on boost. The bridge holds 240 and each **Fuel Tank** another 240.
+   The HUD shows how many seconds of full burn are left. Run dry and only the bridge's
+   weak cold-gas jets are left to limp home on. Launching fills the tanks, and one
+   rock field in four is pale blue **ice**: break it and scoop the chunks through
+   your intake to refuel.
+10. The danger level shown at the top of the screen rises with distance from home.
    It goes Low, Guarded, Moderate, High, Severe, Extreme, Lethal. The **???** marker
    points to the Dreadnought.
 
@@ -221,7 +237,8 @@ Ships turn more slowly as they get heavier, so gyros help.
 | Railgun | A slug at 5,200 m/s with the longest reach (1,750 m). It punches through up to three parts in a line, kicks the ship back when it fires and leaves a trail of glowing gas. Slow to turn and hungry for energy. Found deep. |
 | PDC | Shoots down incoming missiles on its own. |
 | Shield | A bubble that soaks damage while energy lasts. It stops railgun slugs dead. |
-| Intake | The only way scrap gets aboard. A tractor cone ahead of its open side draws chunks in; they must meet it at under 95 m/s relative or they clang off. Needs an open side. |
+| Intake | The only way scrap, cut parts and ice get aboard. A weak tractor cone ahead of its open side nudges chunks in; they must meet it slowly (about 60 m/s relative, less for heavy ones) and head-on or they skid off. Needs an open side. |
+| Fuel Tank | 240 more reaction mass. Goes up when shot through. |
 | Cargo Hold | Carries 30 scrap. Your hold is the sum of your holds. |
 | Tractor | Your intakes' tractor cones reach farther. Also tows derelicts. |
 | Repair | Slowly repairs damaged parts during a sortie, all the way. Without one, the crew only patches parts back to 60% once you're out of the fight for a few seconds. |
@@ -347,6 +364,8 @@ Or open `project.godot` in the editor and press F5.
 - `--records`: open the Campaign records page.
 - `--paint=N`: start with paint colour N (0-8).
 - `--scrap-field`: a spread of loose scrap at all sorts of speeds around you, a second after launch.
+- `--hulk`: a raider dies right ahead of you and the torch is held on its hulk (salvage, torch sound).
+- `--ice`: jumps to the nearest ice field with the tanks low and cracks one rock open.
 - `--dock-at=N`: fly home and dock at frame N with 137 scrap aboard (shows the sortie report).
 - `--hurt`: start with every part at a quarter of its health.
 - `--shot=file.png --shot-frame=N`: save a screenshot at frame N, then quit.
