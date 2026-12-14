@@ -261,7 +261,7 @@ var frames := 0
 ## Command-line hooks for automated screenshots and playtests:
 ##   -- --autostart --launch --bot --shot=out.png --shot-frame=300 --pos=x,y
 ## Others: --near-boss, --kill-boss (the boss dies at frame 100), --tow (a hulk to tow
-## at frame 60), --distress, --map, --hurt, --records, --arena, --unlock-all. These
+## at frame 60), --scrap-field (loose scrap around the ship at frame 60), --distress, --map, --hurt, --records, --arena, --unlock-all. These
 ## poke the world directly, so never use them in a co-op game.
 func _debug_args() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -482,6 +482,12 @@ func _process_body(_d: float) -> void:
 		ml.ai["layer"] = true
 		ml.ai["target"] = ms.id
 		ml.ai["hunt"] = true
+	if frames == 60 and net == null and "--scrap-field" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
+		# A spread of loose chunks at all sorts of speeds, to see how they handle.
+		var ss := world.player_ship(me)
+		for k in 14:
+			var at := ss.pos + VMath.rotate(Vector2(0, -1), k * 0.45) * (120.0 + k * 22.0)
+			world._drop_scrap(at, VMath.rotate(Vector2(1, 0), k * 1.7) * float(k * 18), 6 + k % 7)
 	if frames == 60 and "--tow" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
 		var ts := world.player_ship(me)
 		ts.stats.magnet = 170.0
@@ -729,7 +735,18 @@ const FRAME_CHECKS := {
 	"high_far": {"pos": Vector2(0, -6100), "far": true, "big": true},
 	# Severe (tier 4), zoomed out.
 	"severe_far": {"pos": Vector2(4400, -6200), "far": true, "big": true},
+	# A gunship with one of every weapon against a few raiders: to see the guns.
+	"guns": {"pos": Vector2(0, -6100), "far": false, "big": true, "ship": "guns"},
 }
+const FC_GUNS := [
+	"...WJKW...",
+	"..LCCCCL..",
+	".ACRCRCRA.",
+	"AIRSTBTRIA",
+	"AFOMTRMOFA",
+	".PCTGTGCP.",
+	"..EHEHEHE.",
+]
 const FC_SHIP := [
 	"...CCJCC...",
 	".ACCCCCCCA.",
@@ -744,6 +761,8 @@ var fc_name := ""
 var fc_frames := 1800
 var fc_out := ""
 var fc_n := -1
+## The raiders the "guns" scene keeps alive, to watch the guns on.
+var fc_foes: Array = []
 var fc_last := 0
 var fc_rows: Array = []
 var replay_path := ""
@@ -770,7 +789,8 @@ func _frame_check_setup(_args: PackedStringArray) -> void:
 	world.bank = 5000
 	world.license = SimWorld.LICENSE_CELLS.size() - 1
 	_sync_screens(true)
-	var ld := ShipDesign.to_array(EnemyDesigner.from_rows(FC_SHIP)) if sc.big else []
+	var rows: Array = FC_GUNS if sc.get("ship", "") == "guns" else FC_SHIP
+	var ld := ShipDesign.to_array(EnemyDesigner.from_rows(rows)) if sc.big else []
 	pending_actions.append({"type": "launch", "player": me, "design": ld})
 
 
@@ -788,9 +808,24 @@ func _frame_check_tick() -> void:
 		s.pos = sc.pos
 		fc_n = 0
 		Probe.on = true
+		if sc.get("ship", "") == "guns":
+			var k := 0
+			for fac in ["corsairs", "bastion", "scrappers"]:
+				var at: Vector2 = sc.pos + VMath.rotate(Vector2(0, -1), -0.9 + 0.9 * k) * (560.0 + 90.0 * k)
+				var e := world._spawn_enemy(EnemyDesigner.build(world.rng, 240, 2.4, "raider", fac), at, "raider", 2.4, Vector2i(999, 999))
+				e.faction = fac
+				e.ai["target"] = s.id
+				e.ai["hunt"] = true
+				fc_foes.append(e.id)
+				k += 1
 	# Kept whole and light, so the bot keeps fighting all run.
 	for c in s.cells:
 		s.cells[c].hp = s.cells[c].max
+	for id in fc_foes:
+		var foe := world.get_ship(int(id))
+		if foe != null:
+			for c in foe.cells:
+				foe.cells[c].hp = foe.cells[c].max
 	s.scrap = mini(s.scrap, 10)
 	_fc_hides()
 	if sc.far:
@@ -1019,6 +1054,7 @@ var storm_warnings := 0
 
 
 ## When the next "a scavenger stole that" note may show (sim ticks).
+var clang_note := 0
 var stolen_note := 0
 
 
@@ -1971,6 +2007,11 @@ func _handle_events(events: Array) -> void:
 			"respawn":
 				if e.player == me:
 					hud.message("Back at the station." if world.arena else "Back at the station, in a starter ship.", UiTheme.ACCENT)
+			"clang":
+				if my != null and e.ship == my.id and e.get("intake", false) and world.tick > clang_note:
+					clang_note = world.tick + 10 * SimWorld.TICK_RATE
+					var what := "It dented the intake. " if float(e.speed) > SimWorld.CLANG_HURT else ""
+					hud.message("Too fast: the scrap hit the intake at %d m/s and bounced off. %sMatch its speed: under %d to swallow it." % [int(e.speed), what, int(SimWorld.CATCH_SPEED)], Color(1.0, 0.7, 0.35), 4.0)
 			"stolen":
 				if my != null and (e.pos - my.pos).length() < 900.0 and world.tick > stolen_note:
 					stolen_note = world.tick + 8 * SimWorld.TICK_RATE

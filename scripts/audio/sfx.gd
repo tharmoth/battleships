@@ -190,6 +190,9 @@ func on_event(e: Dictionary, listener: Vector2, my: SimShip) -> void:
 			play("pickup", -10.0, 1.0 + randf() * 0.3, 0.03)
 		"bump":
 			play("clang", vol - (0.0 if mine else 4.0), 0.9, 0.15)
+		"clang":
+			var hard := clampf(float(e.get("speed", 60.0)) / 300.0, 0.0, 1.0)
+			play("clang", vol - 10.0 + 8.0 * hard - (0.0 if mine else 4.0), 1.7 - 0.5 * hard, 0.08)
 		"blueprint":
 			play("blueprint", -2.0, 1.0, 0.5)
 		"dock":

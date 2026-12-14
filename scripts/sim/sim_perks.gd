@@ -11,7 +11,7 @@ const ALL := {
 	"thrusters": {"name": "Overdriven drives", "desc": "12% more thrust: faster off the mark, higher top speed."},
 	"reactors": {"name": "Reactor tuning", "desc": "Reactors and the bridge make 20% more energy."},
 	"salvage": {"name": "Salvage crews", "desc": "15% more scrap from every pickup."},
-	"magnet": {"name": "Long tractors", "desc": "Scrap drifts in from half as far again."},
+	"magnet": {"name": "Long tractors", "desc": "Your intake tractors reach half as far again."},
 }
 const ORDER := ["gunnery", "plating", "thrusters", "reactors", "salvage", "magnet"]
 

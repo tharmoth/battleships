@@ -69,9 +69,15 @@ The title and pause menus also offer:
 1. Start at the station with the starter ship. Fly out and break up asteroids.
 2. Shooting a part destroys it. A part cut off from the bridge breaks away. Both
    drop scrap. Scrap only comes aboard through an **Intake** (the striped ring
-   at your bow): fly the intake into it and it is drawn in from a short way off.
-   Bump it with the hull anywhere else and it goes flying, harder the faster you hit
-   it, so come in slow and nose first.
+   at your bow). There's no drag out here: loose chunks keep their momentum and
+   drift. The intake throws a tractor cone out ahead of its mouth that draws chunks in
+   and bleeds off their speed, but only so hard. A chunk that meets the mouth at under
+   95 m/s relative is swallowed and its momentum goes into your ship; faster ones
+   clang off (and dent the intake at a real lick), and anything that meets the hull
+   elsewhere bounces off. So match a chunk's drift, then nose in. Nearby scrap is
+   marked green (slow enough against you), amber (the tractor can still slow it) or
+   red (it will bounce), and a Δv readout shows the closing speed of the chunk your
+   intake points at.
 3. You can carry only what your **Cargo Holds** fit (30 scrap each; the starter has
    two). You can see the scrap heaped in each hold. A full hold takes nothing more, a
    hold shot away spills what no longer fits, and every scrap aboard adds weight: a
@@ -207,17 +213,17 @@ Ships turn more slowly as they get heavier, so gyros help.
 | Gyro | Faster turning, and it holds the ship steady: without one, a ship keeps spinning after you let go. |
 | Thrusters | A strong sideways push (Z / C) and a little extra turn. They don't stop a spin. |
 | Reactor, Battery | Energy generation and storage. A reactor explodes when destroyed. |
-| Cannon | A rapid little defence gun with long reach: tight and hard-hitting up close, wandering and weak far out. Knocks down rockets and missiles. |
-| Flak, Laser | Flak fires a short-range spread (weaker at the edge of its reach); lasers hit instantly. |
-| Rocket Pod | Hard-hitting rockets with a small blast that lock onto the enemy nearest your cursor and curve after it, more lazily than missiles. |
-| Ion Cannon | Bolts that do four times the damage to shields and drain the target's energy. Weak against bare hull. |
-| Missile | Homing missiles with splash damage. |
-| Railgun | A slow-turning, energy-hungry gun with the longest reach. Its slug punches through up to three parts in a line. Found deep. |
+| Cannon | A rapid autocannon firing tracers at 1,500 m/s: tight and hard-hitting inside 650 m, wandering and weaker out to 1,150 m. Knocks down rockets and missiles. |
+| Flak, Laser | Flak fires a short-range spread (to 440 m, weaker at the edge); lasers hit instantly out to 850 m. |
+| Rocket Pod | Rockets kicked out of the tube that light their motors and burn up to 950 m/s (reach 1,150 m). They lock onto the enemy nearest your cursor and curve after it, more lazily than missiles. |
+| Ion Cannon | Bolts at 1,400 m/s (reach 1,000 m) that do four times the damage to shields and drain the target's energy. Weak against bare hull. |
+| Missile | Homing missiles with splash damage, reach 1,200 m. |
+| Railgun | A slug at 5,200 m/s with the longest reach (1,750 m). It punches through up to three parts in a line, kicks the ship back when it fires and leaves a trail of glowing gas. Slow to turn and hungry for energy. Found deep. |
 | PDC | Shoots down incoming missiles on its own. |
 | Shield | A bubble that soaks damage while energy lasts. It stops railgun slugs dead. |
-| Intake | The only way scrap gets aboard: fly it into scrap. Needs an open side. |
+| Intake | The only way scrap gets aboard. A tractor cone ahead of its open side draws chunks in; they must meet it at under 95 m/s relative or they clang off. Needs an open side. |
 | Cargo Hold | Carries 30 scrap. Your hold is the sum of your holds. |
-| Tractor | Your intakes draw scrap in from farther away. Also tows derelicts. |
+| Tractor | Your intakes' tractor cones reach farther. Also tows derelicts. |
 | Repair | Slowly repairs damaged parts during a sortie, all the way. Without one, the crew only patches parts back to 60% once you're out of the fight for a few seconds. |
 | Antenna | Each one (up to three) lets you zoom out farther and stretches the radar. |
 | Tracker | Every turret turns 40% faster (up to three trackers). |
@@ -340,6 +346,7 @@ Or open `project.godot` in the editor and press F5.
 - `--daily`: start today's Daily challenge; `--day=N` picks another day (days since 1970).
 - `--records`: open the Campaign records page.
 - `--paint=N`: start with paint colour N (0-8).
+- `--scrap-field`: a spread of loose scrap at all sorts of speeds around you, a second after launch.
 - `--dock-at=N`: fly home and dock at frame N with 137 scrap aboard (shows the sortie report).
 - `--hurt`: start with every part at a quarter of its health.
 - `--shot=file.png --shot-frame=N`: save a screenshot at frame N, then quit.
@@ -422,7 +429,9 @@ GODOT=godot python3 tools/frame_check.py
 
 This flies scripted scenes (`home`, `home_far`, `high`, `high_far`, `severe_far`: the bot at
 the helm of a late-game ship, kept whole, at the normal zoom and zoomed right out) with
-`--fixed-fps 60`, so each run is the same. For each scene it prints the draw calls a frame,
+`--fixed-fps 60`, so each run is the same. `guns` (not run by default: name it) puts a
+gunship with one of every weapon against three raiders that are kept alive, to look at the
+guns and what they cost to draw. For each scene it prints the draw calls a frame,
 the frames over 20, 33 and 50 ms, and where the script time went (each part of the
 simulation, each layer's drawing). It runs under `xvfb-run` with the GL renderer so draw
 calls are counted (frame times there include software rasterising, so compare them only with

@@ -5,7 +5,7 @@ extends RefCounted
 
 const STEPS := [
 	"Leave station space: fly about 1 km out, past the faint outer circle",
-	"Shoot an asteroid apart, then fly your intake (the striped ring at the bow) into the scrap",
+	"Shoot an asteroid apart, match a chunk's drift (green marks) and ease your intake (the striped ring at the bow) onto it",
 	"Fly home and press E inside the dashed docking ring to bank your scrap",
 	"Spend scrap in the shipyard: a gun, or a cargo hold to carry more, then launch",
 	"Hunt bandits: one pays like a whole rock field, and some carry blueprints (cyan ?)",

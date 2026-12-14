@@ -78,6 +78,16 @@ static func right_of(f: Vector2) -> Vector2:
 	return Vector2(-f.y, f.x)
 
 
+## Squared distance from point p to the segment a-b.
+static func seg_dist2(a: Vector2, b: Vector2, p: Vector2) -> float:
+	var ab := b - a
+	var l2 := ab.length_squared()
+	if l2 < 0.0001:
+		return (p - a).length_squared()
+	var k := clampf((p - a).dot(ab) / l2, 0.0, 1.0)
+	return (a + ab * k - p).length_squared()
+
+
 ## Ship-local point to world: local x is to the right, local +y is backwards.
 static func to_world(pos: Vector2, f: Vector2, local: Vector2) -> Vector2:
 	var r := right_of(f)

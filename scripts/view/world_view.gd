@@ -53,6 +53,7 @@ func set_world(w: SimWorld, player: int) -> void:
 	fx.clear()
 	smoke.clear()
 	booms.clear()
+	rail_trails.clear()
 	var s := w.player_ship(player)
 	camera.position = s.pos if s != null else Vector2.ZERO
 	camera.reset_smoothing()
@@ -74,13 +75,13 @@ func _process_body(delta: float) -> void:
 	if pod != Vector2.INF:
 		target = pod
 	if s != null:
-		var look := (aim_world - s.pos).limit_length(900.0) * 0.18
+		var look := (aim_world - s.pos).limit_length(1300.0) * 0.26
 		target = s.pos + s.vel * 0.25 + look
 	camera.position = target
 	# Bigger ships pull the camera back so the fight stays in view.
 	var fit := 1.0
 	if s != null:
-		fit = clampf(190.0 / (s.radius + 110.0), 0.55, 1.15) / (1.0 + 0.18 * float(s.stats.get("sensor", 0.0)))
+		fit = clampf(160.0 / (s.radius + 110.0), 0.5, 0.95) / (1.0 + 0.18 * float(s.stats.get("sensor", 0.0)))
 		# Keep the Dreadnought in frame while fighting it.
 		var boss := world.get_ship(world.boss_id)
 		if boss != null:
@@ -100,6 +101,7 @@ func _process_body(delta: float) -> void:
 		rock_flash[k] -= delta * 6.0
 		if rock_flash[k] <= 0.0:
 			rock_flash.erase(k)
+	_track_rails(delta)
 	queue_redraw()
 	_fire_booms()
 	fx.step(delta)
@@ -149,7 +151,12 @@ func on_events(events: Array) -> void:
 		match e.t:
 			"hit":
 				if near:
-					fx.sparks(p, 3, Color(1.0, 0.8, 0.4))
+					var hs := world.get_ship(int(e.ship))
+					if hs != null:
+						var nrm := (p - hs.pos).normalized() if p != hs.pos else hs.f
+						fx.impact(p, nrm, str(e.get("kind", "")), hs.vel)
+					else:
+						fx.sparks(p, 3, Color(1.0, 0.8, 0.4))
 				flashes[e.ship] = 1.0
 				if my != null and e.ship == my.id:
 					shake = minf(1.0, shake + 0.15)
@@ -171,13 +178,28 @@ func on_events(events: Array) -> void:
 			"laser":
 				var col := Color(1.0, 0.35, 0.5) if e.team == 1 else Color(0.5, 1.0, 0.9)
 				fx.beam(e.from, e.to, col)
-				fx.sparks(e.to, 4, col)
+				if near:
+					fx.impact(e.to, (e.from - e.to).normalized(), "laser")
 			"fire":
 				if near:
-					fx.muzzle(p, e.dir, e.kind, e.team)
+					var fs := world.get_ship(int(e.get("ship", -1)))
+					fx.muzzle(p, e.dir, e.kind, e.team, fs.vel if fs != null else Vector2.ZERO)
+					if e.kind == "rail" and my != null and fs == my:
+						shake = minf(1.0, shake + 0.22)
+						_rumble(0.6, 0.3, 0.12)
 			"pickup":
 				if e.player == me:
 					fx.text(p, "+%d" % e.value, Color(1.0, 0.85, 0.3))
+				if near:
+					# Drawn into the intake: a closing ring and a puff of grit.
+					fx.ring(p, 16.0, 2.0, 0.3, Color(1.0, 0.8, 0.45, 0.8))
+					fx.sparks(p, 2, Color(0.8, 0.72, 0.6))
+			"clang":
+				if near:
+					var hard := float(e.speed) > SimWorld.CLANG_HURT
+					fx.sparks(p, 3 + int(float(e.speed) / 80.0), Color(1.0, 0.85, 0.55) if not hard else Color(1.0, 0.55, 0.3))
+					if my != null and e.ship == my.id:
+						shake = minf(1.0, shake + clampf(float(e.speed) / 1500.0, 0.02, 0.25))
 			"blueprint":
 				fx.text(p, "BLUEPRINT: " + Parts.display_name(e.part), Color(0.45, 0.92, 0.86), 2.5)
 				fx.ring(p, 10.0, 160.0, 0.8, Color(0.45, 0.92, 0.86))
@@ -242,6 +264,7 @@ func _draw_world() -> void:
 		if vis.has_point(p.pos):
 			_draw_pickup(p)
 	_tri_flush()
+	_draw_catch_marks(vis)
 	for s in world.ships:
 		if vis.grow(s.radius).has_point(s.pos) and not skip.has("ships"):
 			ShipArt.draw_ship(self, s, t, 0.0 if skip.has("flash") else flashes.get(s.id, 0.0))
@@ -295,6 +318,7 @@ func _draw_world() -> void:
 				draw_string(font, s.pos + Vector2(-60, -s.radius - 12), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, col)
 				_draw_health(s)
 	_draw_tows()
+	_draw_rail_trails(vis)
 	for sh in world.shots:
 		if vis.has_point(sh.pos):
 			_draw_shot(sh)
@@ -441,52 +465,201 @@ func _draw_beacon(vis: Rect2) -> void:
 
 
 func _draw_pickup(p: SimPickup) -> void:
-	var fade := clampf(p.ttl / 5.0, 0.2, 1.0)
+	# Fades out over its last few seconds, no blinking.
+	var fade := clampf(p.ttl / 3.0, 0.0, 1.0)
 	if p.kind == "blueprint":
 		var r := 11.0 + 2.0 * sin(t * 5.0)
 		draw_rect(Rect2(p.pos - Vector2(r, r), Vector2(r, r) * 2), Color(0.05, 0.2, 0.25, 0.8))
 		draw_rect(Rect2(p.pos - Vector2(r, r), Vector2(r, r) * 2), Color(0.45, 0.92, 0.86), false, 2.0)
 		draw_string(font, p.pos + Vector2(-6, 6), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.6, 1, 1))
 		return
-	var size := 3.0 + minf(float(p.value), 12.0) * 0.45
-	var a := t * 3.0 + float(p.id)
-	var d := Vector2(cos(a), sin(a)) * size
-	_tri_poly(PackedVector2Array([p.pos + d, p.pos + d.orthogonal() * 0.6, p.pos - d, p.pos - d.orthogonal() * 0.6]), Color(1.0, 0.8, 0.3, fade))
+	_draw_chunk(p.pos, p.id, float(p.value), fade, p.lost)
+
+
+const CHUNK_LIGHT := Vector2(-0.6, -0.8)
+
+
+## A tumbling, jagged chunk of salvage: a lit fan of facets with a brass core.
+func _draw_chunk(at: Vector2, id: int, value: float, fade: float, lost: bool) -> void:
+	var h := hash(id)
+	var size := 4.0 + minf(value, 12.0) * 0.55
+	var z := camera.zoom.x if camera != null else 1.0
+	size = maxf(size, 2.6 / maxf(z, 0.05))
+	var rate := (0.3 + float(h % 97) / 97.0 * 1.4) * (1.0 if (h >> 7) & 1 == 0 else -1.0)
+	var ang := t * rate + float(h % 628) / 100.0
+	var n := 5 + (h >> 9) % 3
+	var pts := PackedVector2Array()
+	for k in n:
+		var a := ang + TAU * (float(k) + float((h >> (k * 3)) % 5) * 0.08) / float(n)
+		var r := size * (0.62 + float((h >> (k * 2 + 4)) % 7) * 0.07)
+		pts.append(at + Vector2(cos(a), sin(a)) * r)
+	var base := Color(0.66, 0.5, 0.3) if lost else Color(0.46, 0.43, 0.4)
+	var b := _tri.size()
+	_tri.append(at)
+	_tri_col.append(Color(base.r * 1.35, base.g * 1.25, base.b * 1.05, fade))
+	for k in n:
+		_tri.append(pts[k])
+		# Each facet is lit by how it faces the sun.
+		var mid := (pts[k] + pts[(k + 1) % n]) * 0.5 - at
+		var lit := clampf(0.55 + 0.55 * mid.normalized().dot(CHUNK_LIGHT), 0.25, 1.15)
+		_tri_col.append(Color(base.r * lit, base.g * lit, base.b * lit, fade))
+	for k in n:
+		_tri_idx.append(b)
+		_tri_idx.append(b + 1 + k)
+		_tri_idx.append(b + 1 + (k + 1) % n)
+
+
+## Colour for how a chunk would meet an intake: green swallows, amber the tractor can
+## slow in time, red clangs off.
+static func catch_tint(dv: float) -> Color:
+	if dv <= SimWorld.CATCH_SPEED:
+		return Color(0.45, 1.0, 0.55)
+	if dv <= SimWorld.CATCH_SPEED * 2.0:
+		return Color(1.0, 0.78, 0.3)
+	return Color(1.0, 0.35, 0.28)
+
+
+const MARK_RANGE := 520.0
+
+
+## Corner marks on the scrap near your ship, tinted by its speed against yours, and
+## the closing speed of the chunk your intake is pointed at.
+func _draw_catch_marks(vis: Rect2) -> void:
+	var mine := world.player_ship(me)
+	if mine == null or int(mine.stats.get("intakes", 0)) == 0:
+		return
+	var z := camera.zoom.x if camera != null else 1.0
+	if z < 0.22:
+		return
+	var ms := SimWorld.intake_mouths(mine)
+	var full := mine.scrap >= int(mine.stats.get("hold", 0))
+	var best: SimPickup = null
+	var best_score := INF
+	var best_mouth := Vector2.ZERO
+	var w := 1.2 / z
+	var marks := 0
+	for p in world.pickups:
+		if p.kind != "scrap" or not vis.has_point(p.pos):
+			continue
+		var d2 := (p.pos - mine.pos).length_squared()
+		if d2 > MARK_RANGE * MARK_RANGE:
+			continue
+		marks += 1
+		if marks > 14:
+			break
+		var dv := (p.vel - mine.vel).length()
+		var col := Color(0.6, 0.6, 0.6) if full else catch_tint(dv)
+		var r := 9.0 + minf(float(p.value), 12.0) * 0.5
+		r = maxf(r, 6.0 / z)
+		var a := clampf(1.2 - sqrt(d2) / MARK_RANGE, 0.15, 0.6)
+		col.a = a
+		var l := r * 0.45
+		for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			var k: Vector2 = p.pos + c * r
+			ShipArt.fill(self, Rect2(minf(k.x, k.x - c.x * l), k.y - w * 0.5, l, w), col)
+			ShipArt.fill(self, Rect2(k.x - w * 0.5, minf(k.y, k.y - c.y * l), w, l), col)
+		for m in ms:
+			var to: Vector2 = p.pos - m[0]
+			var dm := to.length()
+			if dm < 600.0 and to.dot(m[1]) > dm * 0.8:
+				# Ahead of an intake: score by distance off its axis and range.
+				var sc := dm + absf(VMath.side(m[1], to)) * 3.0
+				if sc < best_score:
+					best_score = sc
+					best = p
+					best_mouth = m[0]
+	if best == null or full:
+		return
+	var rel := (best.vel - SimWorld.point_vel(mine, best_mouth)).length()
+	var tint := catch_tint(rel)
+	var fs := int(clampf(12.0 / z, 10.0, 40.0))
+	draw_string(font, best.pos + Vector2(22.0, -12.0) / z, "Δv %d" % int(round(rel)), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(tint, 0.9))
+
+
+## Shots are drawn as they would show on a long exposure: a streak as long as the
+## distance the round covers in a 30th of a second, against the ship it left.
+const STREAK := 1.0 / 30.0
 
 
 func _draw_shot(sh: SimShot) -> void:
 	var col := Color(1.0, 0.95, 0.6) if sh.team == 0 else Color(1.0, 0.45, 0.3)
-	var dir := sh.vel.normalized()
+	var own := sh.vel - sh.carry
+	var spd := own.length()
+	var dir := own / maxf(spd, 1.0)
+	var tail := spd * STREAK
 	match sh.kind:
 		"cannon":
-			# A tracer: a long dim tail and a short hot head.
-			var tc := Color(1.0, 0.78, 0.45) if sh.team == 0 else Color(1.0, 0.42, 0.28)
-			draw_line(sh.pos - dir * 30.0, sh.pos - dir * 8.0, Color(tc, 0.3), 2.0)
-			draw_line(sh.pos - dir * 9.0, sh.pos, Color(1.0, 0.95, 0.85) if sh.team == 0 else tc.lightened(0.3), 3.0)
+			# A tracer: a dim glowing tail and a hot head.
+			var tc := Color(1.0, 0.72, 0.4) if sh.team == 0 else Color(1.0, 0.42, 0.28)
+			draw_line(sh.pos - dir * tail, sh.pos, Color(tc, 0.28), 3.0)
+			draw_line(sh.pos - dir * tail * 0.45, sh.pos, Color(1.0, 0.92, 0.75) if sh.team == 0 else tc.lightened(0.3), 1.6)
 		"flak":
-			_tri_disc(sh.pos, 2.5, col)
+			draw_line(sh.pos - dir * tail * 0.6, sh.pos, Color(col, 0.7), 2.0)
 		"pdc":
-			draw_line(sh.pos - dir * 6.0, sh.pos, Color(col, 0.8), 1.5)
+			draw_line(sh.pos - dir * tail, sh.pos, Color(col, 0.75), 1.2)
 		"rocket":
-			var rcol := Color(1.0, 0.65, 0.35) if sh.team == 0 else Color(1.0, 0.45, 0.3)
-			draw_line(sh.pos - dir * 10.0, sh.pos + dir * 4.0, rcol, 4.0)
-			_tri_disc(sh.pos - dir * 11.0, 3.0, Color(1.0, 0.9, 0.5, 0.8))
+			var rcol := Color(0.7, 0.68, 0.64)
+			draw_line(sh.pos - dir * 9.0, sh.pos + dir * 5.0, rcol, 3.5)
+			# The motor's flame grows as it burns up to speed.
+			var burn := 0.0 if sh.age < 0.12 else clampf(spd / maxf(sh.speed, 1.0), 0.3, 1.0)
+			if burn > 0.0:
+				draw_line(sh.pos - dir * 9.0, sh.pos - dir * (9.0 + 22.0 * burn), Color(1.0, 0.7, 0.35, 0.8), 3.0)
+				draw_line(sh.pos - dir * 9.0, sh.pos - dir * (9.0 + 10.0 * burn), Color(1.0, 0.95, 0.8), 1.5)
 		"rail":
-			var rc := Color(0.66, 0.84, 0.82) if sh.team == 0 else Color(1.0, 0.6, 0.9)
-			draw_line(sh.pos - dir * 70.0, sh.pos, Color(rc, 0.35), 5.0)
-			draw_line(sh.pos - dir * 40.0, sh.pos, rc, 2.5)
+			# A slug at five kilometres a second: a needle of light.
+			var rc := Color(0.7, 0.92, 1.0) if sh.team == 0 else Color(1.0, 0.6, 0.9)
+			draw_line(sh.pos - dir * tail, sh.pos, Color(rc, 0.3), 6.0)
+			draw_line(sh.pos - dir * tail, sh.pos, Color(1, 1, 1, 0.95), 2.0)
 		"ion":
-			var ic := Color(0.55, 0.78, 0.8) if sh.team == 0 else Color(0.8, 0.5, 1.0)
-			_tri_disc(sh.pos, 5.0, Color(ic, 0.3))
-			_tri_disc(sh.pos, 2.5, ic.lightened(0.4))
-			draw_line(sh.pos - dir * 14.0, sh.pos, Color(ic, 0.5), 2.0)
+			var ic := Color(0.55, 0.82, 1.0) if sh.team == 0 else Color(0.8, 0.5, 1.0)
+			draw_line(sh.pos - dir * tail, sh.pos, Color(ic, 0.35), 4.0)
+			_tri_disc(sh.pos, 4.5, Color(ic, 0.35))
+			_tri_disc(sh.pos, 2.2, ic.lightened(0.5))
 		"missile":
 			var p := dir.orthogonal()
 			var tri := PackedVector2Array([sh.pos + dir * 8.0, sh.pos - dir * 6.0 + p * 4.0, sh.pos - dir * 6.0 - p * 4.0])
 			_tri_poly(tri, Color(0.62, 0.62, 0.6))
-			_tri_disc(sh.pos - dir * 7.0, 2.5, Color(1.0, 0.75, 0.4) if sh.team == 0 else Color(1.0, 0.4, 0.3))
+			draw_line(sh.pos - dir * 6.0, sh.pos - dir * 24.0, Color(1.0, 0.7, 0.35, 0.75), 3.0)
+			draw_line(sh.pos - dir * 6.0, sh.pos - dir * 13.0, Color(1.0, 0.95, 0.8), 1.5)
 		_:
-			_tri_disc(sh.pos, 2.0, col)
+			draw_line(sh.pos - dir * tail, sh.pos, Color(col, 0.7), 2.0)
+
+
+## Rail slugs leave a trail of ionised gas that hangs a moment: [from, to, life].
+var rail_trails: Dictionary = {}
+const RAIL_TRAIL := 1.4
+
+
+func _track_rails(delta: float) -> void:
+	if world == null:
+		return
+	var live := {}
+	for sh in world.shots:
+		if sh.kind == "rail":
+			live[sh.id] = true
+			if not rail_trails.has(sh.id):
+				rail_trails[sh.id] = [sh.pos - (sh.vel - sh.carry) * SimWorld.DT, sh.pos, RAIL_TRAIL, sh.team]
+			else:
+				rail_trails[sh.id][1] = sh.pos
+	for id in rail_trails.keys():
+		if not live.has(id):
+			rail_trails[id][2] -= delta
+			if rail_trails[id][2] <= 0.0:
+				rail_trails.erase(id)
+
+
+func _draw_rail_trails(vis: Rect2) -> void:
+	for id in rail_trails:
+		var tr: Array = rail_trails[id]
+		var a: float = clampf(tr[2] / RAIL_TRAIL, 0.0, 1.0)
+		var from: Vector2 = tr[0]
+		var to: Vector2 = tr[1]
+		if not vis.intersects(Rect2(from, Vector2.ZERO).expand(to)):
+			continue
+		var tc := Color(0.6, 0.85, 1.0) if tr[3] == 0 else Color(1.0, 0.55, 0.85)
+		# It spreads and dims as it cools.
+		draw_line(from, to, Color(tc, 0.12 * a), 4.0 + 10.0 * (1.0 - a))
+		draw_line(from, to, Color(tc, 0.35 * a * a), 1.5)
 
 
 ## Dust and nebula banks, on their own layer under the smoke.

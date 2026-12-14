@@ -30,12 +30,22 @@ const RESPAWN_TIME := 3.0
 const LOST_CARGO_TIME := 300.0
 const SECTOR_RESPAWN := 75.0
 const PICKUP_RADIUS := 140.0
-## How far an intake draws scrap in, and how close it must come to be swallowed.
-const INTAKE_PULL := 32.0
+## Scrap handling. Space has next to no drag, so loose chunks keep their momentum.
+## An open intake throws a tractor cone out in front of its mouth: it nudges chunks
+## inside the cone toward the mouth and bleeds off their speed relative to the
+## ship, but only so hard. Match the chunk's velocity and it slides in; come in
+## too fast and it clangs off the lip, and faster still it dents the intake.
+const SCRAP_DRAG := 0.22
+const TRACTOR_RANGE := 120.0
+## Cosine of the cone's half-angle (about 50 degrees).
+const TRACTOR_CONE := 0.64
+const TRACTOR_ACCEL := 170.0
+const CATCH_SPEED := 95.0
+const CLANG_HURT := 300.0
 ## Mass each scrap carried adds to a captain's ship.
 const CARGO_MASS := 0.06
 ## How lively scrap is off the hull (1 = a perfect bounce).
-const SCRAP_BOUNCE := 0.9
+const SCRAP_BOUNCE := 0.45
 ## Sideways push from the bridge's own jets, as a share of the main thrust.
 const STRAFE_BASE := 0.12
 ## How quickly a captain's ship spins up (times its top turn rate, per second), and
@@ -683,6 +693,9 @@ func _ship_weapons(s: SimShip) -> void:
 		var wp := s.cell_world(c)
 		var rng_w: float = w.get("range", 500.0)
 		var speed: float = w.get("speed", 0.0)
+		if w.has("accel"):
+			# A rocket still burning up to speed: lead it by its average pace.
+			speed *= 0.75
 		var desired: Vector2
 		var want_fire := false
 		if w.get("auto", false):
@@ -733,7 +746,7 @@ func _pdc_target(s: SimShip, wp: Vector2, rng_w: float) -> Variant:
 			var d := (m.pos - wp).length_squared()
 			if d < bd:
 				bd = d
-				best = m.pos + m.vel * ((m.pos - wp).length() / 900.0)
+				best = m.pos + m.vel * ((m.pos - wp).length() / 1600.0)
 	if best != null:
 		return best
 	bd = rng_w * rng_w
@@ -780,12 +793,20 @@ func _fire(s: SimShip, wp: Vector2, dir: Vector2, w: Dictionary, target: SimShip
 		sh.gunnery = gun
 		sh.splash = float(w.get("splash", 0.0))
 		sh.pierce = int(w.get("pierce", 0))
+		sh.accel = float(w.get("accel", 0.0))
 		if kind == "missile":
 			sh.vel = d * speed * 0.45 + s.vel
 			sh.target_id = target.id if target != null else s.target_id
+		elif sh.accel > 0.0:
+			# Kicked clear of the ship, then the motor lights.
+			sh.vel = d * sh.speed * float(w.get("launch", 1.0)) + s.vel
 		else:
 			sh.vel = d * sh.speed + s.vel
 		shots.append(sh)
+	var recoil := float(w.get("recoil", 0.0))
+	if recoil > 0.0:
+		# A heavy slug shoves the ship that fires it.
+		s.vel -= dir * recoil / maxf(1.0, ship_mass(s))
 	if kind != "pdc":
 		events.append({"t": "fire", "kind": kind, "pos": wp, "dir": dir, "team": s.team, "ship": s.id})
 
@@ -958,7 +979,7 @@ func _station_guns() -> void:
 	if best == null:
 		return
 	station_cd = 0.22
-	var speed := 900.0
+	var speed := 1600.0
 	var from := best.pos.normalized() * 70.0
 	var at := VMath.lead(from, best.pos, best.vel, speed)
 	var dir := (at - from).normalized()
@@ -970,7 +991,7 @@ func _station_guns() -> void:
 	sh.pos = from
 	sh.vel = dir * speed
 	sh.speed = speed
-	sh.ttl = 1.1
+	sh.ttl = 0.68
 	sh.damage = 9.0
 	shots.append(sh)
 	events.append({"t": "fire", "kind": "station", "pos": from, "dir": dir, "team": 0, "ship": -1})
@@ -988,8 +1009,11 @@ func _step_shots() -> void:
 			continue
 		if sh.kind == "missile":
 			_steer_missile(sh)
-		elif sh.homing > 0.0:
-			_steer_rocket(sh)
+		else:
+			if sh.accel > 0.0:
+				_burn(sh)
+			if sh.homing > 0.0:
+				_steer_rocket(sh)
 		sh.age += DT
 		if sh.drift != 0.0:
 			sh.vel = sh.carry + VMath.rotate_small(sh.vel - sh.carry, sh.drift * DT)
@@ -1007,7 +1031,7 @@ func _step_shots() -> void:
 		# Point-defence rounds (and any bullet) can knock missiles down.
 		if sh.kind != "missile" and sh.kind != "rocket" and not missiles.is_empty():
 			for m in missiles:
-				if m.alive and m.team != sh.team and (m.pos - sh.pos).length_squared() < 196.0:
+				if m.alive and m.team != sh.team and VMath.seg_dist2(prev, sh.pos, m.pos) < 196.0:
 					m.alive = false
 					sh.alive = false
 					events.append({"t": "explode", "pos": m.pos, "size": 0.6, "team": m.team})
@@ -1034,6 +1058,15 @@ func _steer_missile(sh: SimShot) -> void:
 	sh.vel = dir * speed
 
 
+## A rocket's motor: it speeds up (relative to the ship that fired it) to its top speed.
+func _burn(sh: SimShot) -> void:
+	var own := sh.vel - sh.carry
+	var speed := own.length()
+	if speed >= sh.speed or speed < 1.0:
+		return
+	sh.vel = sh.carry + own / speed * minf(sh.speed, speed + sh.accel * DT)
+
+
 ## A rocket curves after its lock at a fixed speed (relative to the ship that fired it).
 func _steer_rocket(sh: SimShot) -> void:
 	var t := get_ship(sh.target_id)
@@ -1050,7 +1083,13 @@ func _steer_rocket(sh: SimShot) -> void:
 
 
 func _shot_hits(sh: SimShot, prev: Vector2) -> void:
-	var rk := rock_at(sh.pos, 4.0)
+	var step := sh.pos - prev
+	var steps := maxi(1, int(step.length() / 18.0))
+	var rk: SimRock = null
+	for k in steps:
+		rk = rock_at(prev + step * (float(k + 1) / float(steps)), 4.0)
+		if rk != null:
+			break
 	if rk != null:
 		sh.alive = false
 		if sh.splash > 0.0:
@@ -1062,10 +1101,10 @@ func _shot_hits(sh: SimShot, prev: Vector2) -> void:
 		if not o.alive or o.team == sh.team:
 			continue
 		var r := o.radius + 20.0
-		if (o.pos - sh.pos).length_squared() > r * r:
+		if VMath.seg_dist2(prev, sh.pos, o.pos) > r * r:
 			continue
-		# Fast slugs are sampled finely enough not to skip a cell.
-		var samples := 3 if sh.pierce == 0 else 6
+		# Sampled finely enough along this tick's flight not to skip a cell.
+		var samples := maxi(3 if sh.pierce == 0 else 6, int(step.length() / 8.0) + 1)
 		for k in samples:
 			var p := prev.lerp(sh.pos, float(k + 1) / float(samples))
 			var c := o.cell_at(p)
@@ -1421,9 +1460,44 @@ func _drop_scrap(at: Vector2, base_vel: Vector2, value: int) -> void:
 		p.kind = "scrap"
 		p.value = v
 		p.pos = at
-		p.vel = base_vel * 0.6 + VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28)) * rng.range_f(30.0, 120.0)
-		p.ttl = 45.0 + rng.range_f(0.0, 10.0)
+		# The wreck's momentum carries on in its pieces, and they drift slowly apart.
+		p.vel = base_vel * 0.7 + VMath.rotate(Vector2(0, -1), rng.range_f(0.0, 6.28)) * rng.range_f(12.0, 55.0)
+		p.ttl = 75.0 + rng.range_f(0.0, 15.0)
 		pickups.append(p)
+
+
+## Mass of a chunk of scrap, in ship mass units.
+static func chunk_mass(value: int) -> float:
+	return float(maxi(value, 1)) * CARGO_MASS
+
+
+## Mass of a ship now, cargo included.
+func ship_mass(s: SimShip) -> float:
+	return maxf(float(s.stats.get("mass", 1.0)), 0.5) + float(s.scrap) * CARGO_MASS
+
+
+## Every open intake mouth of a ship: [where, which way it opens, its cell].
+static func intake_mouths(s: SimShip) -> Array:
+	var m: Array = []
+	for c in s.cells:
+		if s.cells[c].id == "intake":
+			# Only an intake with an open side can take anything in.
+			for nb in ShipDesign.NEIGHBOURS:
+				if not s.cells.has(c + nb):
+					var at := s.cell_world(c)
+					m.append([at, (s.cell_world(c + nb) - at).normalized(), c])
+	return m
+
+
+## How far a ship's tractor reaches.
+func tractor_reach(s: SimShip) -> float:
+	var perk := "magnet" in perks and s.kind == "player"
+	return TRACTOR_RANGE * (SimPerks.MAGNET if perk else 1.0) + float(s.stats.get("magnet", 0.0))
+
+
+## How fast a point of a ship is moving, its spin included.
+static func point_vel(s: SimShip, at: Vector2) -> Vector2:
+	return s.vel + VMath.right_of(at - s.pos) * s.spin
 
 
 func _step_pickups() -> void:
@@ -1433,16 +1507,7 @@ func _step_pickups() -> void:
 	for s in ships:
 		if s.alive and (s.kind == "player" or s.kind == "scavenger"):
 			collectors.append(s)
-			var m: Array = []
-			for c in s.cells:
-				if s.cells[c].id == "intake":
-					# Only an intake with an open side can take anything in.
-					for nb in ShipDesign.NEIGHBOURS:
-						if not s.cells.has(c + nb):
-							m.append(s.cell_world(c))
-							break
-			mouths.append(m)
-	var magnet_perk := "magnet" in perks
+			mouths.append(intake_mouths(s))
 	var salvage_perk := "salvage" in perks
 	for p in pickups:
 		if not p.alive:
@@ -1451,7 +1516,7 @@ func _step_pickups() -> void:
 		if p.ttl <= 0.0:
 			p.alive = false
 			continue
-		p.vel -= p.vel * 1.6 * DT
+		p.vel -= p.vel * (SCRAP_DRAG if p.kind == "scrap" else 1.6) * DT
 		for k in collectors.size():
 			var s := collectors[k]
 			var d := s.pos - p.pos
@@ -1474,40 +1539,13 @@ func _step_pickups() -> void:
 				else:
 					p.vel += d / maxf(dist, 1.0) * 1500.0 * DT
 				break
-			var reach := INTAKE_PULL * (SimPerks.MAGNET if magnet_perk and captain else 1.0) + float(s.stats.magnet)
+			var reach := tractor_reach(s)
 			if d.length_squared() > (s.radius + reach) * (s.radius + reach):
 				continue
 			var room := int(s.stats.get("hold", 0)) - s.scrap
-			var mouth := Vector2.ZERO
-			var md := INF
-			if room > 0:
-				for m in mouths[k]:
-					var dm: float = (m - p.pos).length_squared()
-					if dm < md:
-						md = dm
-						mouth = m
-			if md <= reach * reach:
-				var dist := sqrt(md)
-				if dist < INTAKE_MOUTH:
-					var got: int = mini(p.value, room)
-					p.value -= got
-					if p.value <= 0:
-						p.alive = false
-					# A captain's own lost hold was counted when first picked up.
-					var gain := got
-					if not captain:
-						# A scavenger's: stolen, and back out when it is shot.
-						s.scrap = mini(s.scrap + got, int(s.stats.get("hold", 0)))
-						events.append({"t": "stolen", "ship": s.id, "value": got, "pos": p.pos})
-						break
-					if salvage_perk and not p.lost:
-						gain = int(round(float(got) * SimPerks.SALVAGE))
-					s.scrap = mini(s.scrap + gain, int(s.stats.get("hold", 0)))
-					if not p.lost:
-						totals.scrap += gain
-					events.append({"t": "pickup", "player": s.owner, "value": gain, "pos": p.pos})
-				else:
-					p.vel += (mouth - p.pos) / maxf(dist, 1.0) * 1500.0 * DT
+			if room > 0 and _tractor(s, p, mouths[k], reach, room, captain, salvage_perk):
+				break
+			if not p.alive:
 				break
 			if _bounce_off_hull(s, p) and captain and (room <= 0 or int(s.stats.intakes) == 0) and s.owner >= 0 and s.owner < players.size():
 				var pl: Dictionary = players[s.owner]
@@ -1516,6 +1554,8 @@ func _step_pickups() -> void:
 					var why := "no_intake" if int(s.stats.intakes) == 0 else ("no_hold" if int(s.stats.hold) == 0 else "hold_full")
 					events.append({"t": why, "player": s.owner, "pos": p.pos, "hold": int(s.stats.hold)})
 			break
+		if not p.alive:
+			continue
 		p.pos += p.vel * DT
 		# Scrap bounces off rocks instead of hiding inside them.
 		var rk := rock_at(p.pos, 6.0)
@@ -1532,6 +1572,73 @@ func _step_pickups() -> void:
 	pickups = keep
 
 
+## Works an intake's tractor on a chunk of scrap: draws it in, swallows it if it
+## arrives slowly enough, or knocks it away if not. True if the chunk was handled.
+func _tractor(s: SimShip, p: SimPickup, ms: Array, reach: float, room: int, captain: bool, salvage_perk: bool) -> bool:
+	# The nearest open mouth whose cone holds the chunk (right at the lip, any angle).
+	var best := -1
+	var bd := reach * reach
+	for mi in ms.size():
+		var m: Array = ms[mi]
+		var to: Vector2 = p.pos - m[0]
+		var dm := to.length_squared()
+		if dm >= bd:
+			continue
+		if dm > INTAKE_MOUTH * INTAKE_MOUTH * 2.0 and to.dot(m[1]) < TRACTOR_CONE * sqrt(dm):
+			continue
+		bd = dm
+		best = mi
+	if best < 0:
+		return false
+	var mouth: Vector2 = ms[best][0]
+	var out: Vector2 = ms[best][1]
+	var dist := sqrt(bd)
+	var rel := p.vel - point_vel(s, mouth)
+	if dist >= INTAKE_MOUTH:
+		# The beam is strongest close in, and can only do so much.
+		var want := (mouth - p.pos) / maxf(dist, 1.0) * minf(70.0, 12.0 + dist * 1.1)
+		var cap := TRACTOR_ACCEL * (1.0 - 0.6 * dist / reach)
+		p.vel += ((want - rel) * 4.0).limit_length(cap) * DT
+		return false
+	var speed := rel.length()
+	var mc := chunk_mass(p.value)
+	var ms_ := ship_mass(s)
+	if speed > CATCH_SPEED:
+		# Too fast: it clangs off the lip, and the knock goes into the ship.
+		var vn := rel.dot(out)
+		var dv := Vector2.ZERO
+		if vn < 0.0:
+			dv = -out * vn * (1.0 + SCRAP_BOUNCE)
+		dv += out * 8.0 - (rel - out * vn) * 0.2
+		p.vel += dv
+		p.pos = mouth + out * (INTAKE_MOUTH + 2.0)
+		s.vel -= dv * mc / (ms_ + mc)
+		events.append({"t": "clang", "ship": s.id, "pos": p.pos, "speed": speed, "intake": true})
+		if speed > CLANG_HURT:
+			_damage_cell(s, ms[best][2], (speed - CLANG_HURT) * 0.04 * clampf(float(p.value) / 12.0, 0.5, 2.0), "ram", -1, p.pos)
+		return true
+	var got: int = mini(p.value, room)
+	# Swallowed: the chunk's momentum goes into the ship.
+	s.vel += rel * chunk_mass(got) / (ms_ + chunk_mass(got))
+	p.value -= got
+	if p.value <= 0:
+		p.alive = false
+	if not captain:
+		# A scavenger's: stolen, and back out when it is shot.
+		s.scrap = mini(s.scrap + got, int(s.stats.get("hold", 0)))
+		events.append({"t": "stolen", "ship": s.id, "value": got, "pos": p.pos})
+		return true
+	# A captain's own lost hold was counted when first picked up.
+	var gain := got
+	if salvage_perk and not p.lost:
+		gain = int(round(float(got) * SimPerks.SALVAGE))
+	s.scrap = mini(s.scrap + gain, int(s.stats.get("hold", 0)))
+	if not p.lost:
+		totals.scrap += gain
+	events.append({"t": "pickup", "player": s.owner, "ship": s.id, "value": gain, "pos": p.pos, "speed": speed})
+	return true
+
+
 ## Scrap that meets the hull anywhere but an open intake glances off. True if it touched.
 func _bounce_off_hull(s: SimShip, p: SimPickup) -> bool:
 	var c := s.cell_at(p.pos)
@@ -1544,12 +1651,19 @@ func _bounce_off_hull(s: SimShip, p: SimPickup) -> bool:
 		n = p.pos - s.pos
 	n = n.normalized() if n.length_squared() > 0.01 else s.f
 	p.pos = cw + n * Parts.CELL * 0.8
-	# Knocked away, harder the faster you hit it: miss the intake and it goes flying.
-	var rel := p.vel - s.vel
+	# A dull knock: it keeps some of the hit, scrapes along a little, and the ship
+	# takes the other side of the push.
+	var rel := p.vel - point_vel(s, p.pos)
 	var vn := rel.dot(n)
+	var dv := n * 6.0
 	if vn < 0.0:
-		p.vel -= n * vn * (1.0 + SCRAP_BOUNCE)
-	p.vel += n * (12.0 + absf(vn) * 0.5)
+		dv += -n * vn * (1.0 + SCRAP_BOUNCE) - (rel - n * vn) * 0.2
+	p.vel += dv
+	var mc := chunk_mass(p.value)
+	s.vel -= dv * mc / (ship_mass(s) + mc)
+	var speed := absf(vn)
+	if vn < -40.0:
+		events.append({"t": "clang", "ship": s.id, "pos": p.pos, "speed": speed, "intake": false})
 	return true
 
 

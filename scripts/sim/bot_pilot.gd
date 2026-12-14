@@ -112,8 +112,8 @@ func think(w: SimWorld) -> Array:
 			inp["move"] = (-dir + VMath.right_of(dir)).normalized()
 		else:
 			inp["move"] = VMath.right_of(dir)
-		inp["aim"] = e.pos + (e.vel - s.vel) * (d / 760.0)
-		inp["fire"] = d < 680.0
+		inp["aim"] = e.pos + (e.vel - s.vel) * (d / 1400.0)
+		inp["fire"] = d < 950.0
 	elif pick != null:
 		# Fly the intake, not the middle of the ship, onto the scrap.
 		# Come in slowly, nose (and intake) first: a bump with the hull sends it flying.

@@ -168,6 +168,78 @@ func test_scrap_is_collected() -> void:
 	check_eq(me.scrap, 12, "in through the intake")
 
 
+func _scoop_world() -> Array:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	_quiet(w, me.pos)
+	w.rocks.clear()
+	me.vel = Vector2.ZERO
+	return [w, me]
+
+
+func _chunk(w: SimWorld, at: Vector2, vel: Vector2, value: int) -> SimPickup:
+	var p := SimPickup.new()
+	p.id = w.next_id
+	w.next_id += 1
+	p.value = value
+	p.pos = at
+	p.vel = vel
+	p.ttl = 60.0
+	w.pickups.append(p)
+	return p
+
+
+func test_scrap_hitting_the_intake_too_fast_clangs_off() -> void:
+	var r := _scoop_world()
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	var mouth := me.cell_world(Vector2i(0, -1))
+	_chunk(w, mouth + me.f * 60.0, -me.f * 400.0, 12)
+	var clang := false
+	for i in 30:
+		w.step([{}])
+		for e in w.events:
+			if e.t == "clang" and e.get("intake", false):
+				clang = true
+	check(clang, "it clanged off the intake")
+	check_eq(me.scrap, 0, "and wasn't swallowed")
+	check(me.vel.dot(me.f) < -1.0, "the knock pushed the ship back (%s)" % str(me.vel))
+
+
+func test_matched_scrap_is_swallowed_and_its_momentum_kept() -> void:
+	var r := _scoop_world()
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	var mouth := me.cell_world(Vector2i(0, -1))
+	_chunk(w, mouth + me.f * 40.0, -me.f * 60.0, 12)
+	for i in 60:
+		w.step([{}])
+		if me.scrap > 0:
+			break
+	check_eq(me.scrap, 12, "swallowed")
+	check(me.vel.dot(me.f) < 0.0, "the chunk's momentum carried into the ship")
+
+
+func test_the_tractor_only_reaches_inside_its_cone() -> void:
+	var r := _scoop_world()
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	var mouth := me.cell_world(Vector2i(0, -1))
+	# Ahead of the mouth it is drawn in; well off to the side it just drifts.
+	var ahead := _chunk(w, mouth + me.f * 90.0, Vector2.ZERO, 5)
+	var side := _chunk(w, mouth + VMath.right_of(me.f) * 300.0, Vector2.ZERO, 5)
+	for i in 20:
+		w.step([{}])
+	check(ahead.vel.dot(-me.f) > 10.0, "drawn toward the mouth")
+	check(side.vel.length() < 1.0, "out of the cone, untouched")
+	# Loose scrap keeps drifting: barely any drag.
+	var lone := _chunk(w, me.pos + Vector2(2000, 0), Vector2(100, 0), 5)
+	for i in 60:
+		w.step([{}])
+	check(lone.vel.x > 75.0, "still drifting after a second (%.0f)" % lone.vel.x)
+
+
 func test_detached_parts_fall_off() -> void:
 	var w := _world()
 	var e := w._spawn_enemy(ShipDesign.from_array([[0, 0, "bridge"], [1, 0, "hull"], [2, 0, "cannon"], [0, 1, "engine"]]), Vector2(4000, 0), "raider", 1.0, Vector2i(50, 50))
@@ -2041,6 +2113,7 @@ func test_salvage_bonus_skips_a_recovered_lost_hold() -> void:
 	p.value = 20
 	p.lost = true
 	p.pos = me.cell_world(Vector2i(0, -1))
+	p.vel = me.vel
 	p.ttl = 30.0
 	w.pickups.append(p)
 	w.step([], [])
@@ -2473,6 +2546,15 @@ func test_rockets_lock_on() -> void:
 	check(hit and (e.cells.size() < 2 or e.hp_fraction() < 1.0), "a rocket fired straight up curves onto a target off to the side")
 
 
+## Scrap in every scavenger cache.
+func _cached(w: SimWorld) -> int:
+	var n := 0
+	for s in w.ships:
+		if s.alive and s.kind == "cache":
+			n += s.scrap
+	return n
+
+
 func test_scavengers_steal_scrap_and_stash_it() -> void:
 	var w := _world()
 	w.step([], [{"type": "launch", "player": 0, "design": []}])
@@ -2485,7 +2567,7 @@ func test_scavengers_steal_scrap_and_stash_it() -> void:
 	var ids := SimScavengers.spawn_pack(w, sc, SimRng.new(3), 0.5, false, 2)
 	var cache := w.get_ship(int(ids[0]))
 	check_eq(cache.kind, "cache")
-	var stash := cache.scrap
+	var stash := _cached(w)
 	w._drop_scrap(cache.pos + Vector2(300, 150), Vector2.ZERO, 36)
 	w._drop_scrap(cache.pos + Vector2(-250, 200), Vector2.ZERO, 36)
 	for i in 60 * 40:
@@ -2496,7 +2578,7 @@ func test_scavengers_steal_scrap_and_stash_it() -> void:
 	for p in w.pickups:
 		floating += p.value
 	check(floating < 20, "the scavengers took it (%d left)" % floating)
-	check(cache.scrap > stash, "and stashed some at their cache")
+	check(_cached(w) > stash, "and stashed some at their caches")
 	var kills := int(w.totals.kills)
 	var before := 0
 	for p in w.pickups:

@@ -33,3 +33,5 @@ var carry := Vector2.ZERO
 ## How hard a rocket steers toward its lock (rad/s); 0 for none.
 var homing: float = 0.0
 var hit: Dictionary = {}
+## A rocket motor's push, px/s per second, up to `speed`.
+var accel: float = 0.0
