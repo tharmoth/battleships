@@ -30,22 +30,21 @@ const RESPAWN_TIME := 3.0
 const LOST_CARGO_TIME := 300.0
 const SECTOR_RESPAWN := 75.0
 const PICKUP_RADIUS := 140.0
-## Scrap handling. Space has next to no drag, so loose chunks keep their momentum.
-## An open intake throws a tractor cone out in front of its mouth: it nudges chunks
-## inside the cone toward the mouth and bleeds off their speed relative to the
-## ship, but only so hard. Match the chunk's velocity and it slides in; come in
-## too fast and it clangs off the lip, and faster still it dents the intake.
-const SCRAP_DRAG := 0.12
-const TRACTOR_RANGE := 85.0
-## Cosine of the cone's half-angle (about 35 degrees).
-const TRACTOR_CONE := 0.82
-## How hard the tractor pulls a light chunk (px/s per second); heavier ones, less.
-const TRACTOR_ACCEL := 80.0
-## The fastest a light chunk can meet the mouth and still go in; heavier ones, slower.
+## Scrap handling. Out here next to nothing slows anything down: loose chunks,
+## hulks and a coasting captain all lose speed at the same gentle rate, so once you
+## match a chunk's drift you stay matched. Scrap gets aboard only through the front
+## face of an intake. It goes in at any speed, but past the catch speed the impact
+## dents the intake (by the kinetic energy over the safe amount).
+const SPACE_DRAG := 0.25
+const SCRAP_DRAG := SPACE_DRAG
+## The fastest a light chunk can meet the mouth without harm; heavier ones, slower.
 const CATCH_SPEED := 60.0
-## It must come in near the mouth's axis: the cosine of the steepest angle it may.
-const CATCH_ANGLE := 0.6
-const CLANG_HURT := 300.0
+## Intake damage per unit of kinetic energy (mass x speed squared / 2) past the safe speed.
+const IMPACT_DAMAGE := 0.0006
+## How far in front of an intake's face it takes things in (px), and how much
+## wider each Tractor makes its mouth.
+const MOUTH_REACH := 8.0
+const TRACTOR_WIDEN := 0.04
 ## Mass each scrap carried adds to a captain's ship.
 const CARGO_MASS := 0.06
 ## How lively scrap is off the hull (1 = a perfect bounce).
@@ -56,7 +55,6 @@ const STRAFE_BASE := 0.12
 ## the spin below which it settles by itself with no gyro aboard.
 const SPIN_ACCEL := 2.5
 const SPIN_SETTLE := 0.35
-const INTAKE_MOUTH := 20.0
 ## Share of a part's cost dropped as scrap when it is shot away, or falls off whole.
 const DROP_DESTROYED := 0.12
 const DROP_DETACHED := 0.3
@@ -519,7 +517,7 @@ func _apply_action(a: Dictionary) -> void:
 			var s := _spawn_ship(d, Vector2(float(p) * 70.0 - float(players.size() - 1) * 35.0, -40.0), Vector2(0, -1), 0, "player")
 			s.owner = p
 			s.name = pl.name
-			s.vel = Vector2(0, -160)
+			s.vel = Vector2(0, -90)
 			pl.ship_id = s.id
 			pl.state = "flying"
 			events.append({"t": "launch", "player": p, "ship": s.id, "spent": diff})
@@ -614,16 +612,25 @@ func _control_player(p: int, inp) -> void:
 	if inp == null or not (inp is Dictionary):
 		return
 	var mv: Vector2 = inp.get("move", Vector2.ZERO)
+	s.strafe = clampf(float(inp.get("strafe", 0.0)), -1.0, 1.0)
 	if mv.length_squared() > 0.01:
-		# Twin-stick: point the ship where we want to go, thrust once roughly facing it.
+		# Twin-stick: the stick asks for a velocity (its direction, top speed at full
+		# push). The ship burns toward the difference, so it also kills any sideways
+		# drift, flipping round to brake when it must. Let go and it coasts.
+		var top := maxf(float(s.stats.get("top_speed", 200.0)), 50.0)
+		var err := mv.limit_length(1.0) * top - s.vel
 		var want := mv.normalized()
+		if err.length() > top * 0.1:
+			want = err.normalized()
 		s.face = want
 		var dot := s.f.dot(want)
-		s.thrust = clampf((dot - 0.2) / 0.6, 0.0, 1.0) * minf(mv.length(), 1.0)
+		s.thrust = clampf((dot - 0.2) / 0.6, 0.0, 1.0) * clampf(err.length() / (top * 0.1), 0.0, 1.0)
+		if not inp.has("strafe"):
+			# Thrusters trim what drift is left across the bow.
+			s.strafe = clampf(err.dot(VMath.right_of(s.f)) / (top * 0.15), -1.0, 1.0) * 0.6
 	else:
 		s.thrust = clampf(float(inp.get("thrust", 0.0)), -1.0, 1.0)
 		s.turn = clampf(float(inp.get("turn", 0.0)), -1.0, 1.0)
-	s.strafe = clampf(float(inp.get("strafe", 0.0)), -1.0, 1.0)
 	s.aim = inp.get("aim", s.pos + s.f * 300.0)
 	s.fire = bool(inp.get("fire", false))
 	s.boost = bool(inp.get("boost", false))
@@ -677,7 +684,7 @@ func _step_ship(s: SimShip) -> void:
 			_remove_ship(s)
 			return
 		s.f = VMath.rotate_small(s.f, float(s.ai.get("spin", 0.1)) * DT).normalized()
-		s.vel -= s.vel * 0.2 * DT
+		s.vel -= s.vel * SPACE_DRAG * DT
 		s.pos += s.vel * DT
 		return
 	var st := s.stats
@@ -764,7 +771,18 @@ func _step_ship(s: SimShip) -> void:
 	var side_force := main * STRAFE_BASE + float(st.get("strafe", 0.0))
 	var acc := (s.f * t * main + VMath.right_of(s.f) * s.strafe * side_force) * mult * s.drive / mass
 	s.vel += acc * DT
-	s.vel -= s.vel * ShipDesign.DRAG * DT
+	if s.kind == "player":
+		# A captain's drive holds its top speed along the line it pushes (the drag the
+		# engines fight is only felt that way); coasting, the ship keeps its drift and
+		# slows no faster than the scrap around it, so it can fall in alongside.
+		s.vel -= s.vel * SPACE_DRAG * DT
+		if acc.length_squared() > 1.0:
+			var ad := acc.normalized()
+			var along := s.vel.dot(ad)
+			if along > 0.0:
+				s.vel -= ad * along * (ShipDesign.DRAG - SPACE_DRAG) * DT
+	else:
+		s.vel -= s.vel * ShipDesign.DRAG * DT
 	s.pos += s.vel * DT
 	_ship_weapons(s)
 
@@ -1771,23 +1789,24 @@ func ship_mass(s: SimShip) -> float:
 	return m
 
 
-## Every open intake mouth of a ship: [where, which way it opens, its cell].
+## Every open intake mouth of a ship: [the centre of its front face, the way it opens
+## (the ship's bow), its cell]. Only an intake whose front face is clear takes anything in.
 static func intake_mouths(s: SimShip) -> Array:
 	var m: Array = []
 	for c in s.cells:
-		if s.cells[c].id == "intake":
-			# Only an intake with an open side can take anything in.
-			for nb in ShipDesign.NEIGHBOURS:
-				if not s.cells.has(c + nb):
-					var at := s.cell_world(c)
-					m.append([at, (s.cell_world(c + nb) - at).normalized(), c])
+		if s.cells[c].id == "intake" and not s.cells.has(c + Vector2i(0, -1)):
+			var at := s.cell_world(c)
+			var out := (s.cell_world(c + Vector2i(0, -1)) - at).normalized()
+			m.append([at + out * Parts.CELL * 0.5, out, c])
 	return m
 
 
-## How far a ship's tractor reaches.
-func tractor_reach(s: SimShip) -> float:
-	var perk := "magnet" in perks and s.kind == "player"
-	return TRACTOR_RANGE * (SimPerks.MAGNET if perk else 1.0) + float(s.stats.get("magnet", 0.0))
+## Half the width of a ship's intake mouths: a cell, wider with Tractors (and the perk).
+func mouth_half(s: SimShip) -> float:
+	var w := Parts.CELL * 0.5 + minf(float(s.stats.get("magnet", 0.0)) * TRACTOR_WIDEN, 14.0)
+	if "magnet" in perks and s.kind == "player":
+		w += SimPerks.MOUTH
+	return w
 
 
 ## How fast a point of a ship is moving, its spin included.
@@ -1834,15 +1853,14 @@ func _step_pickups() -> void:
 				else:
 					p.vel += d / maxf(dist, 1.0) * 1500.0 * DT
 				break
-			var reach := tractor_reach(s)
-			if d.length_squared() > (s.radius + reach) * (s.radius + reach):
+			if d.length_squared() > (s.radius + 40.0) * (s.radius + 40.0):
 				continue
 			var room := int(s.stats.get("hold", 0)) - hold_used(s)
 			var fits := room >= (PART_SPACE if p.kind == "part" else 1)
 			if p.kind == "ice":
 				# Ice goes to the tanks, not the hold.
 				fits = captain and s.fuel < float(s.stats.get("fuel", 0.0)) - 1.0
-			if fits and _tractor(s, p, mouths[k], reach, room, captain, salvage_perk):
+			if fits and _intake(s, p, mouths[k], room, captain, salvage_perk):
 				break
 			if not p.alive:
 				break
@@ -1871,8 +1889,6 @@ func _step_pickups() -> void:
 	pickups = keep
 
 
-## Works an intake's tractor on a chunk of scrap: draws it in, swallows it if it
-## arrives slowly enough, or knocks it away if not. True if the chunk was handled.
 ## How heavy a loose pickup is, in ship mass units.
 static func pickup_mass(p: SimPickup) -> float:
 	if p.kind == "part":
@@ -1887,69 +1903,35 @@ static func catch_speed(p: SimPickup) -> float:
 	return CATCH_SPEED * clampf(1.15 - pickup_mass(p) * 0.6, 0.45, 1.1)
 
 
-## Works an intake's tractor on a loose chunk: nudges it in, swallows it if it meets
-## the mouth slowly and head-on, or knocks it away if not. True if the chunk was handled.
-func _tractor(s: SimShip, p: SimPickup, ms: Array, reach: float, room: int, captain: bool, salvage_perk: bool) -> bool:
-	# The nearest open mouth whose cone holds the chunk (right at the lip, any angle).
-	# An intake open on several sides has a mouth for each: the one it is most in front of.
-	var best := -1
-	var bd := reach * reach
-	var bdot := -INF
-	for mi in ms.size():
-		var m: Array = ms[mi]
-		var to: Vector2 = p.pos - m[0]
-		var dm := to.length_squared()
-		if dm > bd + 0.01:
+## A loose chunk crossing an intake's front face goes in: its momentum carries into
+## the ship, and if it came in hot, the impact dents the intake. True if it went in.
+## A chunk meeting an intake's front face goes in, whatever its speed; one that hits
+## too fast dents the intake on the way (kinetic energy above the safe speed). True
+## if the chunk was swallowed.
+func _intake(s: SimShip, p: SimPickup, ms: Array, room: int, captain: bool, salvage_perk: bool) -> bool:
+	var half := mouth_half(s)
+	for m in ms:
+		var face: Vector2 = m[0]
+		var out: Vector2 = m[1]
+		var to := p.pos - face
+		var ahead := to.dot(out)
+		if ahead > MOUTH_REACH or ahead < -Parts.CELL * 0.75 or absf(VMath.side(out, to)) > half:
 			continue
-		var dot := to.dot(m[1])
-		if dm > INTAKE_MOUTH * INTAKE_MOUTH * 2.0 and dot < TRACTOR_CONE * sqrt(dm):
+		var rel := p.vel - point_vel(s, face)
+		# It must come in through the face: in front of it now, or a tick or two ago
+		# (not in through the side of the cell).
+		if ahead < -2.0 and ahead - rel.dot(out) * DT * 2.0 < -2.0:
 			continue
-		if dm > bd - 0.01 and dot <= bdot:
-			continue
-		bd = dm
-		bdot = dot
-		best = mi
-	if best < 0:
-		return false
-	var mouth: Vector2 = ms[best][0]
-	var out: Vector2 = ms[best][1]
-	var dist := sqrt(bd)
-	var rel := p.vel - point_vel(s, mouth)
-	var mc := pickup_mass(p)
-	if dist >= INTAKE_MOUTH:
-		# A weak beam: it mostly centres the chunk on the mouth's axis, and only eases
-		# its closing speed a little. The pilot does the rest.
-		var to := p.pos - mouth
-		var side := to - out * to.dot(out)
-		var closing := -rel.dot(out)
-		var lateral := rel + out * closing
-		var acc := -side * 1.5 - lateral * 2.0
-		if closing < 25.0:
-			acc -= out * (25.0 - closing) * 1.2
-		elif closing > 70.0:
-			acc += out * (closing - 70.0) * 0.5
-		var cap := TRACTOR_ACCEL / (0.55 + mc * 1.5) * (1.0 - 0.6 * dist / reach)
-		p.vel += acc.limit_length(cap) * DT
-		return false
-	var speed := rel.length()
-	var ms_ := ship_mass(s)
-	var head_on := -rel.dot(out) >= CATCH_ANGLE * speed or speed < 12.0
-	if speed > catch_speed(p) or not head_on:
-		# Too fast, or skidding across the lip: it clangs off, and the knock goes into
-		# the ship.
-		var vn := rel.dot(out)
-		var dv := Vector2.ZERO
-		if vn < 0.0:
-			dv = -out * vn * (1.0 + SCRAP_BOUNCE)
-		dv += out * 10.0 - (rel - out * vn) * 0.25
-		p.vel += dv
-		p.pos = mouth + out * (INTAKE_MOUTH + 2.0)
-		s.vel -= dv * mc / (ms_ + mc)
-		events.append({"t": "clang", "ship": s.id, "pos": p.pos, "speed": speed, "intake": true, "skid": head_on == false and speed <= catch_speed(p)})
-		if speed > CLANG_HURT:
-			_damage_cell(s, ms[best][2], (speed - CLANG_HURT) * 0.04 * clampf(mc / 0.72, 0.5, 2.0), "ram", -1, p.pos)
-		return true
-	return _swallow(s, p, mouth, rel, room, captain, salvage_perk)
+		var speed := rel.length()
+		var safe := catch_speed(p)
+		if speed > safe:
+			var mc := pickup_mass(p)
+			var dmg := 0.5 * mc * (speed * speed - safe * safe) * IMPACT_DAMAGE
+			events.append({"t": "clang", "ship": s.id, "pos": face, "speed": speed, "intake": true, "hurt": dmg >= 1.0})
+			if dmg >= 0.5:
+				_damage_cell(s, m[2], dmg, "ram", -1, face)
+		return _swallow(s, p, face, rel, room, captain, salvage_perk)
+	return false
 
 
 ## A pickup slid into an intake: its momentum goes into the ship and its load aboard.

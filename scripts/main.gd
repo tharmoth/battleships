@@ -439,15 +439,12 @@ func _process_body(_d: float) -> void:
 		if ts != null:
 			var burn := clampf(absf(ts.thrust) + absf(ts.strafe) * 0.6, 0.0, 1.0)
 			sfx.engine(burn * (1.3 if ts.boost and ts.energy > 1.0 else 1.0), _d)
-			sfx.tractor(float(view.tractor_count) * 0.6, _d)
 			sfx.torch(0.0 if ts.cut.is_empty() else (1.0 if ts.cut.get("on", false) else 0.3 + 0.3 * float(randf() < 0.3)), _d)
 		else:
 			sfx.engine(0.0, _d)
-			sfx.tractor(0.0, _d)
 			sfx.torch(0.0, _d)
 	else:
 		sfx.engine(0.0, _d)
-		sfx.tractor(0.0, _d)
 		sfx.torch(0.0, _d)
 	hud.touch = touch.active
 	hud.classic = tank_controls
@@ -1252,16 +1249,14 @@ func _autopilot(inp: Dictionary) -> void:
 	# Cruise flat out, then come in at a speed it can still shed by flipping and burning.
 	var acc := float(st.get("thrust", 1.0)) / maxf(float(st.get("mass", 1.0)), 0.5)
 	var speed := minf(float(st.get("top_speed", 400.0)) * 0.97, sqrt(2.0 * acc * 0.45 * maxf(dist - 60.0, 0.0)))
-	var want := off / maxf(dist, 1.0) * speed
-	var dv := want - s.vel
-	if dv.length() < 8.0:
-		inp["move"] = Vector2.ZERO
-	else:
-		var dir := world.steer_around_rocks(s.pos, s.radius, dv.normalized())
-		inp["move"] = dir * clampf(dv.length() / 60.0, 0.15, 1.0)
+	# The stick asks for a velocity and the ship burns to match it (killing drift on
+	# the way); the smallest it can ask for is a crawl toward the target.
+	var top := maxf(float(st.get("top_speed", 400.0)), 50.0)
+	var dir := world.steer_around_rocks(s.pos, s.radius, off / maxf(dist, 1.0))
+	inp["move"] = dir * clampf(speed / top, 0.12, 1.0)
 	inp.erase("thrust")
 	inp.erase("turn")
-	inp["boost"] = bool(inp.get("boost", false)) or (dist > 2500.0 and s.energy > float(st.get("cap", 30.0)) * 0.6 and s.f.dot(want.normalized()) > 0.95)
+	inp["boost"] = bool(inp.get("boost", false)) or (dist > 2500.0 and s.energy > float(st.get("cap", 30.0)) * 0.6 and s.f.dot(dir) > 0.95)
 	hud.autopilot = "AUTOPILOT  ·  %s %.1f km  ·  move to take the helm" % ["HOME" if auto_home else "WAYPOINT", dist / 1000.0]
 
 
@@ -2096,10 +2091,9 @@ func _handle_events(events: Array) -> void:
 				if e.player == me:
 					hud.message("Back at the station." if world.arena else "Back at the station, in a starter ship.", UiTheme.ACCENT)
 			"clang":
-				if my != null and e.ship == my.id and e.get("intake", false) and world.tick > clang_note:
+				if my != null and e.ship == my.id and e.get("hurt", false) and world.tick > clang_note:
 					clang_note = world.tick + 10 * SimWorld.TICK_RATE
-					var what := "It dented the intake. " if float(e.speed) > SimWorld.CLANG_HURT else ""
-					hud.message("Too fast: the scrap hit the intake at %d m/s and bounced off. %sMatch its speed: under %d to swallow it." % [int(e.speed), what, int(SimWorld.CATCH_SPEED)], Color(1.0, 0.7, 0.35), 4.0)
+					hud.message("That came in at %d m/s and dented the intake. Match its drift first: under %d is safe." % [int(e.speed), int(SimWorld.CATCH_SPEED)], Color(1.0, 0.7, 0.35), 4.0)
 			"stolen":
 				if my != null and (e.pos - my.pos).length() < 900.0 and world.tick > stolen_note:
 					stolen_note = world.tick + 8 * SimWorld.TICK_RATE

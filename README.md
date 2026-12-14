@@ -57,7 +57,7 @@ and holding the phone upright pauses a solo sortie and asks you to turn it.
 
 The title and pause menus also offer:
 
-- **Twin-stick** keys instead of Classic: WASD flies the way you press and the ship turns to follow.
+- **Twin-stick** keys instead of Classic: WASD asks for a velocity: the ship turns and burns to match it, cancelling sideways drift; let go and it coasts.
 - A **Sound** setting: music and effects, effects only, or off.
 - A **Difficulty** setting: Relaxed, Normal or Hard. It changes how hard enemies hit
   and how well they aim, and you can switch it at any time.
@@ -69,17 +69,17 @@ The title and pause menus also offer:
 
 1. Start at the station with the starter ship. Fly out and break up asteroids.
 2. Shooting a part destroys it. A part cut off from the bridge breaks away. Both
-   drop scrap. Scrap only comes aboard through an **Intake** (the striped ring
-   at your bow). There's no drag out here: loose chunks keep their momentum and
-   drift. The intake throws a weak tractor cone out ahead of its mouth that nudges
-   chunks toward it, but it can't do the flying for you. A chunk is swallowed only if
-   it meets the mouth slowly (about 60 m/s relative, less for a heavy one) and
-   head-on; then its momentum goes into your ship. Too fast, or sliding across the
-   mouth, and it skids off the lip (and dents the intake at a real lick). Anything
-   that meets the hull elsewhere bounces off. So match a chunk's drift, line up, then
-   nose in. Nearby scrap is marked green (slow enough against you), amber (close) or
-   red (it will bounce); a Δv readout shows the closing speed of the chunk your
-   intake points at, and says "drifting across" when it would skid.
+   drop scrap. Scrap only comes aboard through the front face of an **Intake** (the
+   striped ring at your bow). There's almost no drag out here: loose chunks keep
+   their momentum and drift, and so does your ship once you stop burning (thrust
+   still tops out at the ship's rated speed). Nothing pulls scrap in: match a
+   chunk's drift, line up the mouth, then nose onto it. Whatever meets the mouth
+   goes in and its momentum goes into your ship, but a chunk faster than about
+   60 m/s relative (less for a heavy one) dents the intake in proportion to its
+   kinetic energy. Anything that meets the hull elsewhere bounces off. Nearby scrap
+   is marked green (slow enough against you), amber (a knock) or red (it will dent
+   the intake); a Δv readout shows the closing speed of the chunk your intake
+   points at.
 3. You can carry only what your **Cargo Holds** fit (30 scrap each; the starter has
    two). You can see the scrap heaped in each hold. A full hold takes nothing more, a
    hold shot away spills what no longer fits, and every scrap aboard adds weight: a
@@ -205,7 +205,7 @@ On your first campaign, a **Goal** panel walks you through these steps.
   from its hangar (one at a time at first, pairs from Mk II on).
 - **Dreadnought prizes**: each Dreadnought you sink earns the crew a refit for good.
   Dock and the yard offers three of six (harder-hitting guns, spaced armour, overdriven
-  drives, reactor tuning, salvage crews, long tractors); pick one, or decide later.
+  drives, reactor tuning, salvage crews, wide intakes); pick one, or decide later.
   Each can be taken once, and they apply to every captain's ship in co-op.
 - **After the Dreadnought**, a bigger one jumps in two and a half minutes later,
   farther out: the Carrier Mk II (drone bays that keep four drones in the air), then
@@ -237,10 +237,10 @@ Ships turn more slowly as they get heavier, so gyros help.
 | Railgun | A slug at 5,200 m/s with the longest reach (1,750 m). It punches through up to three parts in a line, kicks the ship back when it fires and leaves a trail of glowing gas. Slow to turn and hungry for energy. Found deep. |
 | PDC | Shoots down incoming missiles on its own. |
 | Shield | A bubble that soaks damage while energy lasts. It stops railgun slugs dead. |
-| Intake | The only way scrap, cut parts and ice get aboard. A weak tractor cone ahead of its open side nudges chunks in; they must meet it slowly (about 60 m/s relative, less for heavy ones) and head-on or they skid off. Needs an open side. |
+| Intake | The only way scrap, cut parts and ice get aboard. Front face only: keep the cell ahead of it empty. Chunks that meet it faster than about 60 m/s relative (less for heavy ones) dent it. |
 | Fuel Tank | 240 more reaction mass. Goes up when shot through. |
 | Cargo Hold | Carries 30 scrap. Your hold is the sum of your holds. |
-| Tractor | Your intakes' tractor cones reach farther. Also tows derelicts. |
+| Tractor | Widens your intakes' mouths. Also tows derelicts. |
 | Repair | Slowly repairs damaged parts during a sortie, all the way. Without one, the crew only patches parts back to 60% once you're out of the fight for a few seconds. |
 | Antenna | Each one (up to three) lets you zoom out farther and stretches the radar. |
 | Tracker | Every turret turns 40% faster (up to three trackers). |

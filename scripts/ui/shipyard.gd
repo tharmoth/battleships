@@ -706,7 +706,7 @@ func _refresh() -> void:
 	elif errs.is_empty() and st.hold == 0:
 		lines.append("[color=#ffd95a]• No Cargo Hold: this ship can't carry scrap.[/color]")
 	elif errs.is_empty() and _intake_buried(d):
-		lines.append("[color=#ffd95a]• Your intake is boxed in: give it an open side so scrap can reach it.[/color]")
+		lines.append("[color=#ffd95a]• Your intake's front face is covered: scrap only goes in through the front, so leave the cell ahead of it empty.[/color]")
 	if int(world.players[me].get("credit", 0)) > 0 and diff < 0:
 		lines.append("[color=#8a9a9a]The starter's parts are on loan: they refund nothing.[/color]")
 	if st.gen < use * 0.6 and errs.is_empty():

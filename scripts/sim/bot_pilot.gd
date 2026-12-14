@@ -129,10 +129,12 @@ func think(w: SimWorld) -> Array:
 		var closing := rel.dot(dir)
 		var drift := rel - dir * closing
 		if dist > 300.0:
-			# Ease in: match its drift, then close at a walking pace.
-			var want := clampf(dist * 0.55, 18.0, 240.0)
-			var mv := dir * clampf((want - closing) / 90.0, -1.0, 1.0) - drift / 140.0
-			inp["move"] = mv.limit_length(1.0) if mv.length() > 0.08 else Vector2.ZERO
+			# Ease in: ask for the chunk's own drift plus a closing speed that shrinks
+			# as it nears (the stick sets a velocity, so this also kills the drift).
+			var top := maxf(float(s.stats.top_speed), 50.0)
+			var want := clampf(sqrt(dist * 90.0) - 60.0, 18.0, 240.0)
+			var mv := (pick.vel + dir * want) / top
+			inp["move"] = mv.limit_length(1.0) if mv.length() > 0.11 else (dir * 0.11)
 		else:
 			# The last stretch on the thrusters: nose on the chunk, null the sideways
 			# drift, and creep in slowly enough for the intake to take it.

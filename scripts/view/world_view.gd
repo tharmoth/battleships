@@ -211,7 +211,7 @@ func on_events(events: Array) -> void:
 						fx.text(p, Parts.display_name(str(e.part)) + " free", Color(0.62, 0.85, 1.0))
 			"clang":
 				if near:
-					var hard := float(e.speed) > SimWorld.CLANG_HURT
+					var hard: bool = e.get("hurt", false)
 					fx.sparks(p, 3 + int(float(e.speed) / 80.0), Color(1.0, 0.85, 0.55) if not hard else Color(1.0, 0.55, 0.3))
 					if my != null and e.ship == my.id:
 						shake = minf(1.0, shake + clampf(float(e.speed) / 1500.0, 0.02, 0.25))
@@ -548,8 +548,8 @@ func _draw_chunk(at: Vector2, id: int, value: float, fade: float, lost: bool, ic
 		_tri_idx.append(b + 1 + (k + 1) % n)
 
 
-## Colour for how a chunk would meet an intake: green swallows, amber the tractor might
-## still slow enough, red clangs off.
+## Colour for how a chunk would meet an intake: green goes in clean, amber a knock,
+## red dents the intake.
 static func catch_tint(dv: float, catch: float) -> Color:
 	if dv <= catch:
 		return Color(0.45, 1.0, 0.55)
@@ -559,15 +559,11 @@ static func catch_tint(dv: float, catch: float) -> Color:
 
 
 const MARK_RANGE := 520.0
-## How many chunks your tractor holds right now (for its hum).
-var tractor_count := 0
 
 
-## Corner marks on the scrap near your ship, tinted by its speed against yours; the
-## tractor's faint beams on what it holds; and the closing speed of the chunk your
-## intake is pointed at.
+## Corner marks on the scrap near your ship, tinted by its speed against yours, and
+## the closing speed of the chunk your intake is pointed at.
 func _draw_catch_marks(vis: Rect2) -> void:
-	tractor_count = 0
 	var mine := world.player_ship(me)
 	if mine == null or int(mine.stats.get("intakes", 0)) == 0:
 		return
@@ -576,7 +572,6 @@ func _draw_catch_marks(vis: Rect2) -> void:
 		return
 	var ms := SimWorld.intake_mouths(mine)
 	var room := int(mine.stats.get("hold", 0)) - SimWorld.hold_used(mine)
-	var reach := world.tractor_reach(mine)
 	var best: SimPickup = null
 	var best_score := INF
 	var best_mouth := Vector2.ZERO
@@ -609,18 +604,9 @@ func _draw_catch_marks(vis: Rect2) -> void:
 			var k: Vector2 = p.pos + c * r
 			ShipArt.fill(self, Rect2(minf(k.x, k.x - c.x * l), k.y - w * 0.5, l, w), col)
 			ShipArt.fill(self, Rect2(k.x - w * 0.5, minf(k.y, k.y - c.y * l), w, l), col)
-		var held := false
 		for m in ms:
 			var to: Vector2 = p.pos - m[0]
 			var dm := to.length()
-			if not full and not held and dm < reach and to.dot(m[1]) >= SimWorld.TRACTOR_CONE * dm:
-				# In the tractor: two faint flickering beams from the lip.
-				held = true
-				tractor_count += 1
-				var side: Vector2 = VMath.right_of(m[1]) * 7.0
-				var fl := 0.12 + 0.08 * sin(t * 23.0 + float(p.id))
-				draw_line(m[0] + side, p.pos, Color(0.55, 0.9, 1.0, fl), 1.0 / z)
-				draw_line(m[0] - side, p.pos, Color(0.55, 0.9, 1.0, fl), 1.0 / z)
 			if dm < 600.0 and to.dot(m[1]) > dm * 0.8:
 				# Ahead of an intake: score by distance off its axis and range.
 				var sc := dm + absf(VMath.side(m[1], to)) * 3.0
@@ -634,13 +620,10 @@ func _draw_catch_marks(vis: Rect2) -> void:
 		return
 	var relv := best.vel - SimWorld.point_vel(mine, best_mouth)
 	var rel := relv.length()
-	var tint := catch_tint(rel, SimWorld.catch_speed(best))
-	# Sliding across the mouth rather than into it: it will skid off the lip.
-	var skid := rel > 12.0 and -relv.dot(best_out) < SimWorld.CATCH_ANGLE * rel
-	if skid and rel <= SimWorld.catch_speed(best):
-		tint = Color(1.0, 0.78, 0.3)
+	var safe := SimWorld.catch_speed(best)
+	var tint := catch_tint(rel, safe)
 	var fs := int(clampf(12.0 / z, 10.0, 40.0))
-	var label := "Δv %d" % int(round(rel)) + ("  drifting across" if skid else "")
+	var label := "Δv %d" % int(round(rel)) + ("  will dent the intake" if rel > safe + 35.0 else "")
 	draw_string(font, best.pos + Vector2(22.0, -12.0) / z, label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(tint, 0.9))
 
 

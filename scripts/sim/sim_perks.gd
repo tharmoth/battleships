@@ -11,7 +11,7 @@ const ALL := {
 	"thrusters": {"name": "Overdriven drives", "desc": "12% more thrust: faster off the mark, higher top speed."},
 	"reactors": {"name": "Reactor tuning", "desc": "Reactors and the bridge make 20% more energy."},
 	"salvage": {"name": "Salvage crews", "desc": "15% more scrap from every pickup."},
-	"magnet": {"name": "Long tractors", "desc": "Your intake tractors reach half as far again."},
+	"magnet": {"name": "Wide intakes", "desc": "Your intakes' mouths are half a cell wider: easier to catch scrap."},
 }
 const ORDER := ["gunnery", "plating", "thrusters", "reactors", "salvage", "magnet"]
 
@@ -20,7 +20,8 @@ const PLATING := 0.88
 const THRUST := 1.12
 const GEN := 1.2
 const SALVAGE := 1.15
-const MAGNET := 1.5
+## Wide intakes: px added to each side of an intake's mouth.
+const MOUTH := 6.0
 
 
 ## A Dreadnought died: one more prize to pick. Rolls an offer unless one is waiting.

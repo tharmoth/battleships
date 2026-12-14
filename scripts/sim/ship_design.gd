@@ -85,16 +85,15 @@ static func starter() -> Dictionary:
 	])
 
 
-## Intakes with at least one open side (only those can take scrap in).
+## Intakes with nothing bolted across their front face (only those can take scrap in).
 static func open_intakes(cells: Dictionary) -> int:
 	var n := 0
 	for c in cells:
 		if cells[c] != "intake":
 			continue
-		for nb in NEIGHBOURS:
-			if not cells.has(c + nb):
-				n += 1
-				break
+		# Scrap only goes in through the front face.
+		if not cells.has(c + Vector2i(0, -1)):
+			n += 1
 	return n
 
 

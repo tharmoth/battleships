@@ -133,7 +133,7 @@ const DEFS := {
 	"tractor": {
 		"name": "Tractor", "cost": 18, "mass": 1.3, "hp": 12, "magnet": 170.0,
 		"color": Color(0.3, 0.95, 0.8), "start": false,
-		"desc": "Your intakes' tractor cones reach farther. Also tows derelicts: fly close to latch on, dock to sell the hulk.",
+		"desc": "Widens your intakes' mouths, so scrap is easier to catch. Also tows derelicts: fly close to latch on, dock to sell the hulk.",
 	},
 	"repair": {
 		"name": "Repair Bay", "cost": 40, "mass": 2.4, "hp": 16, "repair": 4.0, "drain": 2.0,
@@ -195,7 +195,7 @@ const DEFS := {
 	"intake": {
 		"name": "Intake", "cost": 10, "mass": 1.0, "hp": 14,
 		"color": Color(0.95, 0.8, 0.3), "start": true,
-		"desc": "The only way scrap gets aboard. A tractor cone in front of its open side draws chunks in; match their drift and they slide in, come in too fast and they clang off. Anywhere else, scrap bounces off the hull. Put it on an outside edge, usually the bow.",
+		"desc": "The only way scrap gets aboard, through its front face only: keep the cell ahead of it empty. Nothing pulls chunks in; match their drift and fly the mouth onto them. Anything that hits the face too fast still goes in but dents the intake. Scrap that hits anywhere else bounces off the hull.",
 	},
 }
 

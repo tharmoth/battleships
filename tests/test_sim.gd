@@ -158,13 +158,18 @@ func test_scrap_is_collected() -> void:
 	check_eq(me.scrap, 0, "no scrap through the hull")
 	for p in w.pickups:
 		check(not me.cells.has(me.cell_at(p.pos)), "pushed out of the hull")
-	# At the intake it is drawn in.
+	# Nothing pulls it in: the ship has to drift onto it, mouth first.
 	w.pickups.clear()
-	w._drop_scrap(me.cell_world(Vector2i(0, -1)) + me.f * 26.0, Vector2.ZERO, 12)
-	for p in w.pickups:
-		p.vel = Vector2.ZERO
+	var mouth := me.cell_world(Vector2i(0, -1)) + me.f * Parts.CELL * 0.5
+	_chunk(w, mouth + me.f * 40.0, Vector2.ZERO, 12)
+	for i in 60:
+		w.step([{}])
+	check_eq(me.scrap, 0, "a still ship doesn't pull it in")
+	me.vel = me.f * 30.0
 	for i in 120:
 		w.step([{}])
+		if me.scrap > 0:
+			break
 	check_eq(me.scrap, 12, "in through the intake")
 
 
@@ -190,21 +195,36 @@ func _chunk(w: SimWorld, at: Vector2, vel: Vector2, value: int) -> SimPickup:
 	return p
 
 
-func test_scrap_hitting_the_intake_too_fast_clangs_off() -> void:
+func test_fast_scrap_is_still_swallowed_but_dents_the_intake() -> void:
 	var r := _scoop_world()
 	var w: SimWorld = r[0]
 	var me: SimShip = r[1]
-	var mouth := me.cell_world(Vector2i(0, -1))
+	var mouth := me.cell_world(Vector2i(0, -1)) + me.f * Parts.CELL * 0.5
+	var hp0: float = me.cells[Vector2i(0, -1)].hp
 	_chunk(w, mouth + me.f * 60.0, -me.f * 400.0, 12)
-	var clang := false
+	var hurt := false
 	for i in 30:
 		w.step([{}])
 		for e in w.events:
-			if e.t == "clang" and e.get("intake", false):
-				clang = true
-	check(clang, "it clanged off the intake")
-	check_eq(me.scrap, 0, "and wasn't swallowed")
+			if e.t == "clang" and e.get("intake", false) and e.get("hurt", false):
+				hurt = true
+	check_eq(me.scrap, 12, "no bounce: it goes in")
+	check(hurt, "and it dented the intake")
+	check(not me.cells.has(Vector2i(0, -1)) or me.cells[Vector2i(0, -1)].hp < hp0, "the intake took damage")
 	check(me.vel.dot(me.f) < -1.0, "the knock pushed the ship back (%s)" % str(me.vel))
+
+
+func test_slow_scrap_does_no_harm() -> void:
+	var r := _scoop_world()
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	var mouth := me.cell_world(Vector2i(0, -1)) + me.f * Parts.CELL * 0.5
+	var hp0: float = me.cells[Vector2i(0, -1)].hp
+	_chunk(w, mouth + me.f * 30.0, -me.f * (w.CATCH_SPEED - 10.0), 12)
+	for i in 30:
+		w.step([{}])
+	check_eq(me.scrap, 12, "swallowed")
+	check_eq(me.cells[Vector2i(0, -1)].hp, hp0, "unharmed")
 
 
 func test_matched_scrap_is_swallowed_and_its_momentum_kept() -> void:
@@ -221,23 +241,60 @@ func test_matched_scrap_is_swallowed_and_its_momentum_kept() -> void:
 	check(me.vel.dot(me.f) < 0.0, "the chunk's momentum carried into the ship")
 
 
-func test_the_tractor_only_reaches_inside_its_cone() -> void:
+func test_scrap_only_goes_in_the_front_face() -> void:
 	var r := _scoop_world()
 	var w: SimWorld = r[0]
 	var me: SimShip = r[1]
-	var mouth := me.cell_world(Vector2i(0, -1))
-	# Ahead of the mouth it is drawn in; well off to the side it just drifts.
-	var ahead := _chunk(w, mouth + me.f * 60.0, Vector2.ZERO, 5)
-	var side := _chunk(w, mouth + VMath.right_of(me.f) * 300.0, Vector2.ZERO, 5)
-	for i in 40:
+	var cell := me.cell_world(Vector2i(0, -1))
+	# Slid in at the side of the intake cell it bounces off like any hull.
+	var c := _chunk(w, cell + VMath.right_of(me.f) * 40.0, -VMath.right_of(me.f) * 30.0, 12)
+	for i in 90:
 		w.step([{}])
-	check(ahead.vel.dot(-me.f) > 10.0, "drawn toward the mouth")
-	check(side.vel.length() < 1.0, "out of the cone, untouched")
-	# Loose scrap keeps drifting: barely any drag.
+	check_eq(me.scrap, 0, "not through the side")
+	check(c.vel.dot(VMath.right_of(me.f)) > 0.0, "bounced away (%s)" % str(c.vel))
+	# An intake with a part bolted across its face isn't a mouth.
+	var d := ShipDesign.from_array([[0, 0, "bridge"], [0, -1, "intake"], [0, -2, "hull"], [0, 1, "engine"]])
+	var e := w._spawn_enemy(d, me.pos + Vector2(3000, 0), "raider", 1.0, Vector2i(50, 50))
+	check_eq(w.intake_mouths(e).size(), 0, "buried intake has no mouth")
+
+
+func test_coasting_keeps_pace_with_drifting_scrap() -> void:
+	var r := _scoop_world()
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	# Matched once, ship and chunk drift on together: the same light drag on both.
+	me.vel = Vector2(120, 0)
+	var c := _chunk(w, me.pos + Vector2(0, 400), Vector2(120, 0), 5)
+	for i in 180:
+		w.step([{}])
+	check(absf((c.vel - me.vel).length()) < 2.0, "still matched after 3 s (%s vs %s)" % [str(c.vel), str(me.vel)])
+	check(me.vel.x > 50.0, "and both still drifting (%.0f)" % me.vel.x)
+	# Loose scrap keeps drifting a long way.
 	var lone := _chunk(w, me.pos + Vector2(2000, 0), Vector2(100, 0), 5)
 	for i in 60:
 		w.step([{}])
 	check(lone.vel.x > 75.0, "still drifting after a second (%.0f)" % lone.vel.x)
+
+
+func test_thrust_still_tops_out_at_the_rated_speed() -> void:
+	var r := _scoop_world()
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	var top := float(me.stats.top_speed)
+	for i in 600:
+		w.step([{"thrust": 1.0}])
+	check(absf(me.vel.length() - top) < top * 0.08, "%.0f vs rated %.0f" % [me.vel.length(), top])
+
+
+func test_twin_stick_kills_sideways_drift() -> void:
+	var r := _scoop_world()
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	me.vel = Vector2(150, 0)
+	for i in 300:
+		w.step([{"move": Vector2(0, -1)}])
+	check(absf(me.vel.x) < 15.0, "drift across killed (%s)" % str(me.vel))
+	check(me.vel.y < -100.0, "heading where the stick points (%s)" % str(me.vel))
 
 
 func test_detached_parts_fall_off() -> void:
@@ -2112,7 +2169,7 @@ func test_salvage_bonus_skips_a_recovered_lost_hold() -> void:
 	p.kind = "scrap"
 	p.value = 20
 	p.lost = true
-	p.pos = me.cell_world(Vector2i(0, -1))
+	p.pos = me.cell_world(Vector2i(0, -1)) + me.f * (Parts.CELL * 0.5 + 2.0)
 	p.vel = me.vel
 	p.ttl = 30.0
 	w.pickups.append(p)
