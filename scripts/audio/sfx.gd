@@ -38,6 +38,60 @@ func _ready() -> void:
 	# A hull-on-hull clang: a dull thud with a short metallic ring.
 	sounds["clang"] = _make(0.45, func(t, i): return (_lp_noise(i, 0.3) * 0.7 * _env(t, 0.45, 30.0) + sin(TAU * 170.0 * t) * 0.35 * _env(t, 0.45, 9.0) + sin(TAU * 433.0 * t) * 0.15 * _env(t, 0.45, 12.0)))
 	sounds["denied"] = _make(0.25, func(t, i): return _sq(TAU * 140.0 * t) * 0.2 * _env(t, 0.25, 6.0))
+	# The full weapon and impact sounds take a while to synthesise: build one a frame
+	# (the quick placeholders above stand in for the first moments).
+	_synth = WeaponSounds.new()
+	var ws := _synth
+	_to_build = [
+		["cannon", ws.cannon], ["rail", ws.rail], ["laser", ws.laser], ["flak", ws.flak],
+		["rocket", ws.rocket.bind(0.6, 380.0)], ["missile", ws.rocket.bind(0.95, 240.0)], ["ion", ws.ion],
+		["hit", ws.hit_kinetic], ["hit_heavy", ws.hit_heavy], ["hit_burn", ws.hit_burn],
+		["boom", ws.boom.bind(0.8, 1.0)], ["bigboom", ws.boom.bind(1.8, 1.7)],
+		["pickup", ws.thunk], ["snap", ws.snap], ["torch", ws.torch_loop],
+	]
+
+
+var _to_build: Array = []
+## Kept alive until every sound is built (the queued callables only point at it).
+var _synth: WeaponSounds
+
+
+func _process(_delta: float) -> void:
+	if _to_build.is_empty():
+		_synth = null
+		set_process(false)
+		return
+	var job: Array = _to_build.pop_front()
+	var w: AudioStreamWAV = (job[1] as Callable).call()
+	if job[0] == "torch":
+		torch_player = AudioStreamPlayer.new()
+		torch_player.stream = w
+		torch_player.volume_db = -80.0
+		add_child(torch_player)
+	else:
+		sounds[job[0]] = w
+
+
+## The cutting torch's hiss while it bites, mixed by torch().
+var torch_player: AudioStreamPlayer
+var torch_level := 0.0
+
+
+## Sets the torch: 0 off, 1 cutting; in between it sputters.
+func torch(level: float, delta: float) -> void:
+	if torch_player == null:
+		return
+	if muted:
+		level = 0.0
+	torch_level = move_toward(torch_level, clampf(level, 0.0, 1.0), delta * 8.0)
+	if torch_level < 0.02:
+		if torch_player.playing:
+			torch_player.stop()
+		return
+	if not torch_player.playing:
+		torch_player.play()
+	torch_player.volume_db = linear_to_db(torch_level * 0.22)
+	torch_player.pitch_scale = 0.8 + torch_level * 0.25
 
 
 ## A looping low rumble for the local ship's drive, mixed by engine().
@@ -205,7 +259,7 @@ func play(name: String, volume_db := 0.0, pitch := 1.0, min_gap := 0.04) -> void
 
 ## Plays the sound for a simulation event, quieter the farther it is from the camera.
 func on_event(e: Dictionary, listener: Vector2, my: SimShip) -> void:
-	var p: Vector2 = e.get("pos", listener)
+	var p: Vector2 = e.get("pos", e.get("from", listener))
 	var d := (p - listener).length()
 	if d > 1600.0:
 		return
@@ -215,33 +269,45 @@ func on_event(e: Dictionary, listener: Vector2, my: SimShip) -> void:
 		"fire":
 			match e.kind:
 				"cannon":
-					play("cannon", vol - (4.0 if not mine else 2.0), 1.0, 0.05)
+					play("cannon", vol - (7.0 if not mine else 4.0), 1.0, 0.05)
 				"flak":
-					play("flak", vol - 2.0)
+					play("flak", vol - 5.0, 1.0, 0.05)
 				"missile":
-					play("missile", vol - 2.0)
+					play("missile", vol - 5.0, 1.0, 0.08)
 				"rocket":
-					play("missile", vol - 3.0, 1.5, 0.06)
+					play("rocket", vol - 6.0, 1.0, 0.06)
 				"rail":
-					play("rail", vol, 1.0, 0.08)
+					play("rail", vol - (1.0 if mine else 3.0), 1.0, 0.08)
 				"ion":
-					play("laser", vol - 4.0, 0.6, 0.06)
+					play("ion", vol - 6.0, 1.0, 0.06)
 				"station":
 					play("station", vol - 6.0, 1.0, 0.1)
 		"laser":
-			play("laser", vol - 2.0, 1.0, 0.06)
+			play("laser", vol - 6.0, 1.0, 0.06)
 		"hit":
-			play("hit", vol - 6.0, 1.0, 0.05)
+			var hk := str(e.get("kind", ""))
+			if hk == "rail" or hk == "missile" or hk == "rocket" or hk == "ram":
+				play("hit_heavy", vol - 6.0, 1.0, 0.06)
+			elif hk == "laser" or hk == "ion":
+				play("hit_burn", vol - 10.0, 1.0, 0.05)
+			else:
+				play("hit", vol - 11.0, 1.0, 0.04)
 		"shield":
 			play("shield", vol - 6.0, 1.0, 0.08)
 		"explode":
 			var size: float = e.get("size", 1.0)
 			if size >= 2.0:
-				play("bigboom", vol + 2.0, 1.0, 0.15)
+				play("bigboom", vol - 1.0, 1.0, 0.15)
 			else:
-				play("boom", vol - 3.0, 1.3 - minf(size, 1.0) * 0.3, 0.05)
+				play("boom", vol - 7.0, 1.35 - minf(size, 1.0) * 0.35, 0.05)
 		"pickup":
-			play("pickup", -10.0, 1.0 + randf() * 0.3, 0.03)
+			# A thunk through the deck, deeper for something heavier; ice rings a little higher.
+			var heft := clampf(1.5 - float(e.get("mass", 0.3)) * 0.5, 0.55, 1.5) * (1.25 if e.has("fuel") else 1.0)
+			play("pickup", -16.0 if e.get("player", -1) == (my.owner if my != null else -2) else vol - 10.0, heft, 0.03)
+		"stolen":
+			play("pickup", vol - 12.0, 1.1, 0.05)
+		"cut_free":
+			play("snap", vol - 4.0, 1.0, 0.1)
 		"bump":
 			play("clang", vol - (0.0 if mine else 4.0), 0.9, 0.15)
 		"clang":
