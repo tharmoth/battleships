@@ -33,18 +33,18 @@ const WALL_BOUNCE := 0.45
 const EXIT_SPEED := 420.0
 
 const THEMES := {
-	"home": {"name": "Home", "blurb": "The station's bubble. Its guns cover the middle."},
-	"drift": {"name": "Drift", "blurb": "Ordinary space: rocks, raiders and whatever they leave."},
-	"belt": {"name": "Belt", "blurb": "Thick with rock. Slow going, rich pickings."},
-	"ice": {"name": "Ice field", "blurb": "Dirty ice: reaction mass for anyone who breaks it."},
-	"graveyard": {"name": "Graveyard", "blurb": "Derelicts from an old battle, worth salvage."},
-	"nest": {"name": "Raider nest", "blurb": "Crowded with raiders around an outpost. Clear it for a fat cache."},
-	"mines": {"name": "Minefield", "blurb": "Sown with proximity mines."},
-	"nebula": {"name": "Nebula", "blurb": "Dust and gas: sensors are half-blind, for them and for you."},
-	"storm": {"name": "Ion storm", "blurb": "Shields bleed away and reactors run at 60%."},
-	"quiet": {"name": "Still water", "blurb": "Almost nothing here. A place to catch your breath."},
-	"lair": {"name": "Lair", "blurb": "A wanted ace holds this room."},
-	"dread": {"name": "Dreadnought", "blurb": "The Dreadnought waits here with its escort."},
+	"home": {"name": "Home", "blurb": "The station's bubble. Its guns cover the middle.", "cache": 1.0},
+	"drift": {"name": "Drift", "blurb": "Ordinary space: rocks, raiders and whatever they leave.", "cache": 1.0},
+	"belt": {"name": "Belt", "blurb": "Thick with rock. Slow going, rich pickings.", "cache": 1.0},
+	"ice": {"name": "Ice field", "blurb": "Dirty ice: reaction mass for anyone who breaks it.", "cache": 1.0},
+	"graveyard": {"name": "Graveyard", "blurb": "Derelicts from an old battle, worth salvage.", "cache": 1.0},
+	"nest": {"name": "Raider nest", "blurb": "Crowded with raiders around an outpost. Clear it for a fat cache.", "cache": 2.0},
+	"mines": {"name": "Minefield", "blurb": "Sown with proximity mines. Sweep it for hazard pay.", "cache": 1.5},
+	"nebula": {"name": "Nebula", "blurb": "Dust and gas: sensors are half-blind, for them and for you.", "cache": 1.25},
+	"storm": {"name": "Ion storm", "blurb": "Shields bleed away and reactors run at 60%. Sweep it for hazard pay.", "cache": 1.5},
+	"quiet": {"name": "Still water", "blurb": "Almost nothing here. A place to catch your breath.", "cache": 0.6},
+	"lair": {"name": "Lair", "blurb": "A wanted ace holds this room.", "cache": 1.5},
+	"dread": {"name": "Dreadnought", "blurb": "The Dreadnought waits here with its escort.", "cache": 2.0},
 }
 
 const NAME_A := ["Kessler", "Hadley", "Vesta", "Ceres", "Tycho", "Halcyon", "Morrow", "Gant", "Pallas", "Juno",
@@ -486,7 +486,8 @@ static func _cleared(w: SimWorld, r: Vector2i, s: SimShip) -> void:
 	for n in links(w.seed_value, r):
 		chart(w, n, 1)
 	var t := room_tier(r)
-	var worth := int(14.0 + 12.0 * t)
+	## The sweep cache: deeper rooms pay more, and so do the nastier themes.
+	var worth := int((14.0 + 12.0 * t) * float(THEMES[theme(w, r)].get("cache", 1.0)))
 	var at := fit(s.pos + s.f * 260.0, 200.0)
 	for i in 3:
 		w._drop_scrap(at + VMath.rotate(Vector2(30, 0), float(i) * 2.1), s.vel, worth / 3)
