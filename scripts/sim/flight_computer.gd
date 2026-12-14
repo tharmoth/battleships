@@ -29,6 +29,9 @@ const BACK_SPEED := 70.0
 const ORBIT_SPEED := 70.0
 ## How close it parks by a rock or a hull: their skins this far apart.
 const STANDOFF := 70.0
+## While the mouth is still turning onto a chunk the ship keeps this far (beyond its
+## own radius, from its centre) so the swinging bow does not swat the chunk.
+const TURN_CLEAR := 25.0
 ## Rocks: look this many seconds ahead along the way it wants to fly.
 const LOOK_AHEAD := 2.5
 const ROCK_CLEAR := 50.0
@@ -128,8 +131,12 @@ static func approach(w: SimWorld, s: SimShip, t: Dictionary, close: float, orbit
 	var chunk: SimPickup = t.get("chunk", null)
 	var from: Vector2 = s.pos
 	var face := Vector2.ZERO
+	# How squarely the mouth faces the chunk: 1 lined up, below about 0.5 still turning.
+	var squared := 1.0
 	if chunk != null:
-		from = mouth(s, tpos)[0]
+		var m := mouth(s, tpos)
+		from = m[0]
+		squared = clampf(((m[1] as Vector2).dot((tpos - from).normalized()) - 0.3) / 0.5, 0.0, 1.0)
 	var to := tpos - from
 	var d := to.length()
 	var line := to / maxf(d, 0.01)
@@ -165,7 +172,15 @@ static func approach(w: SimWorld, s: SimShip, t: Dictionary, close: float, orbit
 	if chunk != null and d < 260.0:
 		# Line the mouth up: slide sideways until the chunk sits on its axis.
 		var off := VMath.side(s.f, tpos - from)
-		want_rel += VMath.right_of(s.f) * clampf(off * 2.0, -60.0, 60.0)
+		want_rel += VMath.right_of(s.f) * clampf(off * 2.0, -60.0, 60.0) * squared
+	if chunk != null and squared < 1.0 and close > 0.0:
+		# Still turning: come no nearer than the bow can swing clear of, and back off
+		# if already inside that.
+		var dc := maxf((tpos - s.pos).length(), 0.01)
+		var lc := (tpos - s.pos) / dc
+		var gap := dc - s.radius - TURN_CLEAR
+		var hold_v := minf(sqrt(2.0 * a.rev * BRAKE_SHARE * maxf(gap, 0.0)), closing) if gap > 0.0 else gap * 0.8
+		want_rel = want_rel.lerp(lc * hold_v, 1.0 - squared)
 	if orbit != 0.0:
 		want_rel += VMath.right_of(line) * ORBIT_SPEED * clampf(orbit, -1.0, 1.0)
 	var want := tvel + want_rel
