@@ -143,14 +143,13 @@ func _paint() -> void:
 			_bar(Vector2(x, y + 40), 160, s.shield / sm, Color(0.6, 0.55, 1.0) if stormy else Color(0.45, 0.8, 0.85), "SHIELD DOWN: STORM" if stormy and s.shield < sm * 0.5 else "SHIELD %d" % int(s.shield))
 		else:
 			draw_string(font, Vector2(x, y + 51), "no shield", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.5, 0.55, 0.65))
-		# Reaction mass, and how long it lasts at full burn on these engines.
+		# Reaction mass, as the velocity change it still buys at this mass.
 		var fcap := float(s.stats.get("fuel", 0.0))
 		var burn := float(s.stats.get("burn", 0.0))
 		if fcap > 0.0 and burn > 0.0:
 			var ff := s.fuel / fcap
-			var secs := int(s.fuel / burn)
 			var fcol := Color(0.55, 0.8, 0.85)
-			var flabel := "FUEL %d:%02d burn" % [secs / 60, secs % 60]
+			var flabel := "FUEL  Δv %.1f km/s" % (SimWorld.dv_left(s) / 1000.0)
 			if s.fuel <= 0.0:
 				fcol = Color(1.0, 0.35, 0.3, 0.6 + 0.4 * sin(t * 6.0))
 				flabel = "FUEL DRY: bridge jets only"

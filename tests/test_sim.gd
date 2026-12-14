@@ -276,14 +276,42 @@ func test_coasting_keeps_pace_with_drifting_scrap() -> void:
 	check(lone.vel.x > 75.0, "still drifting after a second (%.0f)" % lone.vel.x)
 
 
-func test_thrust_still_tops_out_at_the_rated_speed() -> void:
+func test_no_drag_but_a_hull_speed_limit() -> void:
 	var r := _scoop_world()
 	var w: SimWorld = r[0]
 	var me: SimShip = r[1]
-	var top := float(me.stats.top_speed)
-	for i in 600:
+	me.vel = Vector2(200, 0)
+	for i in 240:
+		w.step([{}])
+	check(absf(me.vel.x - 200.0) < 0.01, "coasting keeps every m/s (%.2f)" % me.vel.x)
+	me.fuel = 99999.0
+	for i in 900:
 		w.step([{"thrust": 1.0}])
-	check(absf(me.vel.length() - top) < top * 0.08, "%.0f vs rated %.0f" % [me.vel.length(), top])
+	check(me.vel.length() <= SimWorld.MAX_SPEED + 0.5, "the drive stops at the hull limit (%.0f)" % me.vel.length())
+	check(me.vel.length() > float(me.stats.top_speed), "but well past cruise (%.0f)" % me.vel.length())
+
+
+func test_braking_costs_what_speeding_up_did() -> void:
+	var r := _scoop_world()
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	var f0 := me.fuel
+	for i in 60:
+		w.step([{"thrust": 1.0}])
+	var v := me.vel.length()
+	var up := f0 - me.fuel
+	check(v > 50.0, "got going (%.0f)" % v)
+	check(absf(up - v * float(me.stats.mass) / SimWorld.EXHAUST) < 0.3, "paid by the Δv: %.2f for %.0f m/s" % [up, v])
+	check(absf(SimWorld.dv_left(me) - me.fuel * SimWorld.EXHAUST / float(me.stats.mass)) < 1.0, "Δv left reads the tank")
+	# Turn round and burn back to a stop: about the same again.
+	var f1 := me.fuel
+	for i in 400:
+		var back := me.vel.dot(me.f) > 0.0 and me.vel.length() > 3.0
+		w.step([{"thrust": -0.5 if back else 0.0}])
+		if me.vel.length() < 3.0:
+			break
+	check(me.vel.length() < 5.0, "stopped (%.0f)" % me.vel.length())
+	check(absf((f1 - me.fuel) - up) < up * 0.15, "the stop cost what the start did (%.2f vs %.2f)" % [f1 - me.fuel, up])
 
 
 func test_twin_stick_kills_sideways_drift() -> void:
@@ -2809,8 +2837,7 @@ func test_engines_burn_reaction_mass_and_a_dry_ship_crawls() -> void:
 	check(cap > 0.0 and me.fuel == cap, "launched full (%.0f)" % me.fuel)
 	for i in 120:
 		w.step([{"thrust": 1.0}])
-	var burnt := cap - me.fuel
-	check(absf(burnt - 2.0 * float(me.stats.burn)) < 0.2, "a second of full burn per engine (%.2f)" % burnt)
+	check(me.fuel < cap - 1.0, "burning uses reaction mass (%.1f)" % (cap - me.fuel))
 	var fast := me.vel.length()
 	me.fuel = 0.0
 	me.vel = Vector2.ZERO
@@ -2818,6 +2845,9 @@ func test_engines_burn_reaction_mass_and_a_dry_ship_crawls() -> void:
 		w.step([{"thrust": 1.0}])
 	check(me.vel.length() < fast * 0.4, "dry, only the bridge jets push (%.0f vs %.0f)" % [me.vel.length(), fast])
 	check(me.vel.length() > 5.0, "but they still push")
+	# Heavier ships get less Δv from the same tank.
+	var heavy := ShipDesign.stats(ShipDesign.from_array([[0, 0, "bridge"], [0, 1, "engine"], [-1, 0, "armor"], [1, 0, "armor"], [0, -1, "armor"], [-1, 1, "armor"], [1, 1, "armor"]]))
+	check(float(heavy.fuel) / float(heavy.mass) < cap / float(me.stats.mass), "armour costs Δv")
 
 
 func test_ice_scooped_through_the_intake_refuels() -> void:

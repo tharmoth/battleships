@@ -30,13 +30,27 @@ const RESPAWN_TIME := 3.0
 const LOST_CARGO_TIME := 300.0
 const SECTOR_RESPAWN := 75.0
 const PICKUP_RADIUS := 140.0
-## Scrap handling. Out here next to nothing slows anything down: loose chunks,
-## hulks and a coasting captain all lose speed at the same gentle rate, so once you
-## match a chunk's drift you stay matched. Scrap gets aboard only through the front
-## face of an intake. It goes in at any speed, but past the catch speed the impact
-## dents the intake (by the kinetic energy over the safe amount).
-const SPACE_DRAG := 0.25
+## Vacuum: nothing slows anything down. Loose chunks, hulks and a captain's ship keep
+## their velocity until something pushes them, so once you match a chunk's drift you
+## stay matched, and every stop costs as much reaction mass as the start did. (Bandit
+## and station pilots fly on assisted computers: they still feel ShipDesign.DRAG.)
+## Scrap gets aboard only through the front face of an intake. It goes in at any
+## speed, but past the catch speed the impact dents the intake (by the kinetic
+## energy over the safe amount).
+const SPACE_DRAG := 0.0
 const SCRAP_DRAG := SPACE_DRAG
+## A captain's drive, as a share of the rated push (with no drag to fight, the full
+## figure would be twitchy), and the hull's safe speed: past it the drive won't push.
+const PLAYER_ACCEL := 0.6
+const MAX_SPEED := 900.0
+## Reaction mass: a unit spent changes the velocity of a mass-1 ship this much (m/s).
+## So the Δv left is fuel x EXHAUST / mass: a heavy ship needs tanks, and braking
+## costs exactly what speeding up did.
+const EXHAUST := 1900.0
+## Rocks: hitting one faster than this (m/s, into it) breaks the part that struck it,
+## by the kinetic energy over it.
+const ROCK_SAFE := 110.0
+const ROCK_DAMAGE := 0.0003
 ## The fastest a light chunk can meet the mouth without harm; heavier ones, slower.
 const CATCH_SPEED := 60.0
 ## Intake damage per unit of kinetic energy (mass x speed squared / 2) past the safe speed.
@@ -74,8 +88,8 @@ const CUT_HP := 35.0
 const PART_SPACE := 10
 ## How long a cut part floats before it is lost.
 const PART_TTL := 150.0
-## Boosting burns reaction mass this many times faster.
-const BOOST_BURN := 2.5
+## Boosting overdrives the engines: more push, but each m/s costs this much more mass.
+const BOOST_BURN := 1.5
 ## Running low: below this share of a full tank, the HUD warns.
 const FUEL_LOW := 0.2
 ## Reaction mass in a broken ice rock, per unit of its radius, and the mass of a unit.
@@ -517,7 +531,7 @@ func _apply_action(a: Dictionary) -> void:
 			var s := _spawn_ship(d, Vector2(float(p) * 70.0 - float(players.size() - 1) * 35.0, -40.0), Vector2(0, -1), 0, "player")
 			s.owner = p
 			s.name = pl.name
-			s.vel = Vector2(0, -90)
+			s.vel = Vector2(0, -60)
 			pl.ship_id = s.id
 			pl.state = "flying"
 			events.append({"t": "launch", "player": p, "ship": s.id, "spent": diff})
@@ -614,7 +628,7 @@ func _control_player(p: int, inp) -> void:
 	var mv: Vector2 = inp.get("move", Vector2.ZERO)
 	s.strafe = clampf(float(inp.get("strafe", 0.0)), -1.0, 1.0)
 	if mv.length_squared() > 0.01:
-		# Twin-stick: the stick asks for a velocity (its direction, top speed at full
+		# Twin-stick: the stick asks for a velocity (its direction, cruise speed at full
 		# push). The ship burns toward the difference, so it also kills any sideways
 		# drift, flipping round to brake when it must. Let go and it coasts.
 		var top := maxf(float(s.stats.get("top_speed", 200.0)), 50.0)
@@ -757,34 +771,47 @@ func _step_ship(s: SimShip) -> void:
 	s.burning = power > 0.05
 	if not perks.is_empty() and s.kind == "player" and "thrusters" in perks:
 		mult *= SimPerks.THRUST
-	# Captains' engines burn reaction mass. Dry, only the bridge's cold-gas jets push.
 	var main := float(st.thrust)
-	if s.kind == "player" and float(st.get("burn", 0.0)) > 0.0:
-		var use := absf(t) * float(st.burn) * (BOOST_BURN if mult > 1.0 else 1.0) * DT
-		if s.fuel >= use:
-			s.fuel -= use
-		else:
+	var captain := s.kind == "player"
+	if captain:
+		main *= PLAYER_ACCEL
+	var acc := _push(s, t, main, mult, mass)
+	if captain:
+		# In vacuum: no drag. Engines burn reaction mass for every m/s they add or
+		# take away; dry, only the bridge's cold-gas jets push (free, and weak).
+		var v0 := s.vel
+		var paid := float(st.get("burn", 0.0)) > 0.0
+		var cost := mass / EXHAUST * (BOOST_BURN if mult > 1.0 else 1.0)
+		if paid and s.fuel < acc.length() * DT * cost:
 			s.fuel = 0.0
-			main = float(st.get("dry_thrust", 0.0))
-			mult = minf(mult, 1.0)
-	# Sideways: weak bridge jets, unless the ship carries manoeuvring thrusters.
-	var side_force := main * STRAFE_BASE + float(st.get("strafe", 0.0))
-	var acc := (s.f * t * main + VMath.right_of(s.f) * s.strafe * side_force) * mult * s.drive / mass
-	s.vel += acc * DT
-	if s.kind == "player":
-		# A captain's drive holds its top speed along the line it pushes (the drag the
-		# engines fight is only felt that way); coasting, the ship keeps its drift and
-		# slows no faster than the scrap around it, so it can fall in alongside.
-		s.vel -= s.vel * SPACE_DRAG * DT
-		if acc.length_squared() > 1.0:
-			var ad := acc.normalized()
-			var along := s.vel.dot(ad)
-			if along > 0.0:
-				s.vel -= ad * along * (ShipDesign.DRAG - SPACE_DRAG) * DT
+			paid = false
+			acc = _push(s, t, float(st.get("dry_thrust", 0.0)) * PLAYER_ACCEL, minf(mult, 1.0), mass)
+		s.vel += acc * DT
+		var sp := s.vel.length()
+		if sp > MAX_SPEED and sp > v0.length():
+			s.vel *= maxf(MAX_SPEED, v0.length()) / sp
+		if paid:
+			s.fuel = maxf(0.0, s.fuel - (s.vel - v0).length() * cost)
 	else:
+		s.vel += acc * DT
 		s.vel -= s.vel * ShipDesign.DRAG * DT
 	s.pos += s.vel * DT
 	_ship_weapons(s)
+
+
+## The drive's push this tick (acceleration): main engines along the heading,
+## manoeuvring jets (weak bridge jets unless the ship carries thrusters) sideways.
+func _push(s: SimShip, t: float, main: float, mult: float, mass: float) -> Vector2:
+	var side_force := main * STRAFE_BASE + float(s.stats.get("strafe", 0.0)) * (PLAYER_ACCEL if s.kind == "player" else 1.0)
+	return (s.f * t * main + VMath.right_of(s.f) * s.strafe * side_force) * mult * s.drive / mass
+
+
+## Reaction mass left as velocity change (m/s) at the ship's current mass.
+static func dv_left(s: SimShip) -> float:
+	var mass := maxf(float(s.stats.get("mass", 1.0)), 0.5)
+	if s.kind == "player":
+		mass += float(s.scrap) * CARGO_MASS
+	return s.fuel * EXHAUST / mass
 
 
 ## A captain's ship turns with momentum. Turning spins it up; let go and it keeps
@@ -2978,13 +3005,25 @@ func storm_at_pos(p: Vector2) -> bool:
 ## Scatters this sector's asteroid field (if it has one). The layout comes from the
 ## sector alone, so a field looks the same every time it is rebuilt.
 func _spawn_rocks(sc: Vector2i, center: Vector2) -> void:
-	var srng := SimRng.new(SimRng.hash3(seed_value ^ 0x5eed, sc.x, sc.y))
-	if not srng.chance(0.45):
-		return
 	var tier := tier_at(center)
-	var field := center + Vector2(srng.range_f(-450.0, 450.0), srng.range_f(-450.0, 450.0))
-	var n := srng.range_i(5, 14)
 	var placed: Array[SimRock] = []
+	# Strays: loose rocks scattered through most of space, so going fast is a gamble.
+	var drng := SimRng.new(SimRng.hash3(seed_value ^ 0x57A4, sc.x, sc.y))
+	if drng.chance(0.85):
+		for i in drng.range_i(4, 9):
+			var r := drng.range_f(18.0, 36.0)
+			var at := center + Vector2(drng.range_f(-SECTOR * 0.5, SECTOR * 0.5), drng.range_f(-SECTOR * 0.5, SECTOR * 0.5))
+			var look := drng.range_i(0, 1 << 20)
+			if at.length() < SAFE_RADIUS + 150.0 + r:
+				continue
+			if not boss_defeated and (at - boss_pos).length() < 360.0:
+				continue
+			placed.append(_add_rock(at, r, look, sc, tier))
+	var srng := SimRng.new(SimRng.hash3(seed_value ^ 0x5eed, sc.x, sc.y))
+	if not srng.chance(0.6):
+		return
+	var field := center + Vector2(srng.range_f(-450.0, 450.0), srng.range_f(-450.0, 450.0))
+	var n := srng.range_i(8, 18)
 	# One field in eight is veined with metal (decided apart from the layout).
 	var rich := SimRng.hash3(seed_value ^ 0x60D, sc.x, sc.y) % 8 == 0
 	# One in four of the rest is dirty ice: reaction mass for whoever breaks it.
@@ -3198,8 +3237,8 @@ func _rock_collisions() -> void:
 			var vn := s.vel.dot(best_n)
 			if vn < 0.0:
 				s.vel -= best_n * vn * 1.4
-				if -vn > 150.0:
-					var dmg := (-vn - 110.0) * 0.12
+				if -vn > ROCK_SAFE + 30.0:
+					var dmg := (vn * vn - ROCK_SAFE * ROCK_SAFE) * ROCK_DAMAGE
 					var prow: bool = Parts.get_def(s.cells[best_cell].id).get("ram", false)
 					_damage_cell(s, best_cell, dmg * (0.25 if prow else 1.0), "ram", -1, s.cell_world(best_cell))
 					if prow:

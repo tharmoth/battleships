@@ -8,7 +8,7 @@ extends RefCounted
 const ALL := {
 	"gunnery": {"name": "Fire control", "desc": "Every captain's guns hit 12% harder."},
 	"plating": {"name": "Spaced armour", "desc": "Captains' ships take 12% less damage."},
-	"thrusters": {"name": "Overdriven drives", "desc": "12% more thrust: faster off the mark, higher top speed."},
+	"thrusters": {"name": "Overdriven drives", "desc": "12% more thrust: faster off the mark, and a higher cruise speed."},
 	"reactors": {"name": "Reactor tuning", "desc": "Reactors and the bridge make 20% more energy."},
 	"salvage": {"name": "Salvage crews", "desc": "15% more scrap from every pickup."},
 	"magnet": {"name": "Wide intakes", "desc": "Your intakes' mouths are half a cell wider: easier to catch scrap."},

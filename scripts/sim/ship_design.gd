@@ -4,7 +4,8 @@
 class_name ShipDesign
 extends RefCounted
 
-## Linear drag: top speed = thrust / mass / DRAG.
+## Linear drag: top speed = thrust / mass / DRAG. Bandits fly with it (assisted
+## flight); for captains, who have no drag, the same figure is the cruise speed.
 const DRAG := 1.5
 ## Turn rate = clamp(torque / mass * TURN_K, TURN_MIN, TURN_MAX) radians per second.
 const TURN_K := 6.0

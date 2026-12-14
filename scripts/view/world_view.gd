@@ -950,16 +950,23 @@ func _rock_shape(rk: SimRock) -> PackedVector2Array:
 ## polygon, polyline or arc would be a call of its own, and a browser pays per call).
 func _draw_rocks(vis: Rect2) -> void:
 	var shown: Array = []
+	# Zoomed right out the slow spin can't be seen: the shapes stand still (and cost
+	# no per-frame turning).
+	var near := camera.zoom.x > 0.3
 	for rk in world.rocks:
 		if not vis.grow(rk.radius).has_point(rk.pos):
 			continue
-		var base := _rock_shape(rk)
 		var spin := t * (0.05 + float(rk.look % 7) * 0.012) * (1.0 if rk.look % 2 == 0 else -1.0)
-		var c := cos(spin)
-		var sn := sin(spin)
-		var pts := PackedVector2Array()
-		for v in base:
-			pts.append(rk.pos + Vector2(v.x * c - v.y * sn, v.x * sn + v.y * c))
+		var pts: PackedVector2Array
+		if near:
+			var base := _rock_shape(rk)
+			var c := cos(spin)
+			var sn := sin(spin)
+			pts = PackedVector2Array()
+			for v in base:
+				pts.append(rk.pos + Vector2(v.x * c - v.y * sn, v.x * sn + v.y * c))
+		else:
+			pts = _rock_still(rk)
 		var fl: float = rock_flash.get(rk.id, 0.0)
 		var deep := clampf(rk.tier / 5.0, 0.0, 1.0)
 		var face := Color(0.1, 0.095, 0.09).lerp(Color(0.13, 0.08, 0.07), deep)
@@ -968,10 +975,47 @@ func _draw_rocks(vis: Rect2) -> void:
 		_tri_fan(rk.pos, pts, face.lerp(Color(0.35, 0.3, 0.28), fl * 0.5))
 		shown.append([rk, pts, spin, fl, deep])
 	_tri_flush()
-	# Seen from far off, the outline is all that shows.
-	var near := camera.zoom.x > 0.3
+	# Seen from far off, the outline is all that shows: every rock's in one call.
+	if not near:
+		_draw_rock_outlines(shown)
+		return
 	for e in shown:
 		_draw_rock_lines(e[0], e[1], e[2], e[3], e[4], near)
+
+
+## A rock's outline in the world, unturned (rocks never move), kept per rock.
+var _rock_still_pts := {}
+func _rock_still(rk: SimRock) -> PackedVector2Array:
+	var pts: PackedVector2Array = _rock_still_pts.get(rk.id, PackedVector2Array())
+	if pts.is_empty():
+		for v in _rock_shape(rk):
+			pts.append(rk.pos + v)
+		if _rock_still_pts.size() > 2000:
+			_rock_still_pts.clear()
+		_rock_still_pts[rk.id] = pts
+	return pts
+
+
+## Zoomed out: just the edges of every rock on screen, in one batch of lines.
+func _draw_rock_outlines(shown: Array) -> void:
+	var segs := PackedVector2Array()
+	var cols := PackedColorArray()
+	for e in shown:
+		var rk: SimRock = e[0]
+		var pts: PackedVector2Array = e[1]
+		var fl: float = e[3]
+		var col := Color(0.45, 0.42, 0.38).lerp(Color(0.55, 0.38, 0.32), e[4]).lerp(Color(1, 0.9, 0.8), fl)
+		if rk.ice:
+			col = Color(0.55, 0.72, 0.82).lerp(Color(1, 1, 1), fl)
+		elif rk.rich:
+			col = Color(0.85, 0.7, 0.35)
+		var n := pts.size()
+		for i in n:
+			segs.append(pts[i])
+			segs.append(pts[(i + 1) % n])
+			cols.append(col)
+	if not segs.is_empty():
+		draw_multiline_colors(segs, cols, -1.0)
 
 
 func _draw_rock_lines(rk: SimRock, pts: PackedVector2Array, spin: float, fl: float, deep: float, near: bool) -> void:

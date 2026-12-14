@@ -31,10 +31,10 @@ static func spawn_pack(w: SimWorld, sc: Vector2i, srng: SimRng, tier: float, arm
 	var ids: Array = []
 	var center := (Vector2(sc) + Vector2(0.5, 0.5)) * SimWorld.SECTOR
 	var spot := center + Vector2(srng.range_f(-500.0, 500.0), srng.range_f(-500.0, 500.0))
-	for k in 6:
+	for k in 12:
 		if w.rock_at(spot, 90.0) == null and spot.length() > SimWorld.SAFE_RADIUS + 400.0:
 			break
-		spot = center + Vector2(srng.range_f(-600.0, 600.0), srng.range_f(-600.0, 600.0))
+		spot = center + Vector2(srng.range_f(-500.0, 500.0), srng.range_f(-500.0, 500.0))
 	var cache := w._spawn_enemy(ShipDesign.from_array(CACHE), spot, "cache", tier, sc)
 	cache.ai = {}
 	cache.vel = Vector2.ZERO

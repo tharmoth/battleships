@@ -851,9 +851,18 @@ func _frame_check_tick() -> void:
 				e.ai["hunt"] = true
 				fc_foes.append(e.id)
 				k += 1
-	# Kept whole and light, so the bot keeps fighting all run.
+	# Kept whole and light, so the bot keeps fighting all run (parts knocked off
+	# grow back: a lost ship would mean a death screen and a refit, not a fight).
+	var whole: Dictionary = world.players[me].design
+	if s.cells.size() < whole.size():
+		var keep_vel := s.vel
+		var keep_spin := s.spin
+		s.setup(whole, s.pos, s.f)
+		s.vel = keep_vel
+		s.spin = keep_spin
 	for c in s.cells:
 		s.cells[c].hp = s.cells[c].max
+	s.fuel = float(s.stats.get("fuel", 0.0))
 	for id in fc_foes:
 		var foe := world.get_ship(int(id))
 		if foe != null:
@@ -972,6 +981,7 @@ func _bot_input_body() -> Dictionary:
 	if pilot == null:
 		pilot = BotPilot.new(me)
 		pilot.wingmen = true
+		pilot.stay_out = fc_name != ""
 	var r: Array = pilot.think(world)
 	pending_actions.append_array(r[1])
 	var inp: Dictionary = r[0]
@@ -1146,10 +1156,10 @@ func _note_fuel(ts: SimShip) -> void:
 		return
 	fuel_note = level
 	if level == 1:
-		hud.message("Reaction mass low. Head home, or scoop ice (pale blue rocks) through your intake.", Color(1.0, 0.75, 0.4), 6.0)
+		hud.message("Reaction mass low: you still have to stop at the other end. Head home, or scoop ice (pale blue rocks) through your intake.", Color(1.0, 0.75, 0.4), 6.0)
 		sfx.play("alarm", -14.0, 1.6, 2.0)
 	else:
-		hud.message("Out of reaction mass! Only the bridge's jets are left: coast home, or find ice.", Color(1.0, 0.5, 0.4), 7.0)
+		hud.message("Out of reaction mass! You'll drift as you are; only the bridge's weak jets are left. Nudge toward home, or find ice.", Color(1.0, 0.5, 0.4), 7.0)
 		sfx.play("alarm", -8.0, 1.2, 2.0)
 
 
@@ -1246,9 +1256,13 @@ func _autopilot(inp: Dictionary) -> void:
 	if not auto_home and dist < 160.0 and s.vel.length() < 80.0:
 		_stop_autopilot("Autopilot: arrived at your waypoint.")
 		return
-	# Cruise flat out, then come in at a speed it can still shed by flipping and burning.
-	var acc := float(st.get("thrust", 1.0)) / maxf(float(st.get("mass", 1.0)), 0.5)
-	var speed := minf(float(st.get("top_speed", 400.0)) * 0.97, sqrt(2.0 * acc * 0.45 * maxf(dist - 60.0, 0.0)))
+	# Cruise at the rated speed (slower when reaction mass is short: it has to stop
+	# again), then come in at a speed it can still shed by flipping and burning.
+	var acc := float(st.get("thrust", 1.0)) * SimWorld.PLAYER_ACCEL / maxf(float(st.get("mass", 1.0)), 0.5)
+	var cruise := float(st.get("top_speed", 400.0)) * 0.97
+	if s.fuel > 0.0:
+		cruise = minf(cruise, maxf(SimWorld.dv_left(s) * 0.3, 60.0))
+	var speed := minf(cruise, sqrt(2.0 * acc * 0.45 * maxf(dist - 60.0, 0.0)))
 	# The stick asks for a velocity and the ship burns to match it (killing drift on
 	# the way); the smallest it can ask for is a crawl toward the target.
 	var top := maxf(float(st.get("top_speed", 400.0)), 50.0)

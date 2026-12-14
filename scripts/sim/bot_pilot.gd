@@ -7,6 +7,9 @@ extends RefCounted
 
 var player: int = 0
 ## Hire a wingman for a sortie when flush (off by default, so balance runs compare).
+## Never head home, and relaunch the same ship (the frame check wants a fight, not
+## a dock and a refit).
+var stay_out := false
 var wingmen := false
 var idle_since := 0
 var mode := "hunt"
@@ -40,7 +43,7 @@ func think(w: SimWorld) -> Array:
 		if wingmen and not w.arena and int(pl.get("wing", 0)) == 0 and int(w.totals.kills) >= 5 \
 				and w.bank >= SimWingman.fee(w, player) + 400:
 			return [{}, [{"type": "hire_wingman", "player": player}]]
-		var d := refit(w)
+		var d: Dictionary = pl.design if stay_out else refit(w)
 		actions.append({"type": "launch", "player": player, "design": ShipDesign.to_array(d)})
 		mode = "hunt"
 		explore_dir = VMath.rotate(explore_dir, 0.9)
@@ -61,10 +64,13 @@ func think(w: SimWorld) -> Array:
 	var hold := int(s.stats.get("hold", 0))
 	if (s.hp_fraction() < 0.45 and not boss_near) or SimWorld.hold_used(s) >= mini(cargo_goal, hold - 2):
 		mode = "home"
-	# Keep enough reaction mass for the trip home, with a margin.
-	var burn := float(s.stats.get("burn", 0.0))
-	if burn > 0.0 and s.fuel < float(s.stats.get("fuel", 0.0)) * 0.1 + s.pos.length() / maxf(float(s.stats.top_speed), 50.0) * burn * 1.4:
+	# Keep enough reaction mass to get home and stop there, with a margin.
+	# (Against what a full tank holds: a heavy ship never has much.)
+	var full_dv := float(s.stats.get("fuel", 0.0)) * SimWorld.EXHAUST / maxf(float(s.stats.mass), 0.5)
+	if float(s.stats.get("burn", 0.0)) > 0.0 and SimWorld.dv_left(s) < minf(3.0 * float(s.stats.top_speed) + 600.0, full_dv * 0.3):
 		mode = "home"
+	if stay_out and mode == "home":
+		mode = "hunt"
 	var inp := {"aim": s.pos + s.f * 200.0}
 	if mode == "home":
 		var to := -s.pos
@@ -110,12 +116,15 @@ func think(w: SimWorld) -> Array:
 		var d := to.length()
 		var dir := to / maxf(d, 1.0)
 		var keep := 520.0 if e.kind == "boss" else 380.0
+		# In vacuum every m/s has to be taken off again: close in hard only from far
+		# off, and fight at a pace it can turn round.
+		var pace := 1.0 if d > keep + 500.0 else 0.6
 		if d > keep + 60.0:
-			inp["move"] = dir
+			inp["move"] = dir * pace
 		elif d < keep - 140.0:
-			inp["move"] = (-dir + VMath.right_of(dir)).normalized()
+			inp["move"] = (-dir + VMath.right_of(dir)).normalized() * pace
 		else:
-			inp["move"] = VMath.right_of(dir)
+			inp["move"] = VMath.right_of(dir) * pace
 		inp["aim"] = e.pos + (e.vel - s.vel) * (d / 1400.0)
 		inp["fire"] = d < 950.0
 	elif pick != null:
@@ -235,7 +244,7 @@ func _nearest_pickup(w: SimWorld, s: SimShip, r: float) -> SimPickup:
 # ---------------------------------------------------------------- refitting
 
 const CANDIDATES := ["cannon", "reactor", "engine", "armor", "hull", "laser", "missile", "railgun", "rocket", "tracker",
-	"shield", "flak", "pdc", "battery", "gyro", "repair", "ion", "plate", "fusion"]
+	"shield", "flak", "pdc", "battery", "gyro", "repair", "ion", "plate", "fusion", "tank"]
 
 
 ## A rough number for how good a design is in a fight.
@@ -245,6 +254,9 @@ static func score(d: Dictionary) -> float:
 	var eff := 1.0 if use <= 0.0 else sqrt(clampf((st.gen * 1.25 + st.cap * 0.02) / use, 0.0, 1.0))
 	var hp: float = st.hp + st.shield * 1.5
 	var mob := clampf(st.top_speed / 260.0, 0.25, 1.0) * clampf(st.turn / 1.6, 0.5, 1.0)
+	# In vacuum a ship is only as mobile as its reaction mass lets it be.
+	if st.burn > 0.0:
+		mob *= clampf(float(st.fuel) * SimWorld.EXHAUST / maxf(float(st.mass), 0.5) / 6000.0, 0.35, 1.0)
 	# Reactors and the bridge on the outside of the hull get shot first.
 	var exposed := 0.0
 	for c in d:

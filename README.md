@@ -27,7 +27,7 @@ downloadable artifact (see [Web build](#web-build)), or run it from source with 
 | Fly | W thrusts along the ship's heading, S reverses, A/D turn (arrow keys too). The ship turns with momentum: let go and it keeps spinning unless it has a gyro, so tap the other way to stop. Z / C strafe | Left stick (the ship flies the way you push) |
 | Aim | Mouse | Right stick |
 | Fire | Left mouse button or Space | Right trigger |
-| Boost (uses energy and 2.5x fuel) | Shift | Left trigger |
+| Boost (uses energy and 1.5x fuel per m/s) | Shift | Left trigger |
 | Dock (inside the dashed docking ring) | E | A |
 | Pause / menu | Esc or P | Start |
 | Star map (click it to set a waypoint) | Tab | Back |
@@ -70,9 +70,9 @@ The title and pause menus also offer:
 1. Start at the station with the starter ship. Fly out and break up asteroids.
 2. Shooting a part destroys it. A part cut off from the bridge breaks away. Both
    drop scrap. Scrap only comes aboard through the front face of an **Intake** (the
-   striped ring at your bow). There's almost no drag out here: loose chunks keep
-   their momentum and drift, and so does your ship once you stop burning (thrust
-   still tops out at the ship's rated speed). Nothing pulls scrap in: match a
+   striped ring at your bow). There's no drag out here: loose chunks keep their
+   momentum and drift forever, and so does your ship once you stop burning. Nothing
+   pulls scrap in: match a
    chunk's drift, line up the mouth, then nose onto it. Whatever meets the mouth
    goes in and its momentum goes into your ship, but a chunk faster than about
    60 m/s relative (less for a heavy one) dents the intake in proportion to its
@@ -106,10 +106,16 @@ The title and pause menus also offer:
    takes 10 hold space). Docked, parts go into the yard's **store**: fitting a stored
    part costs nothing, and you can fit one even before you've found its blueprint.
    Hulks break up after four minutes.
-9. **Reaction mass.** Engines burn fuel: one unit a second per engine at full thrust,
-   two and a half on boost. The bridge holds 240 and each **Fuel Tank** another 240.
-   The HUD shows how many seconds of full burn are left. Run dry and only the bridge's
-   weak cold-gas jets are left to limp home on. Launching fills the tanks, and one
+9. **Vacuum and reaction mass.** Nothing slows you down: the ship keeps every m/s
+   until you burn it off, and stopping costs exactly as much as getting going. The
+   engines spend fuel for each m/s they add or take away, more for a heavier ship
+   (boost spends half as much again). The bridge holds 240 and each **Fuel Tank**
+   another 240; the HUD shows the **Δv** left (the speed change your fuel still buys
+   at your current mass), and the shipyard shows a design's Δv on a full tank. A
+   ship's "cruise" speed is what the twin-stick controls and the autopilot fly at;
+   with Classic controls you can keep burning up to the hull's limit of 900 m/s.
+   Space is full of loose rocks, so going fast is a gamble. Run dry and you drift as
+   you are, with only the bridge's weak cold-gas jets to nudge you home. Launching fills the tanks, and one
    rock field in four is pale blue **ice**: break it and scoop the chunks through
    your intake to refuel.
 10. The danger level shown at the top of the screen rises with distance from home.
@@ -238,7 +244,7 @@ Ships turn more slowly as they get heavier, so gyros help.
 | PDC | Shoots down incoming missiles on its own. |
 | Shield | A bubble that soaks damage while energy lasts. It stops railgun slugs dead. |
 | Intake | The only way scrap, cut parts and ice get aboard. Front face only: keep the cell ahead of it empty. Chunks that meet it faster than about 60 m/s relative (less for heavy ones) dent it. |
-| Fuel Tank | 240 more reaction mass. Goes up when shot through. |
+| Fuel Tank | 240 more reaction mass (more Δv). Goes up when shot through. |
 | Cargo Hold | Carries 30 scrap. Your hold is the sum of your holds. |
 | Tractor | Widens your intakes' mouths. Also tows derelicts. |
 | Repair | Slowly repairs damaged parts during a sortie, all the way. Without one, the crew only patches parts back to 60% once you're out of the fight for a few seconds. |

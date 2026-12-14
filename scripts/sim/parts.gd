@@ -190,7 +190,7 @@ const DEFS := {
 	"tank": {
 		"name": "Fuel Tank", "cost": 6, "mass": 1.5, "hp": 16, "fuel": 240.0, "explode": [60.0, 22.0],
 		"color": Color(0.55, 0.8, 0.75), "start": true,
-		"desc": "Reaction mass for the engines. Each engine burns one unit a second at full thrust, boost two and a half. Run dry and only the bridge's weak jets are left. Shot through, it goes up.",
+		"desc": "More reaction mass: more Δv. Engines spend it for every m/s they add or take away, and a heavy ship spends more. Run dry and only the bridge's weak jets are left. Shot through, it goes up.",
 	},
 	"intake": {
 		"name": "Intake", "cost": 10, "mass": 1.0, "hp": 14,

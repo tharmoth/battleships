@@ -627,6 +627,11 @@ func _show_part(id: String) -> void:
 
 
 ## Whether every intake is walled in on all four sides (scrap could never reach it).
+## A full tank's worth of velocity change, empty hold.
+func _dv(st: Dictionary) -> float:
+	return float(st.get("fuel", 0.0)) * SimWorld.EXHAUST / maxf(float(st.get("mass", 1.0)), 0.5)
+
+
 func _intake_buried(d: Dictionary) -> bool:
 	return ShipDesign.count(d, "intake") > 0 and ShipDesign.open_intakes(d) == 0
 
@@ -637,10 +642,10 @@ func _delta(st: Dictionary, was: Dictionary, key: String, scale := 1.0, lower_be
 	if was.is_empty():
 		return ""
 	var dv := (float(st[key]) - float(was[key])) * scale
-	if absf(dv) < 0.5:
+	if absf(dv) < (0.05 if key == "dv" else 0.5):
 		return ""
 	var good := (dv > 0.0) != lower_better
-	var txt := ("%+.1f" if key == "mass" else "%+.0f") % dv
+	var txt := ("%+.1f" if key == "mass" or key == "dv" else "%+.0f") % dv
 	return "  [color=#%s]%s[/color]" % ["88ff99" if good else "ff7766", txt]
 
 
@@ -656,7 +661,8 @@ func _refresh() -> void:
 	lines.append("[b][color=#73ccc7]SHIP[/color][/b]   %d / %d parts" % [d.size(), world.max_cells()])
 	# Against the ship you own now: a small green or red change after each stat.
 	var was := ShipDesign.stats(owned) if not owned.is_empty() and owned != d else {}
-	lines.append("Top speed   [b]%d[/b]%s" % [int(st.top_speed), _delta(st, was, "top_speed")])
+	lines.append("Cruise      [b]%d[/b]%s" % [int(st.top_speed), _delta(st, was, "top_speed")])
+	lines.append("Δv          [b]%.1f km/s[/b]%s" % [_dv(st) / 1000.0, _delta({"dv": _dv(st)}, {"dv": _dv(was)} if not was.is_empty() else {}, "dv", 0.001)])
 	lines.append("Turn rate   [b]%d°/s[/b]%s" % [int(rad_to_deg(st.turn)), _delta(st, was, "turn", rad_to_deg(1.0))])
 	lines.append("Mass        %.1f%s" % [st.mass, _delta(st, was, "mass", 1.0, true)])
 	lines.append("Hull points %d%s" % [int(st.hp), _delta(st, was, "hp")])
@@ -705,6 +711,8 @@ func _refresh() -> void:
 		lines.append("[color=#ffd95a]• No Intake: this ship can't pick up scrap.[/color]")
 	elif errs.is_empty() and st.hold == 0:
 		lines.append("[color=#ffd95a]• No Cargo Hold: this ship can't carry scrap.[/color]")
+	elif errs.is_empty() and st.burn > 0.0 and _dv(st) < 4000.0:
+		lines.append("[color=#ffd95a]• Little reaction mass for this much ship: every start and every stop burns it. Add a Fuel Tank.[/color]")
 	elif errs.is_empty() and _intake_buried(d):
 		lines.append("[color=#ffd95a]• Your intake's front face is covered: scrap only goes in through the front, so leave the cell ahead of it empty.[/color]")
 	if int(world.players[me].get("credit", 0)) > 0 and diff < 0:
