@@ -180,12 +180,15 @@ static func fort(rng: SimRng, tier: float, faction: String) -> Dictionary:
 static func dreadnought(level := 0) -> Dictionary:
 	if force_layout >= 0:
 		level = force_layout
+	var rows: Array = DREADNOUGHT
 	match level % 3:
 		1:
-			return from_rows(DREADNOUGHT_CARRIER)
+			rows = DREADNOUGHT_CARRIER
 		2:
-			return from_rows(DREADNOUGHT_LANCER)
-	return from_rows(DREADNOUGHT)
+			rows = DREADNOUGHT_LANCER
+	var d := from_rows(rows)
+	_feed_engines(d)
+	return d
 
 
 static func parts_for_tier(tier: float) -> Array:
@@ -205,7 +208,10 @@ static func build(rng: SimRng, budget: int, tier: float, role: String, faction :
 	if role == "boss":
 		half = 9
 	half = mini(half, 9)
-	var remaining := budget
+	# Kept back for the fuel tanks the engines need. The pair of thrusters every
+	# ship turns on comes on top.
+	var thrusters := role != "boss"
+	var remaining := budget - 12
 	var guard := 0
 	var want_speed := 300.0 + rng.range_f(-40.0, 60.0)
 	if role == "boss":
@@ -261,6 +267,14 @@ static func build(rng: SimRng, budget: int, tier: float, role: String, faction :
 			cells[c2] = "engine"
 			if c2.x != 0:
 				cells[ShipDesign.mirrored(c2)] = "engine"
+	_feed_engines(cells)
+	# A pair of thrusters to turn on, out on the flanks where they have leverage.
+	if thrusters:
+		var c4: Variant = _place(rng, cells, "rcs", half + 2)
+		if c4 != null:
+			cells[c4] = "rcs"
+			if c4.x != 0:
+				cells[ShipDesign.mirrored(c4)] = "rcs"
 	# Some seasoned scrapper crews weld a ram prow to the bow and come in hard.
 	if faction == "scrappers" and role == "raider" and tier >= 2.0 and rng.chance(0.25):
 		var top := 0
@@ -271,9 +285,38 @@ static func build(rng: SimRng, budget: int, tier: float, role: String, faction :
 	return cells
 
 
+## Puts a Fuel Tank against every engine nothing feeds yet: in a free cell beside or
+## ahead of it, else in place of a plain part there (mirrored, like everything else).
+static func _feed_engines(cells: Dictionary) -> void:
+	for c in cells.keys():
+		if cells.get(c, "") != "engine" or ShipDesign.fed_engines(cells).has(c):
+			continue
+		for n in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
+			var m: Vector2i = c + n
+			var here: String = cells.get(m, "")
+			if here in ["bridge", "engine", "tank", "prow"]:
+				continue
+			# Never in an exhaust (the cell behind an engine), nor on the centre line's twin of one.
+			if cells.get(m - Vector2i(0, 1), "") == "engine" or cells.get(ShipDesign.mirrored(m) - Vector2i(0, 1), "") == "engine":
+				continue
+			if here == "" and not _touches(cells, m):
+				continue
+			cells[m] = "tank"
+			if m.x != 0 and not (cells.get(ShipDesign.mirrored(m), "") in ["bridge", "engine", "prow"]):
+				cells[ShipDesign.mirrored(m)] = "tank"
+			break
+
+
+static func _touches(cells: Dictionary, m: Vector2i) -> bool:
+	for n in ShipDesign.NEIGHBOURS:
+		if cells.has(m + n):
+			return true
+	return false
+
+
 static func _choose(rng: SimRng, st: Dictionary, allowed: Array, role: String, fav: String,
 		want_speed: float, cells: Dictionary, armor_k := 0.5) -> String:
-	var speed: float = ShipDesign.top_speed(st.thrust, st.mass + 4.0)
+	var speed: float = ShipDesign.top_speed(st.thrust_all, st.mass + 4.0)
 	if speed < want_speed:
 		return "engine"
 	if role != "hauler" and st.gen < st.upkeep * 0.75 + st.engine_drain * 0.5:
@@ -357,6 +400,9 @@ static func _place(rng: SimRng, cells: Dictionary, part: String, half: int) -> V
 			# A mirrored pair must not touch across the centre line in a way that
 			# blocks the other's exhaust; covered by the checks above.
 			var s := rng.rand_float() * 2.0
+			# Thrusters want leverage: out on the flanks.
+			if part == "rcs":
+				s += float(absi(m.x)) * 1.2
 			# Boosters want to touch what they lift.
 			if Parts.get_def(part).has("boost"):
 				for n2 in ShipDesign.NEIGHBOURS:

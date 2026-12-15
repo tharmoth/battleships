@@ -48,6 +48,18 @@ func banner(title: String, line: String) -> void:
 	_banner = [title, line, 0.0]
 
 
+## The last fuel alarm (SimWorld.fuel_state level) and when it went off: the big
+## banner shows for a while after each new level, then a smaller line stays.
+var _fuel_level := 0
+var _fuel_t := -100.0
+const FUEL_BANNER_TIME := 8.0
+
+
+func fuel_alert(level: int) -> void:
+	_fuel_level = level
+	_fuel_t = t
+
+
 func message(text: String, col := Color(0.88, 0.86, 0.8), life := 4.0) -> void:
 	messages.append([text, col, life])
 	if messages.size() > 6:
@@ -163,12 +175,14 @@ func _paint() -> void:
 			if s.fuel <= 0.0:
 				fcol = Color(1.0, 0.35, 0.3, 0.6 + 0.4 * sin(t * 6.0))
 				flabel = "FUEL DRY: bridge jets only"
-			elif ff < SimWorld.FUEL_LOW:
-				fcol = Color(1.0, 0.55, 0.3, 0.7 + 0.3 * sin(t * 5.0))
-				flabel += "  LOW"
+			elif world.fuel_state(s) > 0:
+				var bingo := world.fuel_state(s) == 2
+				fcol = Color(1.0, 0.35 if bingo else 0.55, 0.3, 0.7 + 0.3 * sin(t * (8.0 if bingo else 5.0)))
+				flabel += "  BINGO" if bingo else "  LOW"
 			_bar(Vector2(x, y + 60), 160, ff, fcol, flabel)
 		elif burn <= 0.0:
-			draw_string(font, Vector2(x, y + 71), "no engines", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.5, 0.55, 0.65))
+			var why := "no fuel line to the engines: bridge jets only" if int(s.stats.get("unfed_engines", 0)) > 0 else "no engines"
+			draw_string(font, Vector2(x, y + 71), why, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.55, 0.4) if int(s.stats.get("unfed_engines", 0)) > 0 else Color(0.5, 0.55, 0.65))
 		var hold := int(s.stats.get("hold", 0))
 		var used := SimWorld.hold_used(s)
 		var cargo_text := "CARGO  %d / %d" % [used, hold]
@@ -266,6 +280,7 @@ func _paint() -> void:
 					Color(1.0, 0.1, 0.08, 0.22 * danger_k * pulse * (1.0 - float(i) / 10.0)), 5.0)
 			if danger_k > 0.5:
 				_center_text(size.y * 0.3, "HULL CRITICAL: get out of there", 18, Color(1.0, 0.4, 0.35, 0.6 + 0.4 * pulse))
+		_draw_fuel_warning(s, size)
 	if pl.state == "dead":
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.1, 0, 0, 0.35))
 		_center_text(size.y * 0.42, "SHIP LOST", 44, Color(1.0, 0.4, 0.35))
@@ -333,6 +348,45 @@ func _draw_comms(size: Vector2) -> void:
 
 static func _count(n: int, noun: String) -> String:
 	return "%d %s%s" % [n, noun, "" if n == 1 else "s"]
+
+
+## Low fuel: a big banner (and a glow round the screen edge) when the level gets
+## worse, then a smaller reminder for as long as it lasts. Quiet in the dock ring.
+func _draw_fuel_warning(s: SimShip, size: Vector2) -> void:
+	var level := world.fuel_state(s)
+	if level == 0 or s.pos.length() < SimWorld.DOCK_RADIUS * 1.5:
+		return
+	var left := SimWorld.dv_left(s) / 1000.0
+	var need := world.dv_home(s) / 1000.0
+	var big := t - _fuel_t < FUEL_BANNER_TIME and _fuel_level >= level
+	var speed := 4.0 if level == 1 else 7.0
+	var pulse := 0.6 + 0.4 * sin(t * speed)
+	var col := Color(1.0, 0.72, 0.3) if level == 1 else Color(1.0, 0.35, 0.3)
+	var title: String = ["", "LOW FUEL: TURN BACK", "BINGO FUEL: NOT ENOUGH TO GET HOME", "OUT OF FUEL"][level]
+	var home := "AUTO flies you home" if touch else "H: autopilot home"
+	var sub: String = ["",
+		"Δv %.1f km/s left, about %.1f km/s to get home  ·  %s" % [left, need, home],
+		"Δv %.1f of the %.1f km/s it takes  ·  head home now and coast, or scoop ice (pale blue rocks)" % [left, need],
+		"Drifting: only cold-gas jets left  ·  scoop ice, or pause and abandon ship"][level]
+	if big or level >= 2:
+		# Glow round the edge, like the hull alarm but in the fuel's colour.
+		var k := 1.0 if big else 0.5
+		for i in 6:
+			var inset := float(i) * 6.0
+			ShipArt.frame(self, Rect2(inset, inset, size.x - inset * 2.0, size.y - inset * 2.0),
+				Color(col.r, col.g * 0.8, col.b * 0.5, 0.16 * k * pulse * (1.0 - float(i) / 6.0)), 6.0)
+	if big:
+		var y := size.y * 0.75
+		var tw := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
+		var sw := font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		var w := maxf(tw, sw) + 48.0
+		var box := Rect2(size.x * 0.5 - w * 0.5, y - 34.0, w, 66.0)
+		draw_rect(box, Color(0.05, 0.02, 0.02, 0.72))
+		ShipArt.frame(self, box, Color(col.r, col.g, col.b, 0.5 + 0.5 * pulse), 2.0)
+		_center_text(y, title, 28, Color(col.r, col.g, col.b, pulse))
+		_center_text(y + 22.0, sub, 15, Color(1.0, 0.9, 0.85, 0.9))
+	else:
+		_center_text(size.y * 0.79, "%s  ·  Δv %.1f / %.1f km/s home" % [title, left, need], 15, Color(col.r, col.g, col.b, 0.55 + 0.35 * pulse))
 
 
 func _center_text(y: float, text: String, fs: int, col: Color) -> void:

@@ -67,7 +67,8 @@ func test_enemy_designs_are_valid() -> void:
 				var d := EnemyDesigner.build(r, budget, tier, role, faction)
 				var errs := ShipDesign.errors(d, null, false)
 				check(errs.is_empty(), "tier %s %s %s: %s" % [tier, role, faction, errs])
-				check(ShipDesign.cost(d) <= budget + 30, "budget kept: %d > %d" % [ShipDesign.cost(d), budget])
+				# The pair of thrusters every ship turns on comes on top of the budget.
+				check(ShipDesign.cost(d) <= budget + 30 + 24, "budget kept: %d > %d" % [ShipDesign.cost(d), budget])
 	var boss := EnemyDesigner.dreadnought()
 	check(ShipDesign.errors(boss, null, false).is_empty())
 	check(boss.size() > 40, "boss is big: %d" % boss.size())
@@ -285,7 +286,7 @@ func test_no_drag_but_a_hull_speed_limit() -> void:
 		w.step([{}])
 	check(absf(me.vel.x - 200.0) < 0.01, "coasting keeps every m/s (%.2f)" % me.vel.x)
 	me.fuel = 99999.0
-	for i in 900:
+	for i in 400:
 		w.step([{"thrust": 1.0}])
 	check(me.vel.length() <= SimWorld.MAX_SPEED + 0.5, "the drive stops at the hull limit (%.0f)" % me.vel.length())
 	check(me.vel.length() > float(me.stats.top_speed), "but well past cruise (%.0f)" % me.vel.length())
@@ -2471,7 +2472,7 @@ func test_a_lost_ship_is_gone_until_bought_back() -> void:
 
 func test_the_starter_is_a_loaner() -> void:
 	var w := _world()
-	var bare := ShipDesign.from_array([[0, 0, "bridge"], [0, 1, "engine"]])
+	var bare := ShipDesign.from_array([[0, 0, "bridge"], [0, 1, "engine"], [1, 1, "tank"]])
 	check_eq(w.refit_price(0, bare), 0, "stripping the starter pays nothing")
 	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(bare)}])
 	check_eq(w.bank, 0)
@@ -2588,15 +2589,16 @@ func test_a_ship_keeps_spinning_unless_a_gyro_holds_it() -> void:
 
 
 func test_thrusters_push_sideways() -> void:
-	var r := _flying(ShipDesign.to_array(ShipDesign.starter()))
+	var bare := ShipDesign.starter()
+	bare.erase(Vector2i(-2, 0))
+	bare.erase(Vector2i(2, 0))
+	var r := _flying(ShipDesign.to_array(bare))
 	var w: SimWorld = r[0]
 	var me: SimShip = r[1]
 	for i in 60:
 		w.step([{"strafe": 1.0}])
 	var plain := me.vel.dot(VMath.right_of(me.f))
 	var d := ShipDesign.starter()
-	d[Vector2i(-2, 0)] = "rcs"
-	d[Vector2i(2, 0)] = "rcs"
 	r = _flying(ShipDesign.to_array(d))
 	w = r[0]
 	me = r[1]
@@ -2932,10 +2934,82 @@ func test_holds_only_count_when_linked_to_an_intake() -> void:
 func test_tanks_only_feed_when_linked_to_an_engine() -> void:
 	var d := ShipDesign.from_array([[0, 0, "bridge"], [0, 1, "engine"], [-1, 0, "tank"], [1, 1, "tank"]])
 	var st := ShipDesign.stats(d)
-	check_eq(float(st.fuel), 240.0 + 240.0, "the bridge's reserve and the tank beside the engine")
+	check_eq(float(st.fuel), 240.0, "only the tank beside the engine")
 	check_eq(int(st.unlinked_tanks), 1)
 	d[Vector2i(-1, 1)] = "conduit"
-	check_eq(float(ShipDesign.stats(d).fuel), 720.0, "piped in")
+	check_eq(float(ShipDesign.stats(d).fuel), 480.0, "piped in")
+
+
+func test_engines_only_fire_with_a_tank_feeding_them() -> void:
+	var dry := ShipDesign.from_array([[0, 0, "bridge"], [-1, 1, "engine"], [0, 1, "hull"], [1, 1, "engine"]])
+	check(not ShipDesign.errors(dry).is_empty(), "no tank, no launch")
+	var st := ShipDesign.stats(dry)
+	check_eq(int(st.unfed_engines), 2)
+	check_eq(float(st.burn), 0.0, "nothing burns")
+	check(Adjacency.unlinked(dry).has(Vector2i(-1, 1)), "the yard flags the dry engine")
+	var half := dry.duplicate()
+	half[Vector2i(-2, 1)] = "tank"
+	var hs := ShipDesign.stats(half)
+	check_eq(int(hs.unfed_engines), 1, "a tank feeds the engine it touches (and the hull stops the line)")
+	check(ShipDesign.errors(half).is_empty(), "one fed engine is enough to fly")
+	check(float(hs.thrust) < float(hs.thrust_all), "the dry engine doesn't push")
+	# In flight: the fed engine pushes, a dry ship drifts on the bridge's jets.
+	var r := _flying(ShipDesign.to_array(half))
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	for i in 60:
+		w.step([{"thrust": 1.0}])
+	var fed_v := me.vel.length()
+	me.fuel = 0.0
+	me.vel = Vector2.ZERO
+	for i in 60:
+		w.step([{"thrust": 1.0}])
+	check(me.vel.length() < fed_v * 0.3, "dry, only the bridge pushes (%.0f vs %.0f)" % [me.vel.length(), fed_v])
+
+
+func test_fuel_state_reads_whether_you_can_get_home() -> void:
+	var r := _scoop_world()
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	check_eq(w.fuel_state(me), 0, "a full tank is fine")
+	var per := SimWorld.EXHAUST / float(me.stats.mass)
+	me.fuel = (w.dv_home(me) * 1.3) / per
+	check_eq(w.fuel_state(me), 1, "low: turn back while it still covers the trip")
+	me.fuel = (w.dv_home(me) * 0.8) / per
+	check_eq(w.fuel_state(me), 2, "bingo: less than it takes to get home")
+	me.vel = Vector2(600, 0)
+	check(w.dv_home(me) > 600.0, "drift has to be killed first")
+	me.fuel = 0.0
+	check_eq(w.fuel_state(me), 3, "dry")
+
+
+func test_thrusters_turn_the_ship_harder_far_out() -> void:
+	var base := ShipDesign.from_array([[0, 0, "bridge"], [0, 1, "engine"], [1, 1, "tank"], [-1, 0, "hull"], [1, 0, "hull"], [-2, 0, "hull"], [2, 0, "hull"]])
+	var near := base.duplicate()
+	near[Vector2i(-1, 0)] = "rcs"
+	near[Vector2i(1, 0)] = "rcs"
+	var far := base.duplicate()
+	far[Vector2i(-2, 0)] = "rcs"
+	far[Vector2i(2, 0)] = "rcs"
+	var t0 := float(ShipDesign.stats(base).torque)
+	var t1 := float(ShipDesign.stats(near).torque)
+	var t2 := float(ShipDesign.stats(far).torque)
+	check(t1 > t0 * 1.5, "thrusters turn the ship (%.2f vs %.2f)" % [t1, t0])
+	check(t2 > t1 * 1.2, "more out on the flanks (%.2f vs %.2f)" % [t2, t1])
+	check_eq(float(Parts.get_def("engine").get("torque", 0.0)), 0.0, "engines don't turn it")
+	# Turning costs no fuel, even dry.
+	var r := _flying(ShipDesign.to_array(far))
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	var f0 := me.fuel
+	for i in 60:
+		w.step([{"turn": 1.0}])
+	check_eq(me.fuel, f0, "turning is free")
+	me.fuel = 0.0
+	var h := me.f
+	for i in 30:
+		w.step([{"turn": 1.0}])
+	check(absf(h.angle_to(me.f)) > 0.3, "and works dry")
 
 
 func test_boosters_lift_the_parts_they_touch() -> void:
@@ -3273,7 +3347,7 @@ func _shots_at(w: SimWorld, me: SimShip, at: Vector2, ticks: int) -> int:
 
 
 func test_fixed_guns_only_fire_inside_their_arc() -> void:
-	var d := {Vector2i(0, 0): "bridge", Vector2i(0, 1): "engine", Vector2i(0, 1) + Vector2i(1, 0): "reactor", Vector2i(-1, 0): "cannon"}
+	var d := {Vector2i(0, 0): "bridge", Vector2i(0, 1): "engine", Vector2i(1, 1): "tank", Vector2i(1, 0): "reactor", Vector2i(-1, 0): "cannon"}
 	var r := _still(d)
 	var w: SimWorld = r[0]
 	var me: SimShip = r[1]

@@ -146,13 +146,14 @@ static func copy(cells: Dictionary) -> Dictionary:
 
 
 ## The design every new captain starts with.
-## The holds flank the intake (scrap has to reach them); the engines feed off the
-## bridge's own reserve.
+## The holds flank the intake (scrap has to reach them); the tank between the engines
+## feeds both, and a thruster either side turns the ship.
 static func starter() -> Dictionary:
 	return from_array([
 		[-1, -1, "cargo"], [0, -1, "intake"], [1, -1, "cargo"],
-		[-1, 0, "cannon"], [0, 0, "bridge"], [1, 0, "cannon"],
-		[-1, 1, "engine"], [0, 1, "reactor"], [1, 1, "engine"],
+		[-2, 0, "rcs"], [-1, 0, "cannon"], [0, 0, "bridge"], [1, 0, "cannon"], [2, 0, "rcs"],
+		[-1, 1, "engine"], [0, 1, "tank"], [1, 1, "engine"],
+		[0, 2, "reactor"],
 	])
 
 
@@ -237,6 +238,8 @@ static func errors(cells: Dictionary, unlocks = null, limit_size := true, max_ce
 		out.append("Every part must connect to the bridge.")
 	if count(cells, "engine") == 0:
 		out.append("Needs at least one engine.")
+	elif fed_engines(cells).is_empty():
+		out.append("No engine has fuel: link a Fuel Tank to an engine (touching it, or through Conduits).")
 	for c in cells:
 		if cells[c] == "engine" and cells.has(c + Vector2i(0, 1)):
 			out.append("Engine exhaust blocked: leave the cell behind each engine empty.")
@@ -247,6 +250,23 @@ static func errors(cells: Dictionary, unlocks = null, limit_size := true, max_ce
 				out.append("%s is not unlocked." % Parts.display_name(cells[c]))
 				break
 	return out
+
+
+## Engines a Fuel Tank feeds (touching, or through tanks, engines and Conduits):
+## only these fire.
+static func fed_engines(cells: Dictionary) -> Dictionary:
+	var out := {}
+	var net := Adjacency.linked(cells, Adjacency.FUEL_NET, "tank")
+	for c in net:
+		if cells[c] == "engine":
+			out[c] = true
+	return out
+
+
+## How hard a thruster at `c` turns the ship: more the farther it sits from the
+## centre of mass `com` (grid units), from 0.6 right beside it up to double.
+static func lever(c: Vector2i, com: Vector2) -> float:
+	return clampf(0.6 + 0.4 * (Vector2(c) - com).length(), 0.6, 2.0)
 
 
 ## Engine cells whose exhaust is blocked (for the shipyard to highlight).
@@ -265,19 +285,28 @@ static func stats(cells: Dictionary) -> Dictionary:
 		"magnet": 0.0, "repair": 0.0, "engine_drain": 0.0, "upkeep": 0.0, "hp": 0.0,
 		"weapons": 0, "dps": 0.0, "cost": 0, "cells": cells.size(), "sensor": 0.0, "track": 0.0, "drones": 0,
 		"hold": 0, "intakes": 0, "strafe": 0.0, "fuel": 0.0, "burn": 0.0, "dry_thrust": 0.0,
-		"unlinked_holds": 0, "unlinked_tanks": 0, "hold_all": 0,
+		"unlinked_holds": 0, "unlinked_tanks": 0, "hold_all": 0, "thrust_all": 0.0, "unfed_engines": 0,
 		"arms": [], "unlinked_arms": 0, "haul": 0,
 	}
 	var mods := Adjacency.mods(cells)
 	s["mods"] = mods
 	var holds := Adjacency.holds_linked(cells)
 	var tanks := Adjacency.tanks_linked(cells)
+	var fed := fed_engines(cells)
+	var com := center_of_mass(cells)
 	for c in cells:
 		var d: Dictionary = Parts.get_def(cells[c])
 		var m: Dictionary = mods.get(c, {})
 		s.mass += float(d.get("mass", 1.0))
-		s.thrust += float(d.get("thrust", 0.0)) * (1.0 + float(m.get("thrust", 0.0)))
-		s.torque += float(d.get("torque", 0.0))
+		# An engine with no tank feeding it is dead weight to a captain (raiders, who
+		# don't count their fuel, fly on all of them: thrust_all).
+		var push := float(d.get("thrust", 0.0)) * (1.0 + float(m.get("thrust", 0.0)))
+		s.thrust_all += push
+		if cells[c] == "engine" and not fed.has(c):
+			s.unfed_engines += 1
+		else:
+			s.thrust += push
+		s.torque += float(d.get("torque", 0.0)) * (lever(c, com) if d.get("lever", false) else 1.0)
 		s.gen += float(d.get("gen", 0.0)) * (1.0 + float(m.get("gen", 0.0)))
 		s.cap += float(d.get("cap", 0.0)) * (1.0 + float(m.get("cap", 0.0)))
 		s.shield += float(d.get("shield", 0.0)) * (1.0 + float(m.get("shield", 0.0)))
@@ -303,7 +332,7 @@ static func stats(cells: Dictionary) -> Dictionary:
 			s.fuel += float(d.get("fuel", 0.0))
 		# Engines burn reaction mass; the bridge's jets are cold gas and run for ever.
 		if cells[c] == "engine":
-			s.burn += 1.0
+			s.burn += 1.0 if fed.has(c) else 0.0
 		else:
 			s.dry_thrust += float(d.get("thrust", 0.0))
 		s.strafe += float(d.get("strafe", 0.0))
@@ -333,6 +362,7 @@ static func stats(cells: Dictionary) -> Dictionary:
 			s.dps += float(w.get("damage", 0.0)) * mult / cd
 	s.top_speed = top_speed(s.thrust, s.mass)
 	s.turn = turn_rate(s.torque, s.mass)
+	s.top_speed_all = top_speed(s.thrust_all, s.mass)
 	return s
 
 

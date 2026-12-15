@@ -79,6 +79,8 @@ const CARGO_MASS := 0.06
 const SCRAP_BOUNCE := 0.45
 ## Sideways push from the bridge's own jets, as a share of the main thrust.
 const STRAFE_BASE := 0.12
+## Out of reaction mass, thrusters still puff this share of their sideways push (cold gas).
+const DRY_STRAFE := 0.25
 ## How quickly a captain's ship spins up (times its top turn rate, per second), and
 ## the spin below which it settles by itself with no gyro aboard.
 const SPIN_ACCEL := 2.5
@@ -702,11 +704,16 @@ func _control_player(p: int, inp) -> void:
 		var top := maxf(float(s.stats.get("top_speed", 200.0)), 50.0)
 		var err := mv.limit_length(1.0) * top - s.vel
 		var want := mv.normalized()
-		if err.length() > top * 0.1:
+		if err.length() > top * 0.3:
 			want = err.normalized()
-		s.face = want
-		var dot := s.f.dot(want)
-		s.thrust = clampf((dot - 0.2) / 0.6, 0.0, 1.0) * clampf(err.length() / (top * 0.1), 0.0, 1.0)
+			s.face = want
+			var dot := s.f.dot(want)
+			s.thrust = clampf((dot - 0.2) / 0.6, 0.0, 1.0) * clampf(err.length() / (top * 0.1), 0.0, 1.0)
+		else:
+			# Nearly there: keep the bow where the stick points and trim on the
+			# main engine and the reverse rather than swinging round.
+			s.face = want
+			s.thrust = clampf(err.dot(s.f) / (top * 0.1), -0.5, 1.0)
 		if not inp.has("strafe"):
 			# Thrusters trim what drift is left across the bow.
 			s.strafe = clampf(err.dot(VMath.right_of(s.f)) / (top * 0.15), -1.0, 1.0) * 0.6
@@ -866,21 +873,24 @@ func _step_ship(s: SimShip) -> void:
 	s.burning = power > 0.05
 	if not perks.is_empty() and s.kind == "player" and "thrusters" in perks:
 		mult *= SimPerks.THRUST
-	var main := float(st.thrust)
 	var captain := s.kind == "player"
+	# A captain's engines only fire with a tank feeding them; raiders don't count fuel.
+	var main := float(st.thrust) if captain else float(st.get("thrust_all", st.thrust))
 	if captain:
 		main *= PLAYER_ACCEL
 	var acc := _push(s, t, main, mult, mass)
 	if captain:
-		# In vacuum: no drag. Engines burn reaction mass for every m/s they add or
-		# take away; dry, only the bridge's cold-gas jets push (free, and weak).
+		# In vacuum: no drag. Engines and thrusters burn reaction mass for every m/s
+		# they add or take away; dry, only cold gas is left: the bridge's jets and a
+		# trickle from the thrusters (free, and weak). Turning never costs fuel.
 		var v0 := s.vel
 		var paid := float(st.get("burn", 0.0)) > 0.0
 		var cost := mass / EXHAUST * (BOOST_BURN if mult > 1.0 else 1.0)
-		if paid and s.fuel < acc.length() * DT * cost:
-			s.fuel = 0.0
+		if not paid or s.fuel < acc.length() * DT * cost:
+			if paid:
+				s.fuel = 0.0
 			paid = false
-			acc = _push(s, t, float(st.get("dry_thrust", 0.0)) * PLAYER_ACCEL, minf(mult, 1.0), mass)
+			acc = _push(s, t, float(st.get("dry_thrust", 0.0)) * PLAYER_ACCEL, minf(mult, 1.0), mass, DRY_STRAFE)
 		s.vel += acc * DT
 		var sp := s.vel.length()
 		if sp > MAX_SPEED and sp > v0.length():
@@ -896,9 +906,40 @@ func _step_ship(s: SimShip) -> void:
 
 ## The drive's push this tick (acceleration): main engines along the heading,
 ## manoeuvring jets (weak bridge jets unless the ship carries thrusters) sideways.
-func _push(s: SimShip, t: float, main: float, mult: float, mass: float) -> Vector2:
-	var side_force := main * STRAFE_BASE + float(s.stats.get("strafe", 0.0)) * (PLAYER_ACCEL if s.kind == "player" else 1.0)
+func _push(s: SimShip, t: float, main: float, mult: float, mass: float, jets := 1.0) -> Vector2:
+	var side_force := main * STRAFE_BASE + float(s.stats.get("strafe", 0.0)) * jets * (PLAYER_ACCEL if s.kind == "player" else 1.0)
 	return (s.f * t * main + VMath.right_of(s.f) * s.strafe * side_force) * mult * s.drive / mass
+
+
+## The pace (m/s) the fuel warning reckons a captain flies home at.
+const FUEL_HOME_PACE := 250.0
+
+
+## Roughly the Δv it takes to get home from here: kill the drift, then cross each
+## room on the way at a sensible pace (a gate takes the extra speed off for free)
+## and stop at the station.
+func dv_home(s: SimShip) -> float:
+	var hops := 0
+	if rooms_on:
+		hops = maxi(SimRooms.hops(self, SimRooms.room_of(s.pos), SimRooms.HOME), 0)
+	return s.vel.length() + FUEL_HOME_PACE * float(hops + 2)
+
+
+## How the reaction mass stands: 0 fine, 1 low (time to turn back), 2 bingo (less
+## than it takes to get home), 3 dry. Ships whose engines burn nothing read 0.
+func fuel_state(s: SimShip) -> int:
+	var cap := float(s.stats.get("fuel", 0.0))
+	if cap <= 0.0 or float(s.stats.get("burn", 0.0)) <= 0.0:
+		return 0
+	if s.fuel <= 0.0:
+		return 3
+	var left := dv_left(s)
+	var need := dv_home(s)
+	if left < need + 100.0:
+		return 2
+	if left < need * 1.6 or s.fuel < cap * FUEL_LOW:
+		return 1
+	return 0
 
 
 ## Reaction mass left as velocity change (m/s) at the ship's current mass.

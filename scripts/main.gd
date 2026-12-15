@@ -349,12 +349,22 @@ func _debug_args() -> void:
 			# Fixed guns turned at placement: a broadside pair, a bow railgun, a hovered arc.
 			var dd := {}
 			for e in [[0, 0, "bridge"], [0, -1, "hull"], [0, -2, "rail"], [-1, 0, "cannon"], [1, 0, "cannon"],
-					[-1, -1, "laser"], [1, -1, "laser"], [0, 1, "reactor"], [-1, 1, "battery"], [1, 1, "battery"],
-					[-1, 2, "engine"], [1, 2, "engine"], [0, 2, "missile"], [-2, 0, "flak"], [2, 0, "flak"]]:
+					[-1, -1, "laser"], [1, -1, "laser"], [0, 1, "reactor"], [-1, 1, "tank"], [1, 1, "tank"],
+					[-1, 2, "engine"], [1, 2, "engine"], [0, 2, "missile"], [-2, 0, "flak"], [2, 0, "flak"], [-2, 1, "rcs"], [2, 1, "rcs"]]:
 				dd[Vector2i(e[0], e[1])] = e[2]
 			world.unlocks = Parts.ORDER.duplicate()
 			shipyard.grid.set_design(dd, {Vector2i(-1, 0): 3, Vector2i(1, 0): 1, Vector2i(-2, 0): 3, Vector2i(2, 0): 1})
 			shipyard.grid.hover = Vector2i(1, 0)
+			shipyard.grid.changed.emit()
+		if "--yard-fuel" in args:
+			# A dry engine (no tank reaches it) and thrusters with and without leverage.
+			var df := {}
+			for e in [[0, 0, "bridge"], [0, -1, "intake"], [-1, 0, "cannon"], [1, 0, "cannon"], [0, 1, "reactor"],
+					[-1, 1, "engine"], [1, 1, "engine"], [-2, 1, "tank"], [-3, 0, "rcs"], [3, 0, "rcs"], [-2, 0, "hull"], [2, 0, "hull"]]:
+				df[Vector2i(e[0], e[1])] = e[2]
+			world.unlocks = Parts.ORDER.duplicate()
+			shipyard.grid.set_design(df)
+			shipyard.grid.hover = Vector2i(1, 1)
 			shipyard.grid.changed.emit()
 		if "--load-hulk" in args and not shipyard.hulk.is_empty():
 			shipyard._load_hulk.call_deferred()
@@ -584,6 +594,12 @@ func _process_body(_d: float) -> void:
 		for c in es.cells.keys():
 			if es.cells.has(c) and es.cells[c].id == "engine":
 				world._destroy_cell(es, c, -1)
+	if frames == 60 and net == null and world != null and world.player_ship(me) != null:
+		# --fuel=P: start the sortie with P% of a tank (to see the fuel alarms).
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--fuel="):
+				var fs := world.player_ship(me)
+				fs.fuel = float(fs.stats.get("fuel", 0.0)) * float(a.substr(7)) / 100.0
 	if frames == 30 and net == null and "--prize" in OS.get_cmdline_user_args() and world != null:
 		SimPerks.earn(world)
 		shipyard.refresh_prize()
@@ -833,7 +849,7 @@ const FC_GUNS := [
 	"AIRSTBTRIA",
 	"AFOMTRMOFA",
 	".PCTGTGCP.",
-	"..EHEHEHE.",
+	"..EfEfEfE.",
 ]
 const FC_SHIP := [
 	"...CCJCC...",
@@ -842,7 +858,7 @@ const FC_SHIP := [
 	"ACRSTBTSRCA",
 	"ACOOTRTOOCA",
 	"..CTGTGTC..",
-	"..EHEHEHE..",
+	"..EfEfEfE..",
 ]
 const FC_WARMUP := 300
 var fc_name := ""
@@ -1190,16 +1206,17 @@ var engines_ship := -1
 func _note_engines(ts: SimShip) -> void:
 	if ts == null:
 		return
-	var has := ShipDesign.count(ts.design(), "engine") > 0
+	var has := float(ts.stats.get("burn", 0.0)) > 0.0
 	if has:
 		engines_ship = ts.id
 	elif engines_ship == ts.id:
 		engines_ship = -1
-		hud.message("All engines gone! Limp home on the bridge's thrusters, or pause (%s) and abandon ship." % ("II" if touch.active else "Esc"), Color(1.0, 0.55, 0.4), 7.0)
+		var what := "Fuel line cut: no tank feeds your engines!" if ShipDesign.count(ts.design(), "engine") > 0 else "All engines gone!"
+		hud.message("%s Limp home on the bridge's jets, or pause (%s) and abandon ship." % [what, "II" if touch.active else "Esc"], Color(1.0, 0.55, 0.4), 7.0)
 		sfx.play("alarm", -8.0, 1.3, 2.0)
 
 
-## The fuel warning given for this ship: 0 none, 1 low, 2 dry.
+## The fuel warning given for this ship: 0 none, 1 low, 2 bingo, 3 dry (SimWorld.fuel_state).
 var fuel_note := 0
 var fuel_ship := -1
 
@@ -1210,21 +1227,24 @@ func _note_fuel(ts: SimShip) -> void:
 	if ts.id != fuel_ship:
 		fuel_ship = ts.id
 		fuel_note = 0
-	var cap := float(ts.stats.get("fuel", 0.0))
-	if cap <= 0.0:
+	var level := world.fuel_state(ts)
+	if level == 0:
+		# Topped up again (ice, or the station): warn afresh next time.
+		if ts.fuel > float(ts.stats.get("fuel", 0.0)) * (SimWorld.FUEL_LOW + 0.1):
+			fuel_note = 0
 		return
-	var level := 2 if ts.fuel <= 0.0 else (1 if ts.fuel < cap * SimWorld.FUEL_LOW else 0)
-	if level == 0 and ts.fuel > cap * (SimWorld.FUEL_LOW + 0.1):
-		fuel_note = 0
 	if level <= fuel_note:
 		return
 	fuel_note = level
-	if level == 1:
-		hud.message("Reaction mass low: you still have to stop at the other end. Head home, or scoop ice (pale blue rocks) through your intake.", Color(1.0, 0.75, 0.4), 6.0)
-		sfx.play("alarm", -14.0, 1.6, 2.0)
-	else:
-		hud.message("Out of reaction mass! You'll drift as you are; only the bridge's weak jets are left. Nudge toward home, or find ice.", Color(1.0, 0.5, 0.4), 7.0)
-		sfx.play("alarm", -8.0, 1.2, 2.0)
+	hud.fuel_alert(level)
+	match level:
+		1:
+			sfx.play("alarm", -12.0, 1.6, 2.0)
+		2:
+			sfx.play("alarm", -7.0, 1.3, 2.0)
+			sfx.play("denied", -10.0)
+		_:
+			sfx.play("alarm", -6.0, 1.1, 2.0)
 
 
 func _note_storm(ts: SimShip) -> void:
@@ -2072,8 +2092,8 @@ func _open_pause() -> void:
 	menu_open = true
 	menu.share_text = _daily_share()
 	var ms := world.player_ship(me)
-	# Stranded (no engines), or toothless in an arena wave where the clamps are locked.
-	menu.can_abandon = ms != null and (ShipDesign.count(ms.design(), "engine") == 0 \
+	# Stranded (no engine that can fire, or dry), or toothless in an arena wave where the clamps are locked.
+	menu.can_abandon = ms != null and (float(ms.stats.get("burn", 0.0)) <= 0.0 or ms.fuel <= 0.0 \
 		or (world.arena and SimArena.left(world) > 0 and int(ms.stats.get("weapons", 1)) == 0))
 	menu.show_pause(net != null, world.arena)
 

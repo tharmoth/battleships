@@ -684,7 +684,10 @@ func _show_part(id: String, at := Vector2i(999, 999)) -> void:
 		if not m.is_empty():
 			lines.append("[color=#88ff99]Here: %s[/color]" % Adjacency.describe(m))
 		if Adjacency.unlinked(grid.design).has(at):
-			lines.append("[color=#ff7766]Not linked: %s[/color]" % ("no Intake reaches this hold" if id == "cargo" else "no Engine reaches this tank"))
+			lines.append("[color=#ff7766]Not linked: %s[/color]" % {"cargo": "no Intake reaches this hold", "arm": "no Intake reaches this arm",
+				"engine": "no Fuel Tank feeds this engine: it won't fire"}.get(id, "no Engine reaches this tank"))
+		if d.get("lever", false):
+			lines.append("[color=#88ff99]Turning leverage here: ×%.1f[/color]" % ShipDesign.lever(at, ShipDesign.center_of_mass(grid.design)))
 		if d.has("boost"):
 			var n := 0
 			for k in Adjacency.N4:
@@ -787,6 +790,10 @@ func _refresh() -> void:
 		lines.append("[color=#ffd95a]• Your intake's front face is covered: scrap only goes in through the front, so leave the cell ahead of it empty.[/color]")
 	if errs.is_empty() and int(st.unlinked_holds) > 0:
 		lines.append("[color=#ffd95a]• %d cargo hold%s not linked to an Intake: scrap can't reach %s. Put them against the intake, against another linked hold, or run a Conduit.[/color]" % [st.unlinked_holds, "s" if int(st.unlinked_holds) > 1 else "", "them" if int(st.unlinked_holds) > 1 else "it"])
+	if errs.is_empty() and int(st.unfed_engines) > 0:
+		lines.append("[color=#ffd95a]• %d engine%s with no Fuel Tank feeding %s: dead weight. Put a tank against %s, or run a Conduit from one.[/color]" % [st.unfed_engines, "s" if int(st.unfed_engines) > 1 else "", "them" if int(st.unfed_engines) > 1 else "it", "them" if int(st.unfed_engines) > 1 else "it"])
+	if errs.is_empty() and ShipDesign.count(d, "rcs") == 0 and ShipDesign.count(d, "gyro") == 0:
+		lines.append("[color=#ffd95a]• No Thrusters: only the bridge's jets turn this ship. Put a pair out on the flanks.[/color]")
 	if errs.is_empty() and int(st.unlinked_tanks) > 0:
 		lines.append("[color=#ffd95a]• %d fuel tank%s not linked to an Engine: no use. Put them against an engine or another linked tank, or run a Conduit.[/color]" % [st.unlinked_tanks, "s" if int(st.unlinked_tanks) > 1 else ""])
 	if int(world.players[me].get("credit", 0)) > 0 and diff < 0:

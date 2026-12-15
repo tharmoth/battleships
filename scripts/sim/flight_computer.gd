@@ -42,10 +42,12 @@ static func accels(w: SimWorld, s: SimShip) -> Dictionary:
 	var st := s.stats
 	var mass := maxf(float(st.get("mass", 1.0)), 0.5) + float(s.scrap) * SimWorld.CARGO_MASS
 	var main := float(st.get("thrust", 0.0))
-	if float(st.get("burn", 0.0)) > 0.0 and s.fuel <= 0.0:
+	var jets := 1.0
+	if float(st.get("burn", 0.0)) <= 0.0 or s.fuel <= 0.0:
 		main = float(st.get("dry_thrust", 0.0))
+		jets = SimWorld.DRY_STRAFE
 	main *= SimWorld.PLAYER_ACCEL * s.drive
-	var side := (main * SimWorld.STRAFE_BASE + float(st.get("strafe", 0.0)) * SimWorld.PLAYER_ACCEL) * s.drive
+	var side := (main * SimWorld.STRAFE_BASE + float(st.get("strafe", 0.0)) * jets * SimWorld.PLAYER_ACCEL) * s.drive
 	return {"fwd": maxf(main / mass, 0.01), "rev": maxf(main * 0.5 / mass, 0.01), "side": maxf(side / mass, 0.01)}
 
 

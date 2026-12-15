@@ -6,7 +6,7 @@
 ##          holds or Conduits (the scrap has to get there); a Manipulator Arm only
 ##          feeds the intake when it is linked the same way.
 ##   fuel   a Fuel Tank only feeds the engines if it is linked to an Engine, through
-##          other tanks or Conduits. The bridge's own reserve always counts.
+##          other tanks or Conduits, and an Engine only fires if a tank feeds it.
 ## Boosters: a part with a "boost" block improves the parts touching it (4-neighbours)
 ##   that its "boosts" filter accepts. Bonuses from several boosters add up, to a cap.
 ## Synergies, no special part needed:
@@ -60,13 +60,17 @@ static func tanks_linked(cells: Dictionary) -> Dictionary:
 	return linked(cells, FUEL_NET, "engine")
 
 
-## Holds and tanks that are not linked, for the shipyard to flag.
+## Holds, tanks and engines that are not linked, for the shipyard to flag.
 static func unlinked(cells: Dictionary) -> Dictionary:
 	var out := {}
 	var holds := holds_linked(cells)
 	var tanks := tanks_linked(cells)
 	for c in cells:
 		if ((cells[c] == "cargo" or cells[c] == "arm") and not holds.has(c)) or (cells[c] == "tank" and not tanks.has(c)):
+			out[c] = true
+	var fed := ShipDesign.fed_engines(cells)
+	for c in cells:
+		if cells[c] == "engine" and not fed.has(c):
 			out[c] = true
 	return out
 

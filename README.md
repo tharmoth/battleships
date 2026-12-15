@@ -120,15 +120,28 @@ The title and pause menus also offer:
 9. **Vacuum and reaction mass.** Nothing slows you down: the ship keeps every m/s
    until you burn it off, and stopping costs exactly as much as getting going. The
    engines spend fuel for each m/s they add or take away, more for a heavier ship
-   (boost spends half as much again). The bridge holds 240 and each **Fuel Tank**
-   another 240; the HUD shows the **Δv** left (the speed change your fuel still buys
+   (boost spends half as much again). All of it lives in **Fuel Tanks** (240 each),
+   and an **Engine** only fires when a tank feeds it (see Adjacency). **Thrusters**
+   need no fuel line: they turn the ship for free and push it sideways on the same
+   fuel. The HUD shows the **Δv** left (the speed change your fuel still buys
    at your current mass), and the shipyard shows a design's Δv on a full tank. A
    ship's "cruise" speed is what the twin-stick controls and the autopilot fly at;
    with Classic controls you can keep burning up to the hull's limit of 900 m/s.
    Space is full of loose rocks, so going fast is a gamble. Run dry and you drift as
-   you are, with only the bridge's weak cold-gas jets to nudge you home. Launching fills the tanks, and one
+   you are, with only cold gas to nudge you home: the bridge's weak jets and a puff
+   from the thrusters (turning still works). Launching fills the tanks, and one
    rock field in four is pale blue **ice**: break it and scoop the chunks through
    your intake to refuel.
+
+   **Fuel alarms.** The game keeps a running sum of what it takes to get home from
+   where you are: kill your drift, cross each room on the way at a sensible pace (a
+   gate takes extra speed off for free) and stop at the station. When your Δv
+   gets within reach of that, an amber **LOW FUEL: TURN BACK** banner comes up. Below it, a red
+   **BINGO FUEL: NOT ENOUGH TO GET HOME** banner and a glow round the screen edge.
+   Dry, **OUT OF FUEL**. Each comes with an alarm. The banner shows big for a few
+   seconds whenever the level gets worse, then shrinks to a line under the ship
+   that shows what's left against what you need. Out of fuel, or with no engine
+   a tank can feed, the pause menu offers Abandon ship.
 10. **Rooms and warp gates.** Space is a lattice of bubble **rooms** adrift in the
    void. Home, the station's bubble, is in the middle. A room's glowing wall throws
    back anything that hits it: the only way on is a **warp gate**, a turning ring by
@@ -265,14 +278,20 @@ On your first campaign, a **Goal** panel walks you through these steps.
 connect to the bridge. Each engine needs an empty cell behind it for its exhaust. The
 grid holds 64 parts at first. Hull licenses, bought in the shipyard once your ship is
 near the limit, raise it to 80, 100 and then 124 parts (300, 650 and 1300 scrap).
-Ships turn more slowly as they get heavier, so gyros help.
+Ships turn more slowly as they get heavier. Thrusters do the turning (engines don't),
+and gyros add more and hold the ship steady.
 
 **Adjacency.** Where a part sits matters, not just that it's aboard:
 
-- **Linked holds and tanks.** A Cargo Hold only carries scrap if a line runs from it to
-  an Intake: touching it, or through other holds or Conduits. A Fuel Tank only feeds
-  the engines if it is linked to an Engine the same way. The shipyard draws the lines
-  (gold for cargo, blue for fuel) and rings anything left unlinked in amber.
+- **Linked holds, tanks and engines.** A Cargo Hold only carries scrap if a line runs from it to
+  an Intake: touching it, or through other holds or Conduits. Fuel runs the same way:
+  an Engine only fires if a Fuel Tank feeds it (touching it, or through other tanks,
+  engines or Conduits), and a tank no engine reaches is dead weight. A ship needs at
+  least one fed engine to launch. The shipyard draws the lines (gold for cargo, blue
+  for fuel) and rings anything left unlinked in amber, dry engines included.
+- **Thrusters want leverage.** A Thruster turns the ship harder the farther it sits
+  from the centre of mass (from ×0.6 right beside it up to ×2): put them out on the
+  flanks, or at the bow and stern. Hover one in the shipyard to see its leverage.
 - **Boosters** (Bulkhead, Rangefinder, Coolant Loop, Overcharger, Power Coupling, Fuel
   Injector) lift every matching part they touch, on all four sides. Bonuses from several
   boosters add up, to a cap (for example +75% damage, +60% range or rate of fire), so
@@ -312,11 +331,11 @@ side of the way it points, so you aim the ship to bring them to bear.
 
 | Part | What it does |
 |---|---|
-| Bridge | Your ship. Lose it and you die. It has weak thrusters, so a wreck can still limp home. |
+| Bridge | Your ship. Lose it and you die. It has weak cold-gas jets that need no fuel, so a wreck can still limp home (and turn, slowly). |
 | Hull, Armor | Structure. Armor cuts kinetic damage in half and blasts and lasers by a quarter. |
-| Engine | Thrust. |
+| Engine | The main drive: pushes along the bow, burning reaction mass. Only fires when a Fuel Tank feeds it. Doesn't turn the ship. |
 | Gyro | Faster turning, and it holds the ship steady: without one, a ship keeps spinning after you let go. |
-| Thrusters | A strong sideways push (Z / C) and a little extra turn. They don't stop a spin. |
+| Thrusters | Manoeuvring thrusters: they turn the ship (harder the farther from its centre they sit) and give a strong sideways push (Z / C). No fuel line needed: turning is free, sideways pushes draw on the ship's fuel. They don't stop a spin. The starter carries a pair. |
 | Reactor, Battery | Energy generation and storage. A reactor explodes when destroyed. |
 | Cannon | A rapid autocannon firing tracers at 1,500 m/s: tight and hard-hitting inside 650 m, wandering and weaker out to 1,150 m. Knocks down rockets and missiles. |
 | Flak, Laser | Flak fires a short-range spread (to 440 m, weaker at the edge); lasers hit instantly out to 850 m. |
@@ -327,7 +346,7 @@ side of the way it points, so you aim the ship to bring them to bear.
 | PDC | Shoots down incoming missiles on its own. |
 | Shield | A bubble that soaks damage while energy lasts. It stops railgun slugs dead. |
 | Intake | The only way scrap, cut parts and ice get aboard. Front face only: keep the cell ahead of it empty. Its mouth flares wider than the cell. Chunks that meet it faster than about 60 m/s relative (less for heavy ones) knock it; another 35 m/s on top and they dent it. |
-| Fuel Tank | 240 more reaction mass (more Δv), but only when linked to an Engine (touching it, or through other tanks or Conduits). Goes up when shot through. |
+| Fuel Tank | 240 reaction mass (Δv). Engines only fire when a tank feeds them, and a tank only counts when linked to an Engine (touching it, or through other tanks or Conduits). Goes up when shot through. |
 | Cargo Hold | Carries 30 scrap, but only when linked to an Intake (touching it, or through other holds or Conduits). Your hold is the sum of your linked holds. |
 | Conduit | Cheap pipework that carries both lines (cargo and fuel) across the ship, so holds and tanks needn't touch the intake or engines. |
 | Manipulator Arm | Reaches about 150 m for loose chunks, takes up their drift and swings them round the hull into the intake, one at a time. Only works linked to the intake like a hold. Rangefinders lengthen it, Coolant Loops speed it up. Also tows derelicts. |
@@ -457,6 +476,8 @@ Or open `project.godot` in the editor and press F5.
 - `--raid`: a raid on the station starts a second after launch.
 - `--prize`: put a Dreadnought prize on offer in the shipyard.
 - `--engines-off`: shoot off your engines a second after launch (to see Abandon ship).
+- `--fuel=P`: start the sortie with P% of a tank (to see the fuel alarms).
+- `--yard-mounts`: a broadside design in the shipyard with a gun's arc shown (add `--launch` to fly it).
 - `--pause`: open the pause menu about twenty seconds in (for screenshots).
 - `--autopilot`: engage the autopilot just after launch.
 - `--wingman`: with `--autostart`, a wingman is already hired (add `--launch` to fly with them).

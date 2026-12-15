@@ -68,7 +68,7 @@ static func on_launch(world: SimWorld, p: int, lead: SimShip) -> void:
 	s.tier = 3.0
 	# A tuned drive: always a little faster than the captain they fly with.
 	var mine := float(lead.stats.get("top_speed", 400.0))
-	var theirs := maxf(float(s.stats.get("top_speed", 400.0)), 1.0)
+	var theirs := maxf(float(s.stats.get("top_speed_all", s.stats.get("top_speed", 400.0))), 1.0)
 	s.drive = maxf(1.0, mine * 1.15 / theirs)
 	s.vel = lead.vel
 	s.name = NAMES[world.rng.range_i(0, NAMES.size() - 1)]

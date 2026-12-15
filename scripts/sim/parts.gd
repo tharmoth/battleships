@@ -10,6 +10,7 @@
 ##   thrust    forward force (engines)
 ##   strafe    sideways force (manoeuvring thrusters)
 ##   torque    turning force
+##   lever     torque grows with the part's distance from the centre of mass (thrusters)
 ##   drain     energy per second while thrusting (engines) or working (repair, shield regen)
 ##   weapon    a weapon block (see WEAPON fields below)
 ##   shield    shield capacity added to the ship's bubble
@@ -17,7 +18,7 @@
 ##   arm       a manipulator arm: grabs nearby chunks and feeds the intake (see SimWorld)
 ##   haul      haul drones the part sends out to push chunks to the intake
 ##   hold      scrap the part can carry (cargo holds)
-##   fuel      reaction mass the part holds (seconds of one engine at full burn)
+##   fuel      reaction mass the part holds (engines only fire when a tank feeds them)
 ##   repair    hit points repaired per second to nearby parts
 ##   armor     kinetic damage is multiplied by (1 - armor), lasers and blasts by (1 - armor/2)
 ##   explode   [radius, damage] when destroyed
@@ -44,9 +45,9 @@ const CELL := 24.0
 
 const DEFS := {
 	"bridge": {
-		"name": "Bridge", "cost": 0, "mass": 3.0, "hp": 100, "armor": 0.4, "gen": 4.0, "cap": 30.0, "torque": 6.0, "thrust": 900.0, "fuel": 240.0,
+		"name": "Bridge", "cost": 0, "mass": 3.0, "hp": 100, "armor": 0.4, "gen": 4.0, "cap": 30.0, "torque": 3.0, "thrust": 900.0,
 		"color": Color(0.35, 0.85, 1.0), "start": true,
-		"desc": "Command, light armour and weak thrusters to limp home on. Exactly one per ship. Lose it and the ship is lost: bury it deep.",
+		"desc": "Command, light armour and weak cold-gas jets to limp home on (they need no fuel). Exactly one per ship. Lose it and the ship is lost: bury it deep.",
 	},
 	"hull": {
 		"name": "Hull", "cost": 5, "mass": 1.2, "hp": 22,
@@ -59,9 +60,9 @@ const DEFS := {
 		"desc": "Heavy plating. Halves cannon and flak damage; lasers and blasts cut through better.",
 	},
 	"engine": {
-		"name": "Engine", "cost": 14, "mass": 2.0, "hp": 18, "thrust": 5200.0, "torque": 2.0, "drain": 1.2,
+		"name": "Engine", "cost": 14, "mass": 2.0, "hp": 18, "thrust": 5200.0, "drain": 1.2,
 		"color": Color(1.0, 0.55, 0.2), "start": true,
-		"desc": "Thrust. Speed is total thrust divided by total mass.",
+		"desc": "Main drive: pushes along the bow. Only fires when a Fuel Tank feeds it (touching it, or through other tanks, engines or Conduits). It doesn't turn the ship: thrusters do.",
 	},
 	"gyro": {
 		"name": "Gyro", "cost": 10, "mass": 1.0, "hp": 14, "torque": 9.0,
@@ -69,9 +70,9 @@ const DEFS := {
 		"desc": "Turns the ship faster, and holds it steady: without one, a ship keeps spinning after you let go of the turn.",
 	},
 	"rcs": {
-		"name": "Thrusters", "cost": 12, "mass": 0.8, "hp": 10, "torque": 4.0, "strafe": 1800.0,
+		"name": "Thrusters", "cost": 12, "mass": 0.8, "hp": 10, "torque": 3.0, "lever": true, "strafe": 1800.0,
 		"color": Color(0.75, 0.85, 1.0), "start": true,
-		"desc": "Manoeuvring thrusters: a strong sideways push (Z / C) and a little extra turn. They don't stop a spin; a gyro does.",
+		"desc": "Manoeuvring thrusters: they turn the ship, harder the farther from its middle they sit, and push it sideways (Z / C). No fuel line needed: turning is free, and sideways pushes draw on the ship's reaction mass. They don't stop a spin; a gyro does.",
 	},
 	"reactor": {
 		"name": "Reactor", "cost": 24, "mass": 3.0, "hp": 30, "gen": 9.0, "explode": [50.0, 16.0],
@@ -201,7 +202,7 @@ const DEFS := {
 	"tank": {
 		"name": "Fuel Tank", "cost": 6, "mass": 1.5, "hp": 16, "fuel": 240.0, "explode": [60.0, 22.0],
 		"color": Color(0.55, 0.8, 0.75), "start": true,
-		"desc": "More reaction mass: more Δv, if it is linked to an Engine (touching it, or through other tanks or Conduits). Engines spend it for every m/s they add or take away, and a heavy ship spends more. Shot through, it goes up.",
+		"desc": "Reaction mass: Δv. Engines only fire when a tank feeds them, and a tank only counts when it is linked to an Engine (touching it, or through other tanks or Conduits). Engines spend it for every m/s they add or take away, and a heavy ship spends more. Shot through, it goes up.",
 	},
 	"conduit": {
 		"name": "Conduit", "cost": 3, "mass": 0.4, "hp": 8,
