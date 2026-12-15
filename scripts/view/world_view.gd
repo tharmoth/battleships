@@ -21,6 +21,8 @@ var flashes: Dictionary = {}
 var aim_world := Vector2.ZERO
 ## What the flight computer is doing, for its markers (set by the game each frame).
 var helm := {}
+## A right-drag in progress (main.gd): {moved, from, vec, target, aim, radius}.
+var drag := {}
 var font: Font
 
 
@@ -297,6 +299,7 @@ func _draw_world() -> void:
 	_draw_catch_marks(vis)
 	_draw_arms(vis)
 	_draw_helm()
+	_draw_drag()
 	for s in world.ships:
 		if vis.grow(s.radius).has_point(s.pos) and not skip.has("ships"):
 			ShipArt.draw_ship(self, s, t, 0.0 if skip.has("flash") else flashes.get(s.id, 0.0))
@@ -743,6 +746,13 @@ func _draw_helm() -> void:
 			draw_string(font, at + Vector2(k + 3.0, fs * 0.35), "%d" % int(sp), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 	if not on:
 		return
+	var heading: Vector2 = helm.get("heading", Vector2.ZERO)
+	if heading != Vector2.ZERO:
+		# The heading it holds: a chevron outside the ring.
+		var k := 9.0 / sqrt(maxf(z, 0.2))
+		var hp := mine.pos + heading * (R + k * 0.6)
+		var sd := VMath.right_of(heading)
+		draw_polyline(PackedVector2Array([hp - heading * k + sd * k, hp, hp - heading * k - sd * k]), Color(0.55, 1.0, 0.75, 0.9), w * 1.6)
 	var want: Vector2 = helm.get("want", Vector2.ZERO)
 	if want.length() > 4.0:
 		var at := mine.pos + want.normalized() * R
@@ -751,6 +761,9 @@ func _draw_helm() -> void:
 		for i in 9:
 			pts.append(at + Vector2.from_angle(TAU * (i + 0.5) / 8.0) * k)
 		draw_polyline(pts, Color(1.0, 0.75, 0.35, 0.9), w * 1.3)
+		if helm.has("set") and ((helm.set as Vector2) - rel).length() > 5.0:
+			var fs := int(clampf(11.0 / z, 9.0, 30.0))
+			draw_string(font, at + Vector2(k + 3.0, -fs * 0.4), "%d" % int((helm.set as Vector2).length()), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.75, 0.35, 0.9))
 	if not helm.has("pos"):
 		return
 	var tp: Vector2 = helm.pos
@@ -765,6 +778,44 @@ func _draw_helm() -> void:
 		# The line the chunk comes in on, from the mouth.
 		var m: Array = FlightComputer.mouth(mine, tp)
 		draw_dashed_line(m[0], tp, Color(col, 0.35), w, 8.0 / z)
+
+
+## The right-drag in progress: before it moves, a line to where a click would point
+## the ship; once dragging, the velocity it will set, as an arrow one second of
+## flight long from the ship (against the thing it started on, which is ringed).
+func _draw_drag() -> void:
+	if drag.is_empty():
+		return
+	var mine := world.player_ship(me)
+	if mine == null:
+		return
+	var z := camera.zoom.x if camera != null else 1.0
+	var w := 1.5 / z
+	var fs := int(clampf(12.0 / z, 9.0, 32.0))
+	if not drag.get("moved", false):
+		var aim: Vector2 = drag.aim
+		var d := aim - mine.pos
+		if d.length() > 1.0:
+			draw_dashed_line(mine.pos + d.normalized() * mine.radius, aim, Color(0.55, 1.0, 0.75, 0.45), w, 10.0 / z)
+		return
+	var from := mine.pos
+	var vec: Vector2 = drag.vec
+	var col := Color(1.0, 0.75, 0.35, 0.95)
+	if drag.get("target", false):
+		# What the velocity is set against.
+		var tp: Vector2 = drag.from
+		draw_arc(tp, float(drag.radius) + 12.0 / sqrt(maxf(z, 0.2)), 0.0, TAU, 32, Color(col, 0.6), w)
+		draw_dashed_line(tp, from, Color(col, 0.25), w, 8.0 / z)
+	if vec == Vector2.ZERO:
+		draw_string(font, from + Vector2(14.0 / z, -10.0 / z), "MATCH" if drag.get("target", false) else "STOP", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+		return
+	var tip := from + vec
+	var dir := vec.normalized()
+	var k := 12.0 / sqrt(maxf(z, 0.2))
+	draw_line(from, tip, col, w * 1.4)
+	draw_line(tip, tip - dir * k + VMath.right_of(dir) * k * 0.55, col, w * 1.4)
+	draw_line(tip, tip - dir * k - VMath.right_of(dir) * k * 0.55, col, w * 1.4)
+	draw_string(font, tip + Vector2(8.0 / z, -8.0 / z), "%d m/s%s" % [int(vec.length()), " rel" if drag.get("target", false) else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 
 ## Colour for how a chunk would meet an intake: green goes in clean, amber a knock,

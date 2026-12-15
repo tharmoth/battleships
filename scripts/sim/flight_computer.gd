@@ -69,18 +69,44 @@ static func translate(w: SimWorld, s: SimShip, want: Vector2, face: Vector2) -> 
 ## Bring the ship to rest against `ref_vel` (still space, unless given a target's
 ## drift). Fast, it flips round and burns; slow, it trims on its jets without turning.
 static func stop(w: SimWorld, s: SimShip, ref_vel := Vector2.ZERO) -> Dictionary:
-	var rel := s.vel - ref_vel
-	var sp := rel.length()
+	return hold(w, s, ref_vel)
+
+
+## Fly at `want` and hold it. Far off it, the ship turns to burn on its main engine
+## (its jets taking off the drift across the bow on the way round); near it, it
+## trims on the jets and the reverse, facing `heading` (or wherever it faces now).
+static func hold(w: SimWorld, s: SimShip, want: Vector2, heading := Vector2.ZERO) -> Dictionary:
+	var err := want - s.vel
+	var sp := err.length()
 	if sp > FLIP_SPEED:
-		var back := -rel / sp
-		var inp := {"face": back, "strafe": 0.0, "thrust": 0.0}
+		var dir := err / sp
+		var inp := {"face": dir, "strafe": 0.0, "thrust": 0.0}
 		var a := accels(w, s)
-		if s.f.dot(back) > 0.92:
+		if s.f.dot(dir) > 0.92:
 			inp.thrust = clampf(sp / (a.fwd * TAU), 0.0, 1.0)
-		# Jets take off what drift lies across the bow on the way round.
-		inp.strafe = clampf(-rel.dot(VMath.right_of(s.f)) / (a.side * TAU), -1.0, 1.0)
+		inp.strafe = clampf(err.dot(VMath.right_of(s.f)) / (a.side * TAU), -1.0, 1.0)
 		return inp
-	return translate(w, s, ref_vel, Vector2.ZERO)
+	return translate(w, s, want, heading)
+
+
+## A velocity against a target (`rel`), eased off so that it never closes on the
+## target faster than the ship can brake: it stops a standoff short of a rock or a
+## ship, and meets a chunk at a gentle speed. What it does across the line is kept.
+static func keep_clear(w: SimWorld, s: SimShip, t: Dictionary, rel: Vector2) -> Vector2:
+	var to: Vector2 = t.pos - s.pos
+	var d := to.length()
+	if d < 0.01:
+		return rel
+	var line := to / d
+	var closing := rel.dot(line)
+	if closing <= 0.0:
+		return rel
+	var chunk: SimPickup = t.get("chunk", null)
+	var stop_at := s.radius if chunk != null else float(t.radius) + s.radius + STANDOFF * 0.5
+	var arrive := SimWorld.catch_speed(chunk) * MEET if chunk != null else 0.0
+	var a := accels(w, s)
+	var most := sqrt(arrive * arrive + 2.0 * a.rev * BRAKE_SHARE * maxf(d - stop_at, 0.0))
+	return rel - line * maxf(closing - most, 0.0)
 
 
 ## Where a captain catches things: the open intake mouth nearest to `toward`, as
@@ -235,7 +261,7 @@ static func clear_path(w: SimWorld, s: SimShip, want: Vector2, ignore := -1) -> 
 ## The thing a lock would take near a point: the nearest chunk (scrap, ice or a cut
 ## part), else a rock, else a wreck, within `reach` of `at`.
 ## Returns [kind, id] or empty.
-static func pick(w: SimWorld, at: Vector2, reach: float, me: SimShip = null) -> Array:
+static func pick(w: SimWorld, at: Vector2, reach: float, me: SimShip = null, any_ship := false) -> Array:
 	var best: Array = []
 	var bd := reach * reach
 	for p in w.pickups:
@@ -255,7 +281,7 @@ static func pick(w: SimWorld, at: Vector2, reach: float, me: SimShip = null) -> 
 	if not best.is_empty():
 		return best
 	for sh in w.ships:
-		if sh.alive and sh != me and sh.kind == "wreck":
+		if sh.alive and sh != me and (sh.kind == "wreck" or any_ship):
 			var d := maxf((sh.pos - at).length() - sh.radius, 0.0)
 			if d * d < bd:
 				bd = d * d

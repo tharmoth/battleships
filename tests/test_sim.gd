@@ -3245,6 +3245,49 @@ func test_the_flight_computer_holds_a_lock_and_stops_a_ship() -> void:
 	check(me.vel.length() < 3.0, "at rest (%.1f m/s)" % me.vel.length())
 
 
+func test_the_flight_computer_holds_a_set_velocity_and_heading() -> void:
+	var r := _still(ShipDesign.starter())
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	# Against still space: off to the side, facing up the screen once it is there.
+	var want := Vector2(150, 40)
+	var up := Vector2(0, -1)
+	for i in 60 * 10:
+		w.step([FlightComputer.hold(w, me, want, up)])
+	check((me.vel - want).length() < 4.0, "at the velocity it was set (%.1f off)" % (me.vel - want).length())
+	check(me.f.dot(up) > 0.97, "facing the heading it was given (%.2f)" % me.f.dot(up))
+	# Against a drifting chunk, set to fly past it: the same relative velocity.
+	var p := _chunk(w, me.pos + Vector2(0, -900), Vector2(-30, 20), 5)
+	var rel := Vector2(0, 60)
+	for i in 60 * 8:
+		w.step([FlightComputer.hold(w, me, p.vel + rel)])
+	check(((me.vel - p.vel) - rel).length() < 4.0, "holding the velocity against the chunk (%.1f off)" % ((me.vel - p.vel) - rel).length())
+
+
+func test_a_set_velocity_into_a_rock_stops_short_of_it() -> void:
+	var r := _still(ShipDesign.starter())
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	var rat := me.pos + Vector2(0, -700)
+	var rk := w._add_rock(rat, 50.0, 1, Vector2i(int(floor(rat.x / SimWorld.SECTOR)), int(floor(rat.y / SimWorld.SECTOR))), 0.0)
+	var hp0 := 0.0
+	for c in me.cells:
+		hp0 += float(me.cells[c].hp)
+	var hit := false
+	for i in 60 * 14:
+		var t := FlightComputer.target_state(w, "rock", rk.id)
+		w.step([FlightComputer.hold(w, me, FlightComputer.keep_clear(w, me, t, Vector2(0, -200)))])
+		for e in w.events:
+			if e.t == "hit" and int(e.get("ship", -1)) == me.id:
+				hit = true
+	var hp1 := 0.0
+	for c in me.cells:
+		hp1 += float(me.cells[c].hp)
+	check(not hit and hp1 >= hp0, "no ramming")
+	check(me.vel.length() < 8.0, "it comes to a stop (%.1f m/s)" % me.vel.length())
+	check((rk.pos - me.pos).length() < rk.radius + me.radius + 120.0, "close by the rock (%.0f)" % (rk.pos - me.pos).length())
+
+
 func test_the_flight_computer_steers_round_a_rock() -> void:
 	var r := _still(ShipDesign.starter())
 	var w: SimWorld = r[0]

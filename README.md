@@ -33,10 +33,12 @@ downloadable artifact (see [Web build](#web-build)), or run it from source with 
 | Star map (click it to set a waypoint) | Tab | Back |
 | Ping a spot for your crew (co-op) | Q (at the mouse) | Right stick click (ahead) |
 | Cut a tow line loose | T | Y |
-| Cutting torch on a hulk (hold) | F or right mouse button | RB |
+| Cutting torch on a hulk (hold) | F | RB |
 | Autopilot: to your waypoint, or home to dock (move to take over) | H | X |
 | Flight computer: lock the chunk, rock or wreck under the mouse (again to let go). Locked, W closes in (a chunk goes into the intake at a safe speed, then the lock moves to the next), S backs off, A/D circle | R or middle mouse button | LB (nearest chunk) |
 | Flight computer: stop and hold still (move to take over) | X | B |
+| Flight computer: point the ship that way and hold the heading (turn to take over) | Right click | |
+| Flight computer: set a velocity and hold it (the arrow is one second of flight; a tiny drag stops). Start the drag on a chunk, rock or ship to set it against that thing: it keeps pace, and never closes faster than it can brake | Right-drag | |
 | Zoom | Mouse wheel | |
 | Mute | F2 | |
 | Hide the HUD (photo mode) | F9 | |
@@ -105,7 +107,7 @@ The title and pause menus also offer:
    the difference between the new design and the old one. Removing parts refunds them.
 7. Cyan **?** pickups are blueprints. Each one unlocks a new part type.
 8. **Salvage.** A bandit that dies leaves a **hulk**: its biggest sound piece, drifting.
-   Hold **F** (right mouse button, RB on a gamepad, TORCH on touch) to cut the part
+   Hold **F** (RB on a gamepad, TORCH on touch) to cut the part
    nearest your aim free with the torch. The torch only bites while the two ships
    hold still against each other (it says "slipping" when they don't), and a part
    takes a few seconds. A loose part drifts like scrap: catch it in the intake (it

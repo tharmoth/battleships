@@ -532,6 +532,8 @@ func _process_body(_d: float) -> void:
 		# Lock the nearest chunk and close in on it, as if W were held.
 		_helm_lock(Vector2.INF)
 		helm_debug_close = 1.0
+	if net == null and frames >= 75 and frames <= 95 and world.player_ship(me) != null:
+		_debug_rdrag()
 	if frames == 60 and net == null and "--hulk" in OS.get_cmdline_user_args() and world.player_ship(me) != null:
 		# A raider dies right ahead, drifting with us: hold the torch on what's left.
 		var hs := world.player_ship(me)
@@ -1079,9 +1081,6 @@ func _setup_input() -> void:
 	var xb := InputEventJoypadButton.new()
 	xb.button_index = JOY_BUTTON_X
 	InputMap.action_add_event("autopilot", xb)
-	var rmb := InputEventMouseButton.new()
-	rmb.button_index = MOUSE_BUTTON_RIGHT
-	InputMap.action_add_event("salvage", rmb)
 	var rb := InputEventJoypadButton.new()
 	rb.button_index = JOY_BUTTON_RIGHT_SHOULDER
 	InputMap.action_add_event("salvage", rb)
@@ -1359,6 +1358,20 @@ var helm_hold := -1.0
 var helm_info := {}
 ## --lock: close in as if W were held (for screenshots).
 var helm_debug_close := 0.0
+## The mouse helm (right button): a click points the ship ("point", or the heading
+## any other mode keeps), a drag sets a velocity to hold ("vel"): against still
+## space, or against the thing the drag started on.
+var helm_face := Vector2.ZERO
+var helm_rel := Vector2.ZERO
+## The target's drift last frame, so a hold outlives the target.
+var helm_ref := Vector2.ZERO
+## A right-button press in progress: {press (the mouse against the camera), kind, id, moved}.
+var drag := {}
+## How far (screen px) the mouse must move before a click becomes a drag.
+const DRAG_START := 10.0
+## The fastest velocity a drag sets (m/s), and how slow counts as matching.
+const DRAG_MAX := 600.0
+const DRAG_SNAP := 6.0
 
 
 func _helm_stop(note := "Stopping. Move to take the helm.") -> void:
@@ -1368,6 +1381,7 @@ func _helm_stop(note := "Stopping. Move to take the helm.") -> void:
 	helm_kind = ""
 	helm_id = -1
 	helm_info = {}
+	helm_face = Vector2.ZERO
 	hud.message(note, UiTheme.ACCENT, 3.0)
 	sfx.play("blueprint", -16.0, 1.8)
 
@@ -1399,6 +1413,7 @@ func _helm_lock(at: Vector2) -> void:
 	helm_kind = got[0]
 	helm_id = int(got[1])
 	helm_hold = -1.0
+	helm_face = Vector2.ZERO
 	var what := "chunk" if helm_kind == "pickup" else helm_kind
 	hud.message("Locked on the %s: matching its drift. W closes in, S backs off, A/D circle; %s lets go." % [what, "LB" if pad_mode else "R"], UiTheme.ACCENT, 4.0)
 	sfx.play("blueprint", -14.0, 2.0)
@@ -1411,19 +1426,219 @@ func _helm_release(note: String) -> void:
 	helm_kind = ""
 	helm_id = -1
 	helm_info = {}
+	helm_face = Vector2.ZERO
+	helm_rel = Vector2.ZERO
 	hud.autopilot = ""
 	if note != "":
 		hud.message(note, UiTheme.MUTED, 3.0)
 
 
+var _rdrag_from := Vector2.ZERO
+
+
+## --rdrag=x0,y0,x1,y1[,hold] (or rock,dx,dy[,hold]): a right-button drag across the screen, made of real
+## input events (frames 75 to 92; with hold, the button stays down for a screenshot).
+func _debug_rdrag() -> void:
+	var arg := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--rdrag="):
+			arg = a.substr(8)
+	if arg == "":
+		return
+	var n := arg.split(",")
+	if n[0] == "rock":
+		# rock,dx,dy[,hold]: from the nearest rock, wherever it shows on screen.
+		if frames == 75:
+			var s := world.player_ship(me)
+			var best := Vector2.ZERO
+			var bd := INF
+			for rk in world.rocks_near(s.pos, 900.0):
+				if (rk.pos - s.pos).length() < bd:
+					bd = (rk.pos - s.pos).length()
+					best = rk.pos
+			_rdrag_from = view.get_canvas_transform() * best
+		n = PackedStringArray([str(_rdrag_from.x), str(_rdrag_from.y), str(_rdrag_from.x + float(n[1])), str(_rdrag_from.y + float(n[2]))] + (["hold"] if n.size() > 3 else []))
+	var p0 := Vector2(float(n[0]), float(n[1]))
+	var p1 := Vector2(float(n[2]), float(n[3]))
+	var at := p0.lerp(p1, clampf((frames - 76) / 12.0, 0.0, 1.0))
+	get_viewport().warp_mouse(at)
+	var e: InputEvent
+	if frames == 75 or (frames == 92 and not (n.size() > 4 and n[4] == "hold")):
+		var b := InputEventMouseButton.new()
+		b.button_index = MOUSE_BUTTON_RIGHT
+		b.pressed = frames == 75
+		b.position = at
+		b.global_position = at
+		e = b
+	else:
+		var m := InputEventMouseMotion.new()
+		m.position = at
+		m.global_position = at
+		e = m
+	Input.parse_input_event(e)
+
+
+## Point the ship (right click): it turns to `dir` and holds it there. A lock
+## becomes station-keeping on its target, facing the new way.
+func _helm_point(dir: Vector2) -> void:
+	if autopilot:
+		_stop_autopilot("")
+	helm_face = dir
+	if helm_mode == "lock":
+		helm_mode = "vel"
+		helm_rel = Vector2.ZERO
+	elif helm_mode == "" or helm_mode == "stop":
+		if helm_mode == "stop":
+			helm_mode = "vel"
+			helm_rel = Vector2.ZERO
+		else:
+			helm_mode = "point"
+	sfx.play("blueprint", -20.0, 2.4)
+
+
+## Hold a velocity (right-drag): `rel` against the thing (kind, id), or against
+## still space when kind is "".
+func _helm_velocity(kind: String, id: int, rel: Vector2) -> void:
+	if autopilot:
+		_stop_autopilot("")
+	if helm_mode == "lock" or helm_mode == "stop":
+		helm_face = Vector2.ZERO
+	helm_mode = "vel"
+	helm_kind = kind
+	helm_id = id
+	helm_rel = rel
+	helm_hold = -1.0
+	var against := ""
+	if kind != "":
+		against = " against the %s" % _helm_what(FlightComputer.target_state(world, kind, id), kind).to_lower()
+	var how := ("matching its drift" if rel == Vector2.ZERO else "%d m/s%s" % [int(rel.length()), against]) if kind != "" else ("coming to rest" if rel == Vector2.ZERO else "%d m/s" % int(rel.length()))
+	hud.message("Velocity set: %s. Move to take the helm." % how, UiTheme.ACCENT, 3.0)
+	sfx.play("blueprint", -15.0, 2.0)
+
+
+func _helm_what(t: Dictionary, kind: String) -> String:
+	if t.has("chunk"):
+		var p: SimPickup = t.chunk
+		return "ICE" if p.kind == "ice" else ("PART" if p.kind == "part" else "CHUNK")
+	if kind == "ship":
+		var sh := world.get_ship(int(helm_id))
+		return "WRECK" if sh != null and sh.kind == "wreck" else "SHIP"
+	return "CHUNK" if kind == "pickup" else kind.to_upper()
+
+
+func _cam_center() -> Vector2:
+	return view.camera.get_screen_center_position() if view.camera != null else Vector2.ZERO
+
+
+## The velocity the drag in progress sets: the mouse's travel on screen, in metres
+## (an arrow as long as one second of flight at that speed).
+func _drag_vec() -> Vector2:
+	var v: Vector2 = (view.get_global_mouse_position() - _cam_center()) - (drag.press as Vector2)
+	v = v.limit_length(DRAG_MAX)
+	return Vector2.ZERO if v.length() < DRAG_SNAP else v
+
+
+func _drag_begin() -> void:
+	var s := world.player_ship(me)
+	if s == null:
+		return
+	var at := view.get_global_mouse_position()
+	var got: Array = FlightComputer.pick(world, at, 36.0 / maxf(view.zoom_target, 0.1), s, true)
+	drag = {"press": at - _cam_center(), "kind": got[0] if not got.is_empty() else "", "id": int(got[1]) if not got.is_empty() else -1, "moved": false}
+
+
+func _drag_track() -> void:
+	if drag.is_empty():
+		view.drag = {}
+		return
+	var s := world.player_ship(me)
+	if s == null or world.players[me].state != "flying":
+		drag = {}
+		view.drag = {}
+		return
+	var z: float = view.camera.zoom.x if view.camera != null else 1.0
+	var raw: Vector2 = (view.get_global_mouse_position() - _cam_center()) - (drag.press as Vector2)
+	if raw.length() * z > DRAG_START:
+		drag.moved = true
+	var t := FlightComputer.target_state(world, drag.kind, drag.id) if drag.kind != "" else {}
+	var origin: Vector2 = t.pos if not t.is_empty() else s.pos
+	view.drag = {"moved": drag.moved, "from": origin, "vec": _drag_vec(), "target": not t.is_empty(), "aim": view.get_global_mouse_position(),
+			"radius": float(t.get("radius", 0.0))}
+
+
+func _drag_end() -> void:
+	_drag_track()
+	var s := world.player_ship(me)
+	if s == null or drag.is_empty():
+		drag = {}
+		return
+	if not drag.moved:
+		var dir := view.get_global_mouse_position() - s.pos
+		if dir.length() > 1.0:
+			_helm_point(dir.normalized())
+	else:
+		var vec := _drag_vec()
+		var kind: String = drag.kind
+		var id: int = drag.id
+		if kind != "" and FlightComputer.target_state(world, kind, id).is_empty():
+			kind = ""
+		_helm_velocity(kind, id if kind != "" else -1, vec)
+	drag = {}
+	view.drag = {}
+
+
 ## Replaces the movement part of this frame's input while the flight computer flies.
 func _helm(inp: Dictionary) -> void:
 	view.helm = {}
+	_drag_track()
 	if helm_mode == "":
 		return
 	var s := world.player_ship(me)
 	if s == null:
 		_helm_release("")
+		return
+	var mv_in: Vector2 = inp.get("move", Vector2.ZERO)
+	var turning := mv_in.length() > 0.25 or absf(float(inp.get("turn", 0.0))) > 0.25
+	if helm_mode == "point":
+		# W/S and the jets still fly; turning takes the helm back.
+		if turning:
+			_helm_release("You have the helm.")
+			return
+		inp.erase("turn")
+		inp["face"] = helm_face
+		hud.autopilot = "HEADING SET  ·  turn to take the helm  ·  right-drag sets a velocity"
+		view.helm = {"heading": helm_face}
+		return
+	if helm_mode == "vel":
+		if turning or absf(float(inp.get("thrust", 0.0))) > 0.25 or inp.has("strafe"):
+			_helm_release("You have the helm.")
+			return
+		var ref := Vector2.ZERO
+		var t := {}
+		if helm_kind != "":
+			t = FlightComputer.target_state(world, helm_kind, helm_id)
+			if t.is_empty():
+				# Gone: fly on as it was set, against still space now.
+				helm_rel += helm_ref
+				helm_kind = ""
+				helm_id = -1
+				hud.message("Target gone: holding the same velocity.", UiTheme.MUTED, 3.0)
+			else:
+				ref = t.vel
+				helm_ref = ref
+		var rel := helm_rel
+		if not t.is_empty():
+			rel = FlightComputer.keep_clear(world, s, t, rel)
+		if rel.length() > 20.0:
+			rel = FlightComputer.clear_path(world, s, rel, t.get("rock_id", -1))
+		_helm_apply(inp, FlightComputer.hold(world, s, ref + rel, helm_face))
+		var now := s.vel - ref
+		var against := "  ·  against the %s" % _helm_what(t, helm_kind) if not t.is_empty() else ""
+		var off := (now - rel).length()
+		hud.autopilot = "VELOCITY  ·  %d m/s%s%s  ·  move to take the helm" % [int(helm_rel.length()), against, ("  ·  %d off" % int(off)) if off > 4.0 else "  ·  holding"]
+		view.helm = {"want": rel, "rel": now, "heading": helm_face, "set": helm_rel}
+		if not t.is_empty():
+			view.helm.merge({"kind": helm_kind, "id": helm_id, "pos": t.pos, "radius": float(t.radius)}, true)
 		return
 	if helm_mode == "stop":
 		var mv: Vector2 = inp.get("move", Vector2.ZERO)
@@ -1618,6 +1833,13 @@ func _unhandled_input(e: InputEvent) -> void:
 		if pad_mode and ps != null:
 			at = ps.pos + ps.f * 400.0
 		pending_actions.append({"type": "ping", "player": me, "x": int(at.x), "y": int(at.y)})
+	# The mouse helm: right click points the ship, right-drag sets its velocity.
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
+		if e.pressed and world.players[me].state == "flying":
+			_drag_begin()
+		elif not e.pressed and not drag.is_empty():
+			_drag_end()
+		get_viewport().set_input_as_handled()
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
 			view.zoom_by(1.1)
