@@ -283,6 +283,31 @@ Ships turn more slowly as they get heavier, so gyros help.
 
 Boosters are blueprints found farther out; raiders fit them too, more often deep.
 
+**Gun mounts.** Guns are fixed, the way ΔV's are: each one swings only so far either
+side of the way it points, so you aim the ship to bring them to bear.
+
+| Gun | Swings either side |
+|---|---|
+| Railgun | 6° |
+| Laser | 30° |
+| Ion Cannon | 35° |
+| Cannon | 40° |
+| Flak | 60° |
+| Rocket Pod | 75° |
+| Missile, PDC | all round (turrets) |
+
+- Every fixed gun can be **turned at placement**: press **R** (or the **Turn gun** button)
+  to swing the next gun a quarter turn, or hover a placed gun and press R to turn it. A
+  bracket on the gun shows which way it is mounted, and the yard draws its arc as a wedge.
+  Mirrored guns turn as a pair. Broadsides work: the fire assist swings the ship side-on
+  to bring them to bear.
+- In flight, faint lines show the arc of each group of fixed guns. Holding fire with the
+  cursor outside every arc turns them red and marks the cursor with a cross.
+- **Fire assist:** hold fire with no helm input and the ship swings itself to bring its
+  main battery onto the cursor. Steering, a right-click heading or the flight computer
+  take over.
+- Share codes carry the mounts after a `;`.
+
 **Parts**
 
 | Part | What it does |

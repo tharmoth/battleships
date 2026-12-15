@@ -58,6 +58,9 @@ var aim := Vector2.ZERO
 var fire: bool = false
 var boost: bool = false
 var target_id: int = -1
+## Which way most of its fixed guns face (quarter turns from the bow): the AI and a
+## captain's fire assist turn this side onto a target.
+var main_mount: int = 0
 ## Rooms: no gate jumps before this tick (just out of one).
 var gate_until: int = 0
 ## Manipulator arms at work: arm cell -> id of the chunk it holds.
@@ -99,14 +102,15 @@ var home := Vector2.ZERO
 var tier: float = 0.0
 
 
-func setup(design: Dictionary, at: Vector2, heading: Vector2) -> void:
+func setup(design: Dictionary, at: Vector2, heading: Vector2, mounts := {}) -> void:
 	cells.clear()
 	# Bulkheads and interlocking plates: tougher parts from the start.
 	var m := Adjacency.mods(design)
 	for c in design:
 		var d: Dictionary = Parts.get_def(design[c])
 		var hp: float = float(d.get("hp", 10)) * (1.0 + float(m.get(c, {}).get("hp", 0.0)))
-		cells[c] = {"id": design[c], "hp": hp, "max": hp, "cd": 0.0, "aim": heading}
+		var rot := ShipDesign.mount_of(design, mounts, c)
+		cells[c] = {"id": design[c], "hp": hp, "max": hp, "cd": 0.0, "aim": ShipDesign.mount_dir(heading.normalized(), rot), "rot": rot}
 	com = ShipDesign.center_of_mass(design)
 	pos = at
 	f = heading.normalized()
@@ -114,6 +118,20 @@ func setup(design: Dictionary, at: Vector2, heading: Vector2) -> void:
 	energy = stats.cap
 	shield = stats.shield
 	fuel = float(stats.get("fuel", 0.0))
+
+
+## The turned gun mounts (cell -> quarter turns clockwise from the bow).
+func mounts() -> Dictionary:
+	var out := {}
+	for c in cells:
+		if int(cells[c].get("rot", 0)) != 0:
+			out[c] = int(cells[c].rot)
+	return out
+
+
+## The way a cell's gun mount faces in the world now.
+func mount_dir(c: Vector2i) -> Vector2:
+	return ShipDesign.mount_dir(f, int(cells[c].get("rot", 0)) if cells.has(c) else 0)
 
 
 ## The current design (part ids only).
@@ -134,6 +152,15 @@ func recompute() -> void:
 	for c in m:
 		if Parts.is_weapon(d[c]):
 			_weapons[c] = Adjacency.boosted_weapon(Parts.weapon(d[c]), m[c])
+	# The main battery: the way most fixed guns face (the bow, on a tie).
+	var votes := [0, 0, 0, 0]
+	for c in cells:
+		if Parts.rotatable(str(cells[c].id)):
+			votes[int(cells[c].get("rot", 0))] += 1
+	main_mount = 0
+	for r in 4:
+		if votes[r] > votes[main_mount]:
+			main_mount = r
 	var new_com := ShipDesign.center_of_mass(d)
 	if new_com != com:
 		pos = VMath.to_world(pos, f, (new_com - com) * CELL)

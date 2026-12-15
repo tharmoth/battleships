@@ -204,7 +204,7 @@ static func team_tint(team: int, kind: String = "", owner: int = 0, faction := "
 ## Draws one part centred at `c` (local px). `aim` is the turret direction in the
 ## same local frame; `heat` 0..1 lights up engines; `hp` 0..1 shows damage.
 static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: float,
-		aim := Vector2(0, -1), heat := 0.0, hp := 1.0, size := CELL, fill := 0.0) -> void:
+		aim := Vector2(0, -1), heat := 0.0, hp := 1.0, size := CELL, fill := 0.0, mount := 0) -> void:
 	var d := Parts.get_def(id)
 	# Systems read in muted working colours, not neon.
 	var col: Color = Color(d.get("color", Color.WHITE)).lerp(Color(0.62, 0.6, 0.55), 0.3)
@@ -481,6 +481,11 @@ static func draw_part(ci: CanvasItem, id: String, c: Vector2, tint: Color, t: fl
 			# Turrets: a ring base and a barrel along `aim`.
 			_plate(ci, rect, base, s)
 			frame(ci, rect, edge.darkened(0.2), 1.2 * s)
+			if Parts.rotatable(id):
+				# A fixed mount: a bracket on the edge it faces.
+				var md := ShipDesign.mount_dir(Vector2(0, -1), mount)
+				var mp := Vector2(-md.y, md.x)
+				bar(ci, c + md * h * 0.82 - mp * h * 0.55, c + md * h * 0.82 + mp * h * 0.55, edge.lightened(0.15), 2.0 * s)
 			disc(ci, c, h * 0.62, base.lerp(col, 0.25))
 			ring(ci, c, h * 0.62, col, 1.5 * s)
 			var a := aim.normalized() if aim.length_squared() > 0.001 else Vector2(0, -1)
@@ -612,7 +617,7 @@ static func draw_ship(ci: CanvasItem, s: SimShip, t: float, flash: float = 0.0) 
 		if simple:
 			_draw_part_simple(ci, cell.id, l, tint, aim_l, heat, float(cell.hp) / float(cell.max), float(fills.get(c, 0.0)))
 		else:
-			draw_part(ci, cell.id, l, tint, t, aim_l, heat, float(cell.hp) / float(cell.max), CELL, float(fills.get(c, 0.0)))
+			draw_part(ci, cell.id, l, tint, t, aim_l, heat, float(cell.hp) / float(cell.max), CELL, float(fills.get(c, 0.0)), int(cell.get("rot", 0)))
 	if flash > 0.0:
 		for c in s.cells:
 			var l := (Vector2(c) - s.com) * CELL

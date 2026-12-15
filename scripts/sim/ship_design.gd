@@ -18,18 +18,64 @@ const MAX_CELLS := 64
 const NEIGHBOURS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 
-static func to_array(cells: Dictionary) -> Array:
+## As an array of [x, y, id], with a fourth element (quarter turns clockwise) for a
+## gun whose mount is turned away from the bow.
+static func to_array(cells: Dictionary, mounts := {}) -> Array:
 	var out: Array = []
 	for c in cells:
-		out.append([c.x, c.y, cells[c]])
+		var r := mount_of(cells, mounts, c)
+		out.append([c.x, c.y, cells[c], r] if r != 0 else [c.x, c.y, cells[c]])
 	return out
+
+
+## The way a gun's mount faces: quarter turns clockwise from the bow (0 bow,
+## 1 starboard, 2 stern, 3 port). Parts that can't turn face the bow.
+static func mount_of(cells: Dictionary, mounts: Dictionary, c: Vector2i) -> int:
+	if not cells.has(c) or not Parts.rotatable(str(cells[c])):
+		return 0
+	return posmod(int(mounts.get(c, 0)), 4)
+
+
+## The turned mounts in an array (from to_array), by cell.
+static func mounts_from_array(arr: Array) -> Dictionary:
+	var out := {}
+	for e in arr:
+		if e is Array and e.size() >= 4 and Parts.rotatable(Parts.canon(str(e[2]))) and posmod(int(e[3]), 4) != 0:
+			out[Vector2i(int(e[0]), int(e[1]))] = posmod(int(e[3]), 4)
+	return out
+
+
+## Only the mounts that still hold a turnable gun.
+static func clean_mounts(cells: Dictionary, mounts: Dictionary) -> Dictionary:
+	var out := {}
+	for c in mounts:
+		var r := mount_of(cells, mounts, c)
+		if r != 0:
+			out[c] = r
+	return out
+
+
+## A mount's facing seen in the mirror (port and starboard swap).
+static func mirror_mount(r: int) -> int:
+	return (4 - r) % 4 if r % 2 == 1 else r
+
+
+## Unit vector a mount faces, for a ship whose bow points along `bow`.
+static func mount_dir(bow: Vector2, r: int) -> Vector2:
+	return VMath.rotate(bow, float(r) * PI * 0.5)
 
 
 ## A short text code for sharing a design: "BS1:" then rows of one letter per part
 ## ("." for empty), split by "/". Bow at the top, as in the shipyard.
-static func to_code(cells: Dictionary) -> String:
+static func to_code(cells: Dictionary, mounts := {}) -> String:
 	if cells.is_empty():
 		return ""
+	# Turned gun mounts follow a ";": one digit per turnable gun, row by row.
+	var turns := ""
+	for c in _turnable_in_order(cells):
+		turns += str(mount_of(cells, mounts, c))
+	if turns.replace("0", "") == "":
+		turns = ""
 	var letter := {}
 	for ch in EnemyDesigner.GLYPHS:
 		letter[EnemyDesigner.GLYPHS[ch]] = ch
@@ -45,12 +91,37 @@ static func to_code(cells: Dictionary) -> String:
 			var id: String = cells.get(Vector2i(x, y), "")
 			row += str(letter.get(id, ".")) if id != "" else "."
 		rows.append(row)
-	return "BS1:" + "/".join(rows)
+	return "BS1:" + "/".join(rows) + ((";" + turns) if turns != "" else "")
+
+
+static func _turnable_in_order(cells: Dictionary) -> Array:
+	var out: Array = []
+	for c in cells:
+		if Parts.rotatable(str(cells[c])):
+			out.append(c)
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	return out
+
+
+## The turned mounts in a code from to_code.
+static func mounts_from_code(code: String) -> Dictionary:
+	var d := from_code(code)
+	var parts := code.strip_edges().split(";")
+	if d.is_empty() or parts.size() < 2:
+		return {}
+	var digits := parts[1].strip_edges()
+	var out := {}
+	var cs := _turnable_in_order(d)
+	for i in mini(cs.size(), digits.length()):
+		var r := posmod(digits.substr(i, 1).to_int(), 4)
+		if r != 0:
+			out[cs[i]] = r
+	return out
 
 
 ## Reads a code from to_code. Returns an empty design if it isn't one.
 static func from_code(code: String) -> Dictionary:
-	code = code.strip_edges()
+	code = code.strip_edges().split(";")[0]
 	if not code.begins_with("BS1:"):
 		return {}
 	var rows := code.substr(4).split("/")
@@ -65,7 +136,7 @@ static func from_code(code: String) -> Dictionary:
 static func from_array(arr: Array) -> Dictionary:
 	var out := {}
 	for e in arr:
-		if e is Array and e.size() == 3 and Parts.DEFS.has(Parts.canon(str(e[2]))):
+		if e is Array and e.size() >= 3 and Parts.DEFS.has(Parts.canon(str(e[2]))):
 			out[Vector2i(int(e[0]), int(e[1]))] = Parts.canon(str(e[2]))
 	return out
 

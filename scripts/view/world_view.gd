@@ -300,6 +300,7 @@ func _draw_world() -> void:
 	_draw_arms(vis)
 	_draw_helm()
 	_draw_drag()
+	_draw_gun_arcs()
 	for s in world.ships:
 		if vis.grow(s.radius).has_point(s.pos) and not skip.has("ships"):
 			ShipArt.draw_ship(self, s, t, 0.0 if skip.has("flash") else flashes.get(s.id, 0.0))
@@ -791,6 +792,46 @@ func _draw_helm() -> void:
 		# The line the chunk comes in on, from the mouth.
 		var m: Array = FlightComputer.mouth(mine, tp)
 		draw_dashed_line(m[0], tp, Color(col, 0.35), w, 8.0 / z)
+
+
+## Your fixed guns' firing arcs: faint edges out from the ship for each way they
+## face, brighter (and a cross on the aim) while you fire with no gun bearing.
+func _draw_gun_arcs() -> void:
+	var mine := world.player_ship(me)
+	if mine == null:
+		return
+	var seen := {}
+	var bears := false
+	var to := aim_world - mine.pos
+	for c in mine.cells:
+		var w := mine.weapon(c)
+		if w.is_empty() or w.get("auto", false):
+			continue
+		var arc := deg_to_rad(float(w.get("arc", 180.0)))
+		if arc >= PI:
+			bears = true
+			continue
+		var r := int(mine.cells[c].get("rot", 0))
+		if to.length() > 1.0 and absf(mine.mount_dir(c).angle_to(to)) <= arc:
+			bears = true
+		seen["%d:%d" % [r, int(rad_to_deg(arc))]] = [r, arc]
+	if seen.is_empty():
+		return
+	var z := camera.zoom.x if camera != null else 1.0
+	var hot := mine.fire and not bears
+	var col := Color(1.0, 0.45, 0.3, 0.55) if hot else Color(0.9, 0.8, 0.55, 0.13)
+	var reach := mine.radius + 180.0 / sqrt(maxf(z, 0.2))
+	for k in seen:
+		var dir := ShipDesign.mount_dir(mine.f, int(seen[k][0]))
+		var arc: float = seen[k][1]
+		for sgn in [-1.0, 1.0]:
+			var e := VMath.rotate(dir, sgn * arc)
+			draw_line(mine.pos + e * mine.radius, mine.pos + e * reach, col, 1.3 / z)
+		draw_arc(mine.pos, reach, dir.angle() - arc, dir.angle() + arc, 16, Color(col, col.a * 0.6), 1.0 / z)
+	if hot:
+		var k2 := 7.0 / z
+		draw_line(aim_world + Vector2(-k2, -k2), aim_world + Vector2(k2, k2), col, 2.0 / z)
+		draw_line(aim_world + Vector2(-k2, k2), aim_world + Vector2(k2, -k2), col, 2.0 / z)
 
 
 ## The right-drag in progress: before it moves, a line to where a click would point

@@ -345,6 +345,17 @@ func _debug_args() -> void:
 			world.unlocks = Parts.ORDER.duplicate()
 			shipyard.grid.set_design(dd)
 			shipyard.grid.changed.emit()
+		if "--yard-mounts" in args:
+			# Fixed guns turned at placement: a broadside pair, a bow railgun, a hovered arc.
+			var dd := {}
+			for e in [[0, 0, "bridge"], [0, -1, "hull"], [0, -2, "rail"], [-1, 0, "cannon"], [1, 0, "cannon"],
+					[-1, -1, "laser"], [1, -1, "laser"], [0, 1, "reactor"], [-1, 1, "battery"], [1, 1, "battery"],
+					[-1, 2, "engine"], [1, 2, "engine"], [0, 2, "missile"], [-2, 0, "flak"], [2, 0, "flak"]]:
+				dd[Vector2i(e[0], e[1])] = e[2]
+			world.unlocks = Parts.ORDER.duplicate()
+			shipyard.grid.set_design(dd, {Vector2i(-1, 0): 3, Vector2i(1, 0): 1, Vector2i(-2, 0): 3, Vector2i(2, 0): 1})
+			shipyard.grid.hover = Vector2i(1, 0)
+			shipyard.grid.changed.emit()
 		if "--load-hulk" in args and not shipyard.hulk.is_empty():
 			shipyard._load_hulk.call_deferred()
 		if "--share" in args:
@@ -359,6 +370,9 @@ func _debug_args() -> void:
 				world.unlocks = Parts.ORDER.duplicate()
 				world.bank = maxi(world.bank, 300)
 				ld = ShipDesign.to_array(dd)
+			if "--yard-mounts" in args:
+				world.bank = maxi(world.bank, 600)
+				ld = ShipDesign.to_array(shipyard.grid.design, shipyard.grid.mounts)
 			if "--drones" in args:
 				var dd := ShipDesign.starter()
 				dd[Vector2i(0, -2)] = "drone_bay"
@@ -2045,8 +2059,8 @@ func _enter_game(prof: Dictionary, resume: bool) -> void:
 	shipyard._show_paint(paint)
 
 
-func _on_launch(design: Dictionary) -> void:
-	var act := {"type": "launch", "player": me, "design": ShipDesign.to_array(design)}
+func _on_launch(design: Dictionary, mounts := {}) -> void:
+	var act := {"type": "launch", "player": me, "design": ShipDesign.to_array(design, mounts)}
 	if shipyard.launch_room != "":
 		act["room"] = shipyard.launch_room
 	pending_actions.append(act)

@@ -75,10 +75,11 @@ static func stop(w: SimWorld, s: SimShip, ref_vel := Vector2.ZERO) -> Dictionary
 ## Fly at `want` and hold it. Far off it, the ship turns to burn on its main engine
 ## (its jets taking off the drift across the bow on the way round); near it, it
 ## trims on the jets and the reverse, facing `heading` (or wherever it faces now).
-static func hold(w: SimWorld, s: SimShip, want: Vector2, heading := Vector2.ZERO) -> Dictionary:
+## `flip`: how far off it must be before it turns away to burn (in a gunfight, far).
+static func hold(w: SimWorld, s: SimShip, want: Vector2, heading := Vector2.ZERO, flip := FLIP_SPEED) -> Dictionary:
 	var err := want - s.vel
 	var sp := err.length()
-	if sp > FLIP_SPEED:
+	if sp > flip:
 		var dir := err / sp
 		var inp := {"face": dir, "strafe": 0.0, "thrust": 0.0}
 		var a := accels(w, s)

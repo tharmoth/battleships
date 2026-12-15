@@ -1,5 +1,6 @@
 ## The shipyard's build grid: left click places the selected part, right click removes
-## (as does clicking a cell that already holds the selected part).
+## (as does clicking a cell that already holds the selected part). R turns a gun's
+## mount (the one under the pointer, or the next one placed).
 class_name GridEditor
 extends Control
 
@@ -10,6 +11,10 @@ signal cycle_part(dir: int)
 const HALF := ShipDesign.HALF
 
 var design: Dictionary = {}
+## Turned gun mounts: cell -> quarter turns clockwise from the bow.
+var mounts: Dictionary = {}
+## The way the next gun placed will face.
+var rot: int = 0
 var selected: String = "hull"
 var mirror: bool = true
 var hover := Vector2i(999, 999)
@@ -116,7 +121,7 @@ func in_bounds(c: Vector2i) -> bool:
 
 
 func push_undo() -> void:
-	undo.append(design.duplicate())
+	undo.append([design.duplicate(), mounts.duplicate()])
 	if undo.size() > 60:
 		undo.pop_front()
 
@@ -124,13 +129,16 @@ func push_undo() -> void:
 func undo_last() -> void:
 	if undo.is_empty():
 		return
-	design = undo.pop_back()
+	var u: Array = undo.pop_back()
+	design = u[0]
+	mounts = u[1]
 	_update_bad()
 	changed.emit()
 
 
-func set_design(d: Dictionary) -> void:
+func set_design(d: Dictionary, m := {}) -> void:
 	design = d.duplicate()
+	mounts = m.duplicate()
 	undo.clear()
 	_update_bad()
 
@@ -153,8 +161,13 @@ func place(c: Vector2i) -> void:
 				design.erase(k)
 	var any := false
 	for k in cells:
-		if design.get(k, "") != selected:
+		var r := (rot if k == c else ShipDesign.mirror_mount(rot)) if Parts.rotatable(selected) else 0
+		if design.get(k, "") != selected or int(mounts.get(k, 0)) != r:
 			design[k] = selected
+			if r != 0:
+				mounts[k] = r
+			else:
+				mounts.erase(k)
 			any = true
 	if any:
 		_update_bad()
@@ -166,10 +179,32 @@ func remove(c: Vector2i) -> void:
 	for k in _targets(c):
 		if design.has(k):
 			design.erase(k)
+			mounts.erase(k)
 			any = true
 	if any:
 		_update_bad()
 		changed.emit()
+
+
+## R: turn the gun under the pointer (and its mirror twin) a quarter turn clockwise,
+## or, over anything else, the way the next gun placed will face.
+func rotate_mount() -> void:
+	var c := hover if in_bounds(hover) else pad_cell
+	if design.has(c) and Parts.rotatable(str(design[c])):
+		push_undo()
+		var r := (int(mounts.get(c, 0)) + 1) % 4
+		for k in _targets(c):
+			if design.has(k) and design[k] == design[c]:
+				var rk := r if k == c else ShipDesign.mirror_mount(r)
+				if rk != 0:
+					mounts[k] = rk
+				else:
+					mounts.erase(k)
+		rot = r
+		changed.emit()
+	else:
+		rot = (rot + 1) % 4
+	queue_redraw()
 
 
 func _update_bad() -> void:
@@ -241,7 +276,8 @@ func _draw() -> void:
 	draw_string(ThemeDB.fallback_font, top + Vector2(12, 5), "BOW", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.45, 0.8, 0.78, 0.4))
 	for c in design:
 		var cc := cell_center(c)
-		ShipArt.draw_part(self, design[c], cc, ShipArt.captain_tint(ShipArt.local_player), t, Vector2(0, -1), 0.0, 1.0, px)
+		var r := ShipDesign.mount_of(design, mounts, c)
+		ShipArt.draw_part(self, design[c], cc, ShipArt.captain_tint(ShipArt.local_player), t, ShipDesign.mount_dir(Vector2(0, -1), r), 0.0, 1.0, px, 0.0, r)
 		if bad_cells.has(c):
 			draw_rect(Rect2(cc - Vector2(px, px) * 0.5, Vector2(px, px)), Color(1, 0.2, 0.2, 0.3 + 0.2 * sin(t * 6.0)))
 			if design[c] == "engine":
@@ -250,17 +286,42 @@ func _draw() -> void:
 			var a := 0.45 + 0.3 * sin(t * 5.0)
 			draw_rect(Rect2(cc - Vector2(px, px) * 0.42, Vector2(px, px) * 0.84), Color(1, 0.75, 0.2, a), false, 2.0)
 	_draw_links(px)
+	_draw_arcs(px)
 	if in_bounds(hover):
 		for k in _targets(hover):
 			var cc := cell_center(k)
 			if not design.has(k) and selected != "":
 				var col := Color(1, 1, 1, 0.35)
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-				ShipArt.draw_part(self, selected, cc, ShipArt.captain_tint(ShipArt.local_player), t, Vector2(0, -1), 0.0, 1.0, px)
+				var pr := (rot if k == hover else ShipDesign.mirror_mount(rot)) if Parts.rotatable(selected) else 0
+				ShipArt.draw_part(self, selected, cc, ShipArt.captain_tint(ShipArt.local_player), t, ShipDesign.mount_dir(Vector2(0, -1), pr), 0.0, 1.0, px, 0.0, pr)
 				draw_rect(Rect2(cc - Vector2(px, px) * 0.5, Vector2(px, px)), Color(0, 0, 0, 0.45))
 				draw_rect(Rect2(cc - Vector2(px, px) * 0.5, Vector2(px, px)), col, false, 1.5)
 			else:
 				draw_rect(Rect2(cc - Vector2(px, px) * 0.5, Vector2(px, px)), Color(1, 1, 1, 0.6), false, 2.0)
+
+
+## The firing arc of the gun under the pointer (or the one about to be placed): a
+## faint wedge out from the cell, as wide as the gun can swing.
+func _draw_arcs(px: float) -> void:
+	if not in_bounds(hover):
+		return
+	var id: String = design.get(hover, selected)
+	var w := Parts.weapon(id)
+	if w.is_empty():
+		return
+	var arc := deg_to_rad(float(w.get("arc", 180.0)))
+	var r := ShipDesign.mount_of(design, mounts, hover) if design.has(hover) else (rot if Parts.rotatable(id) else 0)
+	var dir := ShipDesign.mount_dir(Vector2(0, -1), r)
+	var cc := cell_center(hover)
+	var reach := px * 4.5
+	var pts := PackedVector2Array([cc])
+	var n := 24
+	for i in n + 1:
+		pts.append(cc + VMath.rotate(dir, -arc + 2.0 * arc * float(i) / float(n)) * reach)
+	draw_colored_polygon(pts, Color(1.0, 0.6, 0.3, 0.1))
+	pts.append(cc)
+	draw_polyline(pts, Color(1.0, 0.6, 0.3, 0.45), 1.5)
 
 
 ## Small marks across shared edges: gold for the cargo line, blue for the

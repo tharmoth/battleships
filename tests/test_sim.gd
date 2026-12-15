@@ -3259,6 +3259,75 @@ func _still(design: Dictionary) -> Array:
 	return r
 
 
+## Fires a ship's guns at a point for a while (no fire assist: the helm is held) and
+## counts the shots that left it.
+func _shots_at(w: SimWorld, me: SimShip, at: Vector2, ticks: int) -> int:
+	var n := 0
+	for i in ticks:
+		me.vel = Vector2.ZERO
+		w.step([{"aim": at, "fire": true, "face": Vector2(0, -1)}])
+		for e in w.events:
+			if e.t == "fire" and int(e.get("ship", -1)) == me.id:
+				n += 1
+	return n
+
+
+func test_fixed_guns_only_fire_inside_their_arc() -> void:
+	var d := {Vector2i(0, 0): "bridge", Vector2i(0, 1): "engine", Vector2i(0, 1) + Vector2i(1, 0): "reactor", Vector2i(-1, 0): "cannon"}
+	var r := _still(d)
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	check(_shots_at(w, me, me.pos + Vector2(0, 400), 90) == 0, "a bow gun won't fire astern")
+	check(_shots_at(w, me, me.pos + Vector2(-60, -400), 90) > 0, "but fires ahead")
+	check(_shots_at(w, me, me.pos + Vector2(-400, 0), 90) == 0, "and not abeam")
+	# Turned to port, the same gun covers the side.
+	var r2 := _flying(ShipDesign.to_array(d, {Vector2i(-1, 0): 3}))
+	var w2: SimWorld = r2[0]
+	var me2: SimShip = r2[1]
+	w2.rocks.clear()
+	me2.f = Vector2(0, -1)
+	check_eq(int(me2.cells[Vector2i(-1, 0)].rot), 3, "the turned mount came through the launch")
+	check(_shots_at(w2, me2, me2.pos + Vector2(-400, 0), 90) > 0, "a port mount fires to port")
+	check(_shots_at(w2, me2, me2.pos + Vector2(0, -400), 90) == 0, "but not ahead")
+
+
+func test_gun_mounts_survive_saves_codes_and_the_mirror() -> void:
+	var d := ShipDesign.starter()
+	var m := {Vector2i(-1, 0): 3, Vector2i(1, 0): 1, Vector2i(0, 0): 2}
+	var arr := ShipDesign.to_array(d, m)
+	var back := ShipDesign.mounts_from_array(arr)
+	check_eq(back.size(), 2, "only guns keep a turn (the bridge can't)")
+	check_eq(int(back.get(Vector2i(-1, 0), 0)), 3, "port gun")
+	check(ShipDesign.from_array(arr).size() == d.size(), "the design reads back whole")
+	var code := ShipDesign.to_code(d, m)
+	var cm := ShipDesign.mounts_from_code(code)
+	check_eq(int(cm.get(Vector2i(1, 0), 0)), 1, "a share code carries the turns (%s)" % code)
+	check(ShipDesign.from_code(code).size() == d.size(), "and the design")
+	check_eq(ShipDesign.mirror_mount(1), 3, "starboard mirrors to port")
+	check_eq(ShipDesign.mirror_mount(2), 2, "astern stays astern")
+	var w := SimWorld.new(3)
+	w.add_player("A")
+	w.step([], [{"type": "launch", "player": 0, "design": arr}])
+	var w2 := SimWorld.new(3)
+	w2.add_player("A")
+	w2.load_profile(w.profile())
+	check_eq(int(w2.players[0].mounts.get(Vector2i(1, 0), 0)), 1, "the mounts outlive a save")
+
+
+func test_holding_fire_swings_the_guns_onto_the_aim() -> void:
+	var r := _still(ShipDesign.starter())
+	var w: SimWorld = r[0]
+	var me: SimShip = r[1]
+	var at := me.pos + Vector2(500, 0)
+	for i in 180:
+		w.step([{"aim": at, "fire": true}])
+	check(me.f.dot(Vector2(1, 0)) > 0.95, "the bow came round onto the aim (%.2f)" % me.f.dot(Vector2(1, 0)))
+	# A hand on the helm wins.
+	for i in 120:
+		w.step([{"aim": me.pos + Vector2(0, 500), "fire": true, "turn": -1.0}])
+	check(me.f.dot(Vector2(0, 1)) < 0.9, "turning by hand isn't overridden")
+
+
 func test_the_flight_computer_puts_a_drifting_chunk_in_clean() -> void:
 	var r := _still(ShipDesign.starter())
 	var w: SimWorld = r[0]

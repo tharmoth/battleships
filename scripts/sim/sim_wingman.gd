@@ -130,12 +130,11 @@ static func think(world: SimWorld, s: SimShip) -> void:
 	if dist > pref * 1.3:
 		s.face = (tgt.pos + tgt.vel * 0.4 - s.pos).normalized()
 		s.thrust = 1.0 if s.f.dot(s.face) > 0.5 else 0.25
-	elif dist < pref * 0.65:
+	elif dist < pref * 0.4:
 		s.face = (-dir + VMath.right_of(dir) * orbit * 0.6).normalized()
 		s.thrust = 0.9 if s.f.dot(s.face) > 0.3 else 0.2
 	else:
-		s.face = (VMath.right_of(dir) * orbit + dir * ((dist - pref) / pref)).normalized()
-		s.thrust = 0.75 if s.f.dot(s.face) > 0.4 else 0.2
+		SimWorld.fight_stance(s, tgt, dir, dist, pref, orbit)
 	if (world.tick + s.id * 7) % 300 == 0:
 		s.ai["orbit"] = -orbit
 	s.fire = dist < float(s.ai.get("range", 500.0)) + tgt.radius + 60.0

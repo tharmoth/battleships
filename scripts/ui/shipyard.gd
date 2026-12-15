@@ -3,7 +3,7 @@
 class_name Shipyard
 extends Control
 
-signal launch_requested(design: Dictionary)
+signal launch_requested(design: Dictionary, mounts: Dictionary)
 signal menu_requested
 signal slots_changed(slots: Array)
 signal skip_job_requested
@@ -119,6 +119,9 @@ func _ready() -> void:
 	mid.add_child(tools)
 	mirror_button = UiTheme.button("Mirror: ON", _toggle_mirror, 14)
 	tools.add_child(mirror_button)
+	var turn := UiTheme.button("Turn gun", func(): grid.rotate_mount(), 14)
+	turn.tooltip_text = "Turns the gun under the pointer a quarter turn (or the next one you place). R does it too. Most guns only fire within an arc of the way they face."
+	tools.add_child(turn)
 	tools.add_child(UiTheme.button("Undo", func(): grid.undo_last(), 14))
 	tools.add_child(UiTheme.button("Revert", _revert, 14))
 	tools.add_child(UiTheme.button("Clear", _clear, 14))
@@ -258,7 +261,7 @@ func _show_paint(p: int) -> void:
 	queue_redraw()
 
 
-const HINT_KEYS := "Click: place · Right click: remove · 1-9: pick part · M: mirror · Ctrl+Z: undo"
+const HINT_KEYS := "Click: place · Right click: remove · R: turn a gun · 1-9: pick part · M: mirror · Ctrl+Z: undo"
 const HINT_TOUCH := "Tap or drag: place · Tap the part you hold to rub it out · Mirror: both sides"
 const HINT_PAD := "Right stick: move cursor · RT: place · LT: remove · LB / RB: pick part"
 var hint_label: Label
@@ -270,7 +273,7 @@ func open(w: SimWorld, player: int, saved: Array = []) -> void:
 	if saved.size() == SLOTS:
 		slots = saved.duplicate(true)
 	_build_slots()
-	grid.set_design(w.players[player].design)
+	grid.set_design(w.players[player].design, w.players[player].get("mounts", {}))
 	_build_palette()
 	hint_label.text = HINT_KEYS if Input.get_connected_joypads().is_empty() else HINT_PAD
 	if Input.get_connected_joypads().is_empty() and DisplayServer.is_touchscreen_available():
@@ -444,6 +447,7 @@ func _toggle_mirror() -> void:
 func _revert() -> void:
 	grid.push_undo()
 	grid.design = world.players[me].design.duplicate()
+	grid.mounts = world.players[me].get("mounts", {}).duplicate()
 	grid._update_bad()
 	_refresh()
 
@@ -488,7 +492,7 @@ func _open_share() -> void:
 		row.add_child(UiTheme.button("Load code", _load_code, 14))
 		row.add_child(UiTheme.button("Close", func(): share_panel.hide(), 14))
 		share_panel.position = (get_viewport_rect().size - share_panel.get_combined_minimum_size()) * 0.5
-	share_edit.text = ShipDesign.to_code(grid.design)
+	share_edit.text = ShipDesign.to_code(grid.design, grid.mounts)
 	share_note.text = ""
 	share_panel.show()
 	share_panel.position = (get_viewport_rect().size - share_panel.get_combined_minimum_size()) * 0.5
@@ -581,6 +585,7 @@ func _load_code() -> void:
 		return
 	grid.push_undo()
 	grid.design = d
+	grid.mounts = ShipDesign.mounts_from_code(share_edit.text)
 	grid._update_bad()
 	_refresh()
 	var locked := 0
@@ -597,6 +602,7 @@ func _load_code() -> void:
 func _clear() -> void:
 	grid.push_undo()
 	grid.design = {Vector2i(0, 0): "bridge"}
+	grid.mounts = {}
 	grid._update_bad()
 	_refresh()
 
@@ -607,6 +613,7 @@ func _buyback() -> void:
 		return
 	grid.push_undo()
 	grid.design = lost.duplicate()
+	grid.mounts = world.players[me].get("lost_mounts", {}).duplicate()
 	grid._update_bad()
 	_refresh()
 
@@ -614,6 +621,7 @@ func _buyback() -> void:
 func _starter() -> void:
 	grid.push_undo()
 	grid.design = ShipDesign.starter()
+	grid.mounts = {}
 	grid._update_bad()
 	_refresh()
 
@@ -633,7 +641,7 @@ func _launch() -> void:
 			rerun_requested.emit()
 		return
 	if not launch_button.disabled:
-		launch_requested.emit(grid.design.duplicate())
+		launch_requested.emit(grid.design.duplicate(), ShipDesign.clean_mounts(grid.design, grid.mounts))
 
 
 func _on_hover_cell(c: Vector2i) -> void:
@@ -839,6 +847,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif k.keycode == KEY_M:
 		_toggle_mirror()
+	elif k.keycode == KEY_R:
+		grid.rotate_mount()
 	elif k.keycode == KEY_Z and k.ctrl_pressed:
 		grid.undo_last()
 	elif k.keycode >= KEY_1 and k.keycode <= KEY_9:
@@ -881,6 +891,7 @@ func _load_hulk() -> void:
 	d[Vector2i.ZERO] = "bridge"
 	grid.push_undo()
 	grid.design = d
+	grid.mounts = {}
 	grid._update_bad()
 	notice = ""
 	_refresh()
@@ -888,7 +899,7 @@ func _load_hulk() -> void:
 
 
 func _save_slot(i: int) -> void:
-	slots[i] = ShipDesign.to_array(grid.design)
+	slots[i] = ShipDesign.to_array(grid.design, grid.mounts)
 	_build_slots()
 	slots_changed.emit(slots)
 	set_notice("Saved to slot %d." % (i + 1))
@@ -900,6 +911,7 @@ func _load_slot(i: int) -> void:
 		return
 	grid.push_undo()
 	grid.design = d
+	grid.mounts = ShipDesign.mounts_from_array(slots[i])
 	grid._update_bad()
 	notice = ""
 	_refresh()

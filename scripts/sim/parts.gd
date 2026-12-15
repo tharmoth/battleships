@@ -34,7 +34,8 @@
 ##   splash (radius), auto (fires on its own at nearby threats), pierce (parts a shot passes through),
 ##   drift (rad/s a round wanders in flight), falloff (share of damage lost by the end of its flight),
 ##   homing (rad/s a rocket steers toward the locked target), reach (where it still hits
-##   hard: raiders close to this rather than its full range).
+##   hard: raiders close to this rather than its full range), arc (degrees either side of
+##   the way the mount faces that the gun can swing to fire; 180 = all round).
 class_name Parts
 extends RefCounted
 
@@ -84,48 +85,48 @@ const DEFS := {
 	},
 	"cannon": {
 		"name": "Cannon", "cost": 16, "mass": 2.0, "hp": 18,
-		"weapon": {"kind": "cannon", "cooldown": 0.24, "damage": 5.0, "speed": 1500.0, "ttl": 0.95,
+		"weapon": {"kind": "cannon", "arc": 40, "cooldown": 0.24, "damage": 5.0, "speed": 1500.0, "ttl": 0.95,
 			"spread": 0.012, "energy": 1.1, "range": 1150.0, "reach": 650.0, "turn": 6.0, "drift": 0.3, "falloff": 0.5},
 		"color": Color(0.95, 0.75, 0.35), "start": true,
 		"desc": "A rapid autocannon firing fast tracer rounds: tight and hard-hitting inside 650, wandering and weaker out to 1150. Knocks down rockets and missiles too.",
 	},
 	"laser": {
 		"name": "Laser", "cost": 32, "mass": 2.0, "hp": 14,
-		"weapon": {"kind": "laser", "cooldown": 1.1, "damage": 19.0, "energy": 7.0, "range": 850.0, "turn": 3.5},
+		"weapon": {"kind": "laser", "arc": 30, "cooldown": 1.1, "damage": 19.0, "energy": 7.0, "range": 850.0, "turn": 3.5},
 		"color": Color(1.0, 0.3, 0.45), "start": false,
 		"desc": "Instant beam with long reach. Cuts through armor.",
 	},
 	"rocket": {
 		"name": "Rocket Pod", "cost": 22, "mass": 2.2, "hp": 16,
-		"weapon": {"kind": "rocket", "cooldown": 1.5, "damage": 22.0, "speed": 950.0, "ttl": 1.7, "launch": 0.3, "accel": 620.0,
+		"weapon": {"kind": "rocket", "arc": 75, "cooldown": 1.5, "damage": 22.0, "speed": 950.0, "ttl": 1.7, "launch": 0.3, "accel": 620.0,
 			"spread": 0.02, "energy": 3.0, "range": 1150.0, "turn": 4.0, "splash": 26.0, "homing": 1.8},
 		"color": Color(1.0, 0.6, 0.35), "start": false,
 		"desc": "Hard-hitting rockets with a small blast: they kick out slowly, then light their motors and burn hard. They lock onto the enemy nearest your cursor and curve after it, more lazily than missiles. Point defence can shoot them down.",
 	},
 	"missile": {
 		"name": "Missile Rack", "cost": 38, "mass": 2.8, "hp": 16,
-		"weapon": {"kind": "missile", "cooldown": 2.1, "damage": 16.0, "speed": 560.0, "ttl": 3.2,
+		"weapon": {"kind": "missile", "arc": 180, "cooldown": 2.1, "damage": 16.0, "speed": 560.0, "ttl": 3.2,
 			"energy": 4.0, "range": 1200.0, "turn": 3.0, "splash": 38.0},
 		"color": Color(0.9, 0.45, 1.0), "start": false,
 		"desc": "Homing missiles with splash damage. Point defence can shoot them down.",
 	},
 	"flak": {
 		"name": "Flak", "cost": 26, "mass": 2.6, "hp": 20,
-		"weapon": {"kind": "flak", "cooldown": 0.9, "damage": 4.0, "speed": 950.0, "ttl": 0.48,
+		"weapon": {"kind": "flak", "arc": 60, "cooldown": 0.9, "damage": 4.0, "speed": 950.0, "ttl": 0.48,
 			"spread": 0.2, "energy": 3.0, "range": 440.0, "turn": 4.0, "pellets": 5, "falloff": 0.4},
 		"color": Color(1.0, 0.85, 0.55), "start": false,
 		"desc": "A short-range shotgun burst. Shreds hulls up close.",
 	},
 	"railgun": {
 		"name": "Railgun", "cost": 48, "mass": 3.2, "hp": 18,
-		"weapon": {"kind": "rail", "cooldown": 1.8, "damage": 30.0, "speed": 5200.0, "ttl": 0.36,
+		"weapon": {"kind": "rail", "arc": 6, "cooldown": 1.8, "damage": 30.0, "speed": 5200.0, "ttl": 0.36,
 			"spread": 0.003, "energy": 10.0, "range": 1750.0, "turn": 1.6, "pierce": 3, "recoil": 600.0},
 		"color": Color(0.55, 0.85, 1.0), "start": false,
 		"desc": "A magnetic slug at 5 km/s that punches through up to three parts in a line, and kicks the ship back when it fires. Longest reach of any gun, but slow to turn and hungry for energy.",
 	},
 	"pdc": {
 		"name": "Point Defence", "cost": 24, "mass": 1.4, "hp": 12,
-		"weapon": {"kind": "pdc", "cooldown": 0.09, "damage": 1.5, "speed": 1600.0, "ttl": 0.27,
+		"weapon": {"kind": "pdc", "arc": 180, "cooldown": 0.09, "damage": 1.5, "speed": 1600.0, "ttl": 0.27,
 			"spread": 0.04, "energy": 0.25, "range": 420.0, "turn": 9.0, "auto": true},
 		"color": Color(0.5, 1.0, 1.0), "start": false,
 		"desc": "Fires on its own at missiles, then at nearby ships.",
@@ -182,7 +183,7 @@ const DEFS := {
 	},
 	"ion": {
 		"name": "Ion Cannon", "cost": 30, "mass": 2.2, "hp": 16,
-		"weapon": {"kind": "ion", "cooldown": 0.7, "damage": 7.0, "speed": 1400.0, "ttl": 0.72,
+		"weapon": {"kind": "ion", "arc": 35, "cooldown": 0.7, "damage": 7.0, "speed": 1400.0, "ttl": 0.72,
 			"spread": 0.015, "energy": 3.5, "range": 1000.0, "turn": 4.0},
 		"color": Color(0.45, 0.75, 1.0), "start": false,
 		"desc": "Charged bolts that tear through shields (four times the damage) and drain the target's energy. Weak against bare hull.",
@@ -276,6 +277,11 @@ static func canon(id: String) -> String:
 
 static func get_def(id: String) -> Dictionary:
 	return DEFS.get(id, DEFS["hull"])
+
+
+## Guns on a fixed mount (less than all round): they can be turned when fitted.
+static func rotatable(id: String) -> bool:
+	return float(weapon(id).get("arc", 180)) < 180.0
 
 
 static func weapon(id: String) -> Dictionary:

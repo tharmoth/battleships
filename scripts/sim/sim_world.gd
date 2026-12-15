@@ -359,15 +359,17 @@ func _init(world_seed: int = 1) -> void:
 ## Adds a player (docked at the station). Returns their index.
 func add_player(player_name: String = "Captain") -> int:
 	var design := ShipDesign.starter()
+	var mounts := {}
 	# A seat that has flown before keeps its last ship (bought from the shared bank).
 	var i := players.size()
 	if i < seat_designs.size() and seat_designs[i] is Array:
 		var d := ShipDesign.from_array(seat_designs[i])
 		if not d.is_empty():
 			design = d
+			mounts = ShipDesign.mounts_from_array(seat_designs[i])
 	players.append({
 		"name": player_name, "state": "docked", "ship_id": -1,
-		"design": design, "respawn": 0.0, "kills": 0, "deaths": 0, "paint": -1,
+		"design": design, "mounts": mounts, "respawn": 0.0, "kills": 0, "deaths": 0, "paint": -1,
 		# A brand-new seat's starter is a loaner (see refit_price).
 		"credit": ShipDesign.cost(design) if ShipDesign.same(design, ShipDesign.starter()) else 0, "lost": {},
 	})
@@ -550,8 +552,10 @@ func _apply_action(a: Dictionary) -> void:
 				events.append({"t": "launch_failed", "player": p, "reason": "The run is over."})
 				return
 			var d := ShipDesign.from_array(a.get("design", []))
+			var mounts := ShipDesign.mounts_from_array(a.get("design", []))
 			if d.is_empty():
 				d = pl.design
+				mounts = pl.get("mounts", {})
 			var errs := build_errors(p, d)
 			if not errs.is_empty():
 				events.append({"t": "launch_failed", "player": p, "reason": errs[0]})
@@ -579,7 +583,8 @@ func _apply_action(a: Dictionary) -> void:
 			if not pl.get("lost", {}).is_empty() and ShipDesign.cost(d) >= ShipDesign.cost(pl.lost) and ShipDesign.same(d, pl.lost):
 				pl["lost"] = {}
 			pl.design = d
-			var s := _spawn_ship(d, Vector2(float(p) * 70.0 - float(players.size() - 1) * 35.0, -40.0), Vector2(0, -1), 0, "player")
+			pl["mounts"] = ShipDesign.clean_mounts(d, mounts)
+			var s := _spawn_ship(d, Vector2(float(p) * 70.0 - float(players.size() - 1) * 35.0, -40.0), Vector2(0, -1), 0, "player", pl.mounts)
 			s.owner = p
 			s.name = pl.name
 			s.vel = Vector2(0, -60)
@@ -714,11 +719,34 @@ func _control_player(p: int, inp) -> void:
 			s.face = (face as Vector2).normalized()
 	s.aim = inp.get("aim", s.pos + s.f * 300.0)
 	s.fire = bool(inp.get("fire", false))
+	# Fire assist: holding fire with no hand on the helm swings the main battery onto
+	# the aim (fixed guns only bear one way).
+	if s.fire and s.face == Vector2.ZERO and absf(s.turn) < 0.1 and mv.length_squared() <= 0.01:
+		var to: Vector2 = s.aim - s.pos
+		if to.length() > s.radius:
+			s.face = gun_face(s, to.normalized())
 	s.boost = bool(inp.get("boost", false))
 	s.cutting = bool(inp.get("salvage", false))
 	# Missiles lock onto the enemy nearest the cursor.
 	if tick % 6 == 0 or get_ship(s.target_id) == null:
 		s.target_id = _nearest_enemy_to(s.aim, 1, 420.0)
+
+
+## In the fight: keep the main battery on the target and slide round it on the
+## jets, the main engine holding the range (fixed guns only bear one way).
+static func fight_stance(s: SimShip, tgt: SimShip, dir: Vector2, dist: float, pref: float, orbit: float) -> void:
+	s.face = gun_face(s, dir)
+	var m := ShipDesign.mount_dir(s.f, s.main_mount)
+	var rel := s.vel - tgt.vel
+	var want := VMath.right_of(dir) * orbit * 190.0 + dir * clampf(dist - pref, -150.0, 150.0) * 0.8
+	var err := want - rel
+	s.thrust = clampf(err.dot(s.f) / 60.0, -0.5, 1.0) if m.dot(dir) > 0.7 or s.main_mount != 0 else 0.2
+	s.strafe = clampf(err.dot(VMath.right_of(s.f)) / 40.0, -1.0, 1.0)
+
+
+## The heading that brings a ship's main battery to bear along `dir`.
+static func gun_face(s: SimShip, dir: Vector2) -> Vector2:
+	return ShipDesign.mount_dir(dir, -s.main_mount)
 
 
 func _nearest_enemy_to(p: Vector2, team: int, max_dist: float) -> int:
@@ -735,13 +763,13 @@ func _nearest_enemy_to(p: Vector2, team: int, max_dist: float) -> int:
 
 # ---------------------------------------------------------------- ships
 
-func _spawn_ship(design: Dictionary, at: Vector2, heading: Vector2, team: int, kind: String) -> SimShip:
+func _spawn_ship(design: Dictionary, at: Vector2, heading: Vector2, team: int, kind: String, mounts := {}) -> SimShip:
 	var s := SimShip.new()
 	s.id = next_id
 	next_id += 1
 	s.team = team
 	s.kind = kind
-	s.setup(design, at, heading)
+	s.setup(design, at, heading, mounts)
 	s.home = at
 	s.aim = at + heading * 300.0
 	ships.append(s)
@@ -939,7 +967,7 @@ func _ship_weapons(s: SimShip) -> void:
 		elif s.team == 0 and s.kind == "player":
 			desired = (s.aim - wp)
 			if assist != null and speed > 0.0 and w.kind != "missile":
-				desired = VMath.lead(wp, assist.pos, assist.vel - s.vel * 0.5, speed) - wp
+				desired = VMath.lead(wp, assist.pos, assist.vel - s.vel, speed) - wp
 			if desired.length_squared() < 1.0:
 				desired = s.f
 			desired = desired.normalized()
@@ -949,10 +977,24 @@ func _ship_weapons(s: SimShip) -> void:
 				continue
 			var at := target.pos
 			if speed > 0.0 and w.kind != "missile":
+				# Raider gunners lead you as if their own drift only counted half: a rough
+				# crew, easiest to dodge while they're moving fast themselves.
 				at = VMath.lead(wp, target.pos, target.vel - s.vel * 0.5, speed)
 			var err: float = maxf(0.02, 0.2 - s.tier * 0.04) * (DIFF_AIM[clampi(difficulty, 0, 2)] if s.team == 1 else 1.0)
 			desired = VMath.rotate_small((at - wp).normalized(), err * (rng.rand_float() - 0.5) * 2.0)
 			want_fire = s.fire and (target.pos - wp).length() < rng_w + target.radius
+		# A fixed mount swings only so far either side of the way it faces: a target
+		# outside the arc it can't hit (outposts and escort drones turn all round).
+		var arc := deg_to_rad(float(w.get("arc", 180.0)))
+		if arc < PI and s.kind != "outpost" and s.kind != "drone":
+			var mount := s.mount_dir(c)
+			var off := mount.angle_to(desired)
+			if absf(off) > arc:
+				want_fire = false
+				desired = VMath.rotate(mount, signf(off) * arc)
+			var now_off := mount.angle_to(cell.aim)
+			if absf(now_off) > arc:
+				cell.aim = VMath.rotate(mount, signf(now_off) * arc)
 		var turn_step: float = float(w.get("turn", 4.0)) * (1.0 + float(s.stats.get("track", 0.0))) * DT
 		var aim_now: Vector2 = cell.aim
 		cell.aim = VMath.turn_toward(aim_now, desired, turn_step)
@@ -1758,7 +1800,9 @@ func _kill(s: SimShip) -> void:
 			if not arena:
 				if not ShipDesign.same(pl.design, ShipDesign.starter()):
 					pl["lost"] = pl.design
+					pl["lost_mounts"] = pl.get("mounts", {})
 				pl.design = ShipDesign.starter()
+				pl["mounts"] = {}
 				pl["credit"] = ShipDesign.cost(pl.design)
 			pl.state = "dead"
 			pl.ship_id = -1
@@ -2454,6 +2498,7 @@ func _ai(s: SimShip) -> void:
 	if ai.charging:
 		var lead := tgt.pos + (tgt.vel - s.vel) * clampf(dist / 800.0, 0.0, 0.5)
 		s.face = (lead - s.pos).normalized()
+		s.fire = dist < float(ai.get("range", 500.0)) + tgt.radius
 		s.thrust = 1.0 if s.f.dot(s.face) > 0.4 else 0.2
 		s.boost = s.f.dot(s.face) > 0.9 and dist < 600.0 and s.energy > 8.0
 		s.fire = dist < float(ai.get("range", 500.0)) + tgt.radius
@@ -2466,12 +2511,16 @@ func _ai(s: SimShip) -> void:
 		var lead_pt := tgt.pos + tgt.vel * 0.4
 		s.face = (lead_pt - s.pos).normalized()
 		s.thrust = 1.0 if s.f.dot(s.face) > 0.5 else 0.25
-	elif dist < pref * 0.65:
+		if s.main_mount != 0 and dist < pref * 2.0:
+			# Broadside guns: close in sideways, guns on.
+			s.face = gun_face(s, dir)
+			s.thrust = 0.0
+			s.strafe = -1.0 if s.main_mount == 1 else (1.0 if s.main_mount == 3 else 0.0)
+	elif dist < pref * 0.4:
 		s.face = (-dir + VMath.right_of(dir) * orbit * 0.6).normalized()
 		s.thrust = 0.9 if s.f.dot(s.face) > 0.3 else 0.2
 	else:
-		s.face = (VMath.right_of(dir) * orbit + dir * ((dist - pref) / pref)).normalized()
-		s.thrust = 0.75 if s.f.dot(s.face) > 0.4 else 0.2
+		fight_stance(s, tgt, dir, dist, pref, orbit)
 	if (tick + s.id * 7) % 300 == 0:
 		ai["orbit"] = -orbit
 	s.fire = dist < float(ai.get("range", 500.0)) + tgt.radius + 60.0
@@ -3107,7 +3156,7 @@ func profile() -> Dictionary:
 	var wings: Array = []
 	for i in players.size():
 		var pl: Dictionary = players[i]
-		var arr: Array = ShipDesign.to_array(pl.design)
+		var arr: Array = ShipDesign.to_array(pl.design, pl.get("mounts", {}))
 		var la: Array = ShipDesign.to_array(pl.get("lost", {}))
 		while designs.size() <= i:
 			designs.append([])
@@ -3196,6 +3245,7 @@ func load_profile(p: Dictionary) -> void:
 		var d := ShipDesign.from_array(designs[i] if designs[i] is Array else [])
 		if not d.is_empty():
 			players[i].design = d
+			players[i]["mounts"] = ShipDesign.mounts_from_array(designs[i])
 			players[i]["credit"] = 0
 	seat_lost = []
 	for d in _arr(p, "lost").slice(0, 4):

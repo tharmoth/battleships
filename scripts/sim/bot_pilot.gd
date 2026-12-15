@@ -83,6 +83,16 @@ func think(w: SimWorld) -> Array:
 			inp["aim"] = threat.pos + threat.vel * 0.3
 			inp["fire"] = true
 		inp["move"] = w.steer_around_rocks(s.pos, s.radius, inp["move"])
+		if threat != null and (threat.pos - s.pos).length() < 600.0:
+			# Chased: a fighting retreat, guns turned on the pursuer while the jets and
+			# the reverse carry it on home.
+			var tdir := (threat.pos - s.pos).normalized()
+			var out := FlightComputer.hold(w, s, (inp["move"] as Vector2) * 150.0, SimWorld.gun_face(s, tdir), 260.0)
+			inp.erase("move")
+			inp["thrust"] = out.thrust
+			inp["strafe"] = out.strafe
+			inp["face"] = out.face
+			inp["boost"] = false
 		_unstick(w, s, inp)
 		if s.pos.length() < SimWorld.DOCK_RADIUS * 0.8:
 			actions.append({"type": "dock", "player": player})
@@ -121,12 +131,16 @@ func think(w: SimWorld) -> Array:
 		# In vacuum every m/s has to be taken off again: close in hard only from far
 		# off, and fight at a pace it can turn round.
 		var pace := 1.0 if d > keep + 500.0 else 0.6
-		if d > keep + 60.0:
+		if d > keep + 500.0:
 			inp["move"] = dir * pace
-		elif d < keep - 140.0:
-			inp["move"] = (-dir + VMath.right_of(dir)).normalized() * pace
 		else:
-			inp["move"] = VMath.right_of(dir) * pace
+			# Fixed guns: hold them on the target and slide round it, the way a captain
+			# does with the flight computer (a heading and a velocity against it).
+			var want := VMath.right_of(dir) * 110.0 + dir * clampf(d - keep, -160.0, 200.0) * 0.7
+			var out := FlightComputer.hold(w, s, e.vel + want, SimWorld.gun_face(s, dir), 260.0)
+			inp["thrust"] = out.thrust
+			inp["strafe"] = out.strafe
+			inp["face"] = out.face
 		inp["aim"] = e.pos + (e.vel - s.vel) * (d / 1400.0)
 		inp["fire"] = d < 950.0
 	elif pick != null:
