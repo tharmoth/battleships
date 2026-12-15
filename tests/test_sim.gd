@@ -414,7 +414,28 @@ func test_rocks_stop_shots_and_break_into_scrap() -> void:
 	check(hits > 0, "shots hit the rock")
 	check(broke, "the rock broke")
 	check(w.rocks.size() >= 2, "a big rock splits: %d" % w.rocks.size())
-	check(w.pickups.size() > 0 or me.scrap > 0, "breaking it drops scrap")
+
+
+func test_loose_scrap_comes_in_lumps() -> void:
+	var w := _world()
+	w.pickups.clear()
+	# A hundred crumbs of 2: about a third of them come out as lumps, worth the same.
+	for i in 100:
+		w._drop_scrap(Vector2(9000, 9000), Vector2.ZERO, 2)
+	var total := 0
+	for p in w.pickups:
+		check(p.value >= SimWorld.SCRAP_LUMP, "no crumbs (%d)" % p.value)
+		total += p.value
+	check(total > 120 and total < 290, "worth about the same on average (%d of 200)" % total)
+	check(w.pickups.size() < 50, "in far fewer chunks (%d)" % w.pickups.size())
+	# A big drop: a few heavy pieces, every scrap of it.
+	w.pickups.clear()
+	w._drop_scrap(Vector2(9000, 9000), Vector2.ZERO, 70)
+	total = 0
+	for p in w.pickups:
+		total += p.value
+	check_eq(total, 70, "a big drop is all there")
+	check(w.pickups.size() <= 3, "in three pieces at most (%d)" % w.pickups.size())
 
 
 func test_ships_bounce_off_rocks() -> void:
@@ -2466,7 +2487,7 @@ func test_a_full_hold_takes_nothing_more_and_a_lost_hold_spills() -> void:
 	me.vel = Vector2.ZERO
 	check_eq(int(me.stats.hold), 60, "two holds")
 	me.scrap = 60
-	w._drop_scrap(me.cell_world(Vector2i(0, -1)), Vector2.ZERO, 5)
+	w._drop_scrap(me.cell_world(Vector2i(0, -1)), Vector2.ZERO, 5, 12.0, 55.0, true)
 	for i in 30:
 		w.step([{}])
 	check_eq(me.scrap, 60, "full")

@@ -513,8 +513,7 @@ static func _cleared(w: SimWorld, r: Vector2i, s: SimShip) -> void:
 	## The sweep cache: deeper rooms pay more, and so do the nastier themes.
 	var worth := int((14.0 + 12.0 * t) * float(THEMES[theme(w, r)].get("cache", 1.0)))
 	var at := fit(s.pos + s.f * 260.0, 200.0)
-	for i in 3:
-		w._drop_scrap(at + VMath.rotate(Vector2(30, 0), float(i) * 2.1), s.vel, worth / 3)
+	w._drop_scrap(at, s.vel, worth, 12.0, 55.0, true)
 	# Plans in the cache: Haul Drones from two gates out, else (half the time) a part
 	# the yard doesn't know yet, of the room's danger.
 	var plan := ""

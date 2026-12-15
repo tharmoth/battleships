@@ -85,6 +85,10 @@ const SPIN_ACCEL := 2.5
 const SPIN_SETTLE := 0.35
 ## Share of a part's cost dropped as scrap when it is shot away, or falls off whole.
 const DROP_DESTROYED := 0.12
+## Loose scrap comes in lumps: the smallest a loot drop makes (smaller drops are a
+## whole lump now and then, the same on average), and the size a big drop splits into.
+const SCRAP_LUMP := 6
+const SCRAP_PIECE := 24
 const DROP_DETACHED := 0.3
 ## Share of a dead bandit's sound parts that stay on its hulk.
 const HULK_KEEP := 0.65
@@ -1683,7 +1687,7 @@ func _kill(s: SimShip) -> void:
 	s.salvage.clear()
 	if s.scrap > 0:
 		var first := pickups.size()
-		_drop_scrap(s.pos, s.vel, s.scrap)
+		_drop_scrap(s.pos, s.vel, s.scrap, 12.0, 55.0, s.team == 0)
 		s.scrap = 0
 		# A captain's lost hold waits for them to come back for it.
 		if s.team == 0:
@@ -1831,10 +1835,17 @@ func _contact_cell(s: SimShip, toward: Vector2) -> Vector2i:
 
 # ---------------------------------------------------------------- scrap and blueprints
 
-func _drop_scrap(at: Vector2, base_vel: Vector2, value: int, drift_lo := 12.0, drift_hi := 55.0) -> void:
+func _drop_scrap(at: Vector2, base_vel: Vector2, value: int, drift_lo := 12.0, drift_hi := 55.0, exact := false) -> void:
 	if value <= 0:
 		return
-	var pieces := clampi(int(ceil(float(value) / 12.0)), 1, 5)
+	if not exact and value < SCRAP_LUMP:
+		# Loot comes in worthwhile lumps: a small drop is now and then a whole lump
+		# (the same on average) rather than a crumb every time. A captain's own
+		# cargo, spilled, is never rounded away (exact).
+		if rng.rand_float() * float(SCRAP_LUMP) >= float(value):
+			return
+		value = SCRAP_LUMP
+	var pieces := clampi(int(ceil(float(value) / SCRAP_PIECE)), 1, 4)
 	var left := value
 	for i in pieces:
 		var v := left / (pieces - i)
@@ -2195,7 +2206,7 @@ static func pickup_mass(p: SimPickup) -> float:
 
 ## How fast a pickup may meet an intake's mouth and still be swallowed.
 static func catch_speed(p: SimPickup) -> float:
-	return CATCH_SPEED * clampf(1.15 - pickup_mass(p) * 0.6, 0.45, 1.1)
+	return CATCH_SPEED * clampf(1.15 - pickup_mass(p) * 0.3, 0.45, 1.1)
 
 
 ## A loose chunk crossing an intake's front face goes in: its momentum carries into
@@ -2340,7 +2351,7 @@ func _spill_cargo(s: SimShip) -> void:
 		return
 	s.scrap -= over
 	var first := pickups.size()
-	_drop_scrap(s.pos, s.vel, over)
+	_drop_scrap(s.pos, s.vel, over, 12.0, 55.0, true)
 	for k in range(first, pickups.size()):
 		pickups[k].lost = true
 		pickups[k].ttl = LOST_CARGO_TIME

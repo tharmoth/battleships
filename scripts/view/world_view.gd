@@ -661,7 +661,7 @@ const CHUNK_LIGHT := Vector2(-0.6, -0.8)
 ## A tumbling, jagged chunk of salvage: a lit fan of facets with a brass core.
 func _draw_chunk(at: Vector2, id: int, value: float, fade: float, lost: bool, ice := false) -> void:
 	var h := hash(id)
-	var size := 4.0 + minf(value, 12.0) * 0.55
+	var size := 4.0 + sqrt(minf(value, 48.0)) * 2.0
 	var z := camera.zoom.x if camera != null else 1.0
 	size = maxf(size, 2.6 / maxf(z, 0.05))
 	var rate := (0.3 + float(h % 97) / 97.0 * 1.4) * (1.0 if (h >> 7) & 1 == 0 else -1.0)
@@ -882,7 +882,7 @@ func _draw_catch_marks(vis: Rect2) -> void:
 		var handled := p.held >= 0 or p.hauled >= 0
 		if handled:
 			col = catch_tint(0.0, catch)
-		var r := Parts.CELL * 0.85 if p.kind == "part" else 9.0 + minf(float(p.value) * (0.4 if p.kind == "ice" else 1.0), 12.0) * 0.5
+		var r := Parts.CELL * 0.85 if p.kind == "part" else 9.0 + sqrt(minf(float(p.value) * (0.4 if p.kind == "ice" else 1.0), 48.0)) * 1.6
 		r = maxf(r, 6.0 / z)
 		var a := clampf(1.2 - sqrt(d2) / MARK_RANGE, 0.15, 0.6)
 		col.a = a
