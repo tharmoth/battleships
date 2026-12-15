@@ -149,7 +149,9 @@ The title and pause menus also offer:
    they lead to as **?**. Kill every raider and scavenger in a room and it is **swept
    clean**: a cache of scrap breaks loose (bigger the deeper you are, doubled in a
    raider nest, half again in minefields and ion storms) and the chart scouts where
-   each gate leads.
+   each gate leads. Gates into rooms nobody has visited stay **sealed** (barred, with a
+   count of the raiders left) until the room you're in is swept; gates back to rooms
+   you know, and every gate out of the home bubble, are always open.
    A swept room stays quiet while you're in it and fills again some time after you
    leave. The HUD's edge markers point home, to the Dreadnought and to job beacons by
    way of the gates, counting gates; the autopilot (H) flies the gates for you.

@@ -546,7 +546,8 @@ func _draw_room_markers(s: SimShip, size: Vector2) -> void:
 			continue
 		var g := SimRooms.gate_pos(here, b)
 		var known := SimRooms.charted(world, b) >= 1
-		_edge_marker(g, size, Color(0.6, 0.85, 1.0, 0.55), ("GATE · " + SimRooms.name(world.seed_value, b)) if known else "GATE · ?")
+		var shut := SimRooms.sealed(world, here, b)
+		_edge_marker(g, size, Color(0.8, 0.55, 0.5, 0.55) if shut else Color(0.6, 0.85, 1.0, 0.55), (("GATE · " + SimRooms.name(world.seed_value, b)) if known else "GATE · ?") + (" · SEALED" if shut else ""))
 
 
 func _draw_radar(s: SimShip, size: Vector2) -> void:

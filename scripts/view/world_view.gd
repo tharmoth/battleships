@@ -409,6 +409,9 @@ func _draw_gate(a: Vector2i, b: Vector2i, vis: Rect2, px: float) -> void:
 	var known := SimRooms.charted(world, b)
 	var danger := clampf(SimRooms.room_tier(b, SimRooms.center(b)) / 6.0, 0.0, 1.0)
 	var col := Color(0.45, 0.9, 1.0).lerp(Color(1.0, 0.45, 0.3), danger) if known >= 1 else Color(0.7, 0.72, 0.8)
+	var shut := SimRooms.sealed(world, a, b)
+	if shut:
+		col = Color(0.62, 0.5, 0.5)
 	var rr := SimRooms.GATE_RADIUS
 	backdrop_glow(g, rr * 2.2, Color(col, 0.25 + 0.08 * sin(t * 2.0)))
 	# Turning ring segments and the chevrons out through the wall in one call,
@@ -432,12 +435,22 @@ func _draw_gate(a: Vector2i, b: Vector2i, vis: Rect2, px: float) -> void:
 	var swirl := fmod(t * 0.5, 1.0)
 	_arc_lines(lp, lc, g, rr * (0.9 - 0.7 * swirl), 0.0, TAU, 24, Color(col, 0.5 * swirl))
 	draw_multiline_colors(lp, lc, 2.0)
-	draw_circle(g, 8.0, Color(1, 1, 1, 0.6 + 0.3 * sin(t * 5.0)))
+	if shut:
+		# Sealed: bars across the eye instead of the light.
+		for k in 3:
+			var y := (float(k) - 1.0) * rr * 0.3
+			var hw := sqrt(maxf(rr * rr * 0.36 - y * y, 0.0))
+			draw_line(g + Vector2(-hw, y), g + Vector2(hw, y), Color(1.0, 0.4, 0.35, 0.75), 5.0)
+	else:
+		draw_circle(g, 8.0, Color(1, 1, 1, 0.6 + 0.3 * sin(t * 5.0)))
 	var title := SimRooms.name(world.seed_value, b) if known >= 1 else "UNCHARTED"
 	var dn: String = SimWorld.DANGER[mini(int(SimRooms.room_tier(b, SimRooms.center(b))), SimWorld.DANGER.size() - 1)]
 	var sub := ("%s  ·  %s" % [dn, SimRooms.THEMES[SimRooms.theme(world, b)].name]) if known >= 1 else "Danger: %s" % dn
 	if b == SimRooms.next_hop(world, a, SimRooms.HOME) and a != SimRooms.HOME:
 		sub += "  ·  HOMEWARD"
+	if shut:
+		var left := SimRooms.hostiles(world, a)
+		sub = "SEALED  ·  %d raider%s left in this room" % [left, "" if left == 1 else "s"]
 	var fs := int(clampf(13.0 * px, 13.0, 40.0))
 	draw_string(font, g + Vector2(-150, -rr - 18.0 - fs), title.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 300, fs, Color(col, 0.95))
 	draw_string(font, g + Vector2(-150, -rr - 14.0), sub, HORIZONTAL_ALIGNMENT_CENTER, 300, int(fs * 0.85), Color(col, 0.7))

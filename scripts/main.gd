@@ -2524,10 +2524,14 @@ func _handle_events(events: Array) -> void:
 						head = "Home  ·  Kestrel-9's bubble"
 					hud.banner(head, "%s  %d gate%s out.%s" % [th.blurb, gates, "" if gates == 1 else "s",
 						"  Charted: you can launch straight here from the shipyard." if bool(e.first) and rr != SimRooms.HOME else ""])
+			"gate_sealed":
+				if int(e.player) == me:
+					hud.message("Gate sealed: %d raider%s still hold this room. Clear them to open the way on (gates back are open)." % [int(e.left), "" if int(e.left) == 1 else "s"], Color(1.0, 0.55, 0.45), 3.5)
+					sfx.play("denied", -10.0)
 			"room_clear":
 				if int(e.player) == me:
 					var plan := str(e.get("plan", ""))
-					hud.message("ROOM CLEAR. A cache breaks loose (%d scrap%s), and the chart shows where every gate here leads." % [int(e.worth), (", and plans for the " + str(Parts.get_def(plan).name)) if plan != "" else ""], UiTheme.GOLD, 6.0)
+					hud.message("ROOM CLEAR. The gates on are open; a cache breaks loose (%d scrap%s), and the chart shows where every gate here leads." % [int(e.worth), (", and plans for the " + str(Parts.get_def(plan).name)) if plan != "" else ""], UiTheme.GOLD, 6.0)
 					sfx.play("blueprint", -6.0, 1.2)
 			"dock_refused":
 				if int(e.player) == me and Time.get_ticks_msec() - refused_ms > 4000:

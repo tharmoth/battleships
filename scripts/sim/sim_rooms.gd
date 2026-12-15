@@ -382,10 +382,34 @@ static func step(w: SimWorld) -> void:
 			var a := room_of(s.pos)
 			for b in links(w.seed_value, a):
 				if (gate_pos(a, b) - s.pos).length() < GATE_RADIUS + s.radius * 0.4:
-					jump(w, s, a, b)
+					if s.kind == "player" and sealed(w, a, b):
+						_bounce_off_gate(w, s, a, b)
+					else:
+						jump(w, s, a, b)
 					break
 	for p in w.pickups:
 		_wall(p, 6.0)
+
+
+## A gate into a room nobody has been to stays sealed while raiders hold the room
+## it leaves: sweep a room to open the way on. Gates back to known rooms, and out
+## of the home bubble, are always open.
+static func sealed(w: SimWorld, a: Vector2i, b: Vector2i) -> bool:
+	return a != HOME and charted(w, b) < 2 and hostiles(w, a) > 0
+
+
+## A captain flew into a sealed gate: it throws them back out, and says how many
+## raiders are left to deal with.
+static func _bounce_off_gate(w: SimWorld, s: SimShip, a: Vector2i, b: Vector2i) -> void:
+	var g := gate_pos(a, b)
+	var n := (s.pos - g)
+	n = n / n.length() if n.length() > 0.01 else -Vector2(b - a)
+	s.pos = g + n * (GATE_RADIUS + s.radius * 0.4 + 2.0)
+	var vn := s.vel.dot(n)
+	if vn < 0.0:
+		s.vel -= n * vn * (1.0 + WALL_BOUNCE)
+	s.gate_until = w.tick + int(GATE_COOLDOWN * SimWorld.TICK_RATE)
+	w.events.append({"t": "gate_sealed", "player": s.owner, "pos": g, "left": hostiles(w, a)})
 
 
 ## Keeps a body (anything with pos and vel) inside its room's wall.

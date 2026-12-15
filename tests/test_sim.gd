@@ -3051,6 +3051,37 @@ func test_a_gate_carries_a_captain_and_their_tow_to_the_next_room() -> void:
 	check(SimRooms.room_of(s.pos) == b, "no jump while the gate cools")
 
 
+func test_gates_on_stay_sealed_until_the_room_is_swept() -> void:
+	var w := _rooms_world()
+	var s := w.player_ship(0)
+	var a: Vector2i = SimRooms.links(w.seed_value, SimRooms.HOME)[0]
+	var b := Vector2i.ZERO
+	for n in SimRooms.links(w.seed_value, a):
+		if n != SimRooms.HOME:
+			b = n
+	check(b != Vector2i.ZERO, "room %s has a gate on" % SimRooms.key(a))
+	for o in w.ships.duplicate():
+		if o.team == 1:
+			w._remove_ship(o)
+	var e := w._spawn_enemy(EnemyDesigner.build(w.rng, 80, 1.0, "raider"), SimRooms.center(a) + Vector2(300, 300), "raider", 1.0, Vector2i(999, 999))
+	e.ai["passive"] = true
+	SimRooms._enter(w, 0, a)
+	var into := func() -> bool:
+		s.pos = SimRooms.gate_pos(a, b) - Vector2(b - a) * 30.0
+		s.vel = Vector2(b - a) * 120.0
+		s.gate_until = 0
+		for i in 3:
+			w.step([{}], [])
+		return SimRooms.room_of(s.pos) == b
+	check(SimRooms.sealed(w, a, b), "sealed with a raider in the room")
+	check(not into.call(), "bounced off the sealed gate")
+	check(SimRooms.room_of(s.pos) == a, "still in the room")
+	check(not SimRooms.sealed(w, a, SimRooms.HOME), "the way home is open")
+	w._remove_ship(e)
+	check(not SimRooms.sealed(w, a, b), "open once the room is clear")
+	check(into.call(), "through it now")
+
+
 func test_raiders_only_go_for_captains_in_their_own_room() -> void:
 	var w := _rooms_world()
 	var s := w.player_ship(0)
