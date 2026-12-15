@@ -1,10 +1,13 @@
 ## On-screen twin sticks and buttons for phones and tablets.
 ## Hidden until the first real touch; after that the left half of the screen is
-## a floating move stick, the right half an aim stick that fires while held.
+## a floating move stick, the right half an aim stick that fires while held. After
+## HELM, the next touch is a helm gesture instead: tap to point, drag for a velocity.
 class_name TouchControls
 extends Control
 
 signal pressed_button(id: String)
+## The helm gesture (after HELM): "begin", "move" and "end", with the touch's position.
+signal helm_gesture(phase: String, at: Vector2)
 
 const STICK_R := 70.0
 const DEAD := 0.18
@@ -20,6 +23,9 @@ var show_cut := false
 ## A wreck in torch reach: offer a hold-to-cut button.
 var show_torch := false
 var cutting := false
+## HELM was tapped: the next touch on the view is a helm gesture, not a stick.
+var helm_armed := false
+var _helm_touch := -1
 
 var _move_touch := -1
 var _move_center := Vector2.ZERO
@@ -50,6 +56,7 @@ func buttons() -> Dictionary:
 		"autopilot": [Vector2(vs.x - r * 5.0 - 30.0, r + 14.0), r * 0.8, "AUTO"],
 		"lock": [Vector2(vs.x - r * 7.0 - 38.0, r + 14.0), r * 0.8, "LOCK"],
 		"stop": [Vector2(vs.x - r * 9.0 - 46.0, r + 14.0), r * 0.8, "STOP"],
+		"helm": [Vector2(vs.x - r * 11.0 - 54.0, r + 14.0), r * 0.8, "HELM"],
 		# Above the radar, under the right thumb's reach.
 		"boost": [Vector2(vs.x - 100.0, vs.y - 250.0 - r), r, "BOOST"],
 	}
@@ -65,6 +72,8 @@ func buttons() -> Dictionary:
 func release_all() -> void:
 	_move_touch = -1
 	_aim_touch = -1
+	_helm_touch = -1
+	helm_armed = false
 	_button_touch.clear()
 	move = Vector2.ZERO
 	aim = Vector2.ZERO
@@ -100,12 +109,17 @@ func _input(e: InputEvent) -> void:
 						boosting = true
 					elif id == "torch":
 						cutting = true
+					elif id == "helm":
+						helm_armed = not helm_armed
 					else:
 						pressed_button.emit(id)
 					get_viewport().set_input_as_handled()
 					queue_redraw()
 					return
-			if t.position.x < size.x * 0.5 and _move_touch == -1:
+			if helm_armed and _helm_touch == -1:
+				_helm_touch = t.index
+				helm_gesture.emit("begin", t.position)
+			elif t.position.x < size.x * 0.5 and _move_touch == -1:
 				_move_touch = t.index
 				_move_center = t.position
 				_move_at = t.position
@@ -122,6 +136,10 @@ func _input(e: InputEvent) -> void:
 				elif _button_touch[t.index] == "torch":
 					cutting = false
 				_button_touch.erase(t.index)
+			if t.index == _helm_touch:
+				_helm_touch = -1
+				helm_armed = false
+				helm_gesture.emit("end", t.position)
 			if t.index == _move_touch:
 				_move_touch = -1
 				move = Vector2.ZERO
@@ -131,7 +149,10 @@ func _input(e: InputEvent) -> void:
 		queue_redraw()
 	elif e is InputEventScreenDrag:
 		var d := e as InputEventScreenDrag
-		if d.index == _move_touch:
+		if d.index == _helm_touch:
+			helm_gesture.emit("move", d.position)
+			get_viewport().set_input_as_handled()
+		elif d.index == _move_touch:
 			_move_at = d.position
 			var v := (_move_at - _move_center) / STICK_R
 			# The stick's base follows a thumb that runs past its rim.
@@ -179,6 +200,12 @@ func _draw() -> void:
 		draw_arc(hint, STICK_R, 0.0, TAU, 40, Color(1.0, 0.5, 0.3, 0.12), 2.0)
 		draw_string(font, hint + Vector2(-40, 5), "AIM + FIRE", HORIZONTAL_ALIGNMENT_CENTER, 80, 14, Color(1.0, 0.5, 0.3, 0.3))
 	var held := _button_touch.values()
+	if helm_armed:
+		held.append("helm")
+		if _helm_touch == -1:
+			var msg := "Tap to point the ship  ·  drag to set your velocity (start on something to match it)"
+			draw_rect(Rect2(0, size.y * 0.2 - 22, size.x, 32), Color(0.02, 0.04, 0.08, 0.6))
+			draw_string(font, Vector2(0, size.y * 0.2), msg, HORIZONTAL_ALIGNMENT_CENTER, size.x, 16, Color(0.55, 1.0, 0.75, 0.85))
 	for id in buttons():
 		var b: Array = buttons()[id]
 		var on: bool = id in held

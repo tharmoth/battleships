@@ -148,6 +148,7 @@ func _ready() -> void:
 	ui_root.add_child(touch)
 	touch.hide()
 	touch.pressed_button.connect(_on_touch_button)
+	touch.helm_gesture.connect(_on_touch_helm)
 	shipyard = Shipyard.new()
 	ui_root.add_child(shipyard)
 	shipyard.hide()
@@ -1436,15 +1437,25 @@ func _helm_release(note: String) -> void:
 var _rdrag_from := Vector2.ZERO
 
 
-## --rdrag=x0,y0,x1,y1[,hold] (or rock,dx,dy[,hold]): a right-button drag across the screen, made of real
+## --rdrag=x0,y0,x1,y1[,hold] (or rock,dx,dy[,hold]); --tdrag= the same by touch, after HELM: a right-button drag across the screen, made of real
 ## input events (frames 75 to 92; with hold, the button stays down for a screenshot).
 func _debug_rdrag() -> void:
 	var arg := ""
+	var by_touch := false
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--rdrag="):
+		if a.begins_with("--rdrag=") or a.begins_with("--tdrag="):
 			arg = a.substr(8)
+			by_touch = a.begins_with("--tdrag=")
 	if arg == "":
 		return
+	if by_touch and (frames == 75 or frames == 77):
+		# Wake the touch controls (a frame for them to show), then tap HELM.
+		for down in [true, false]:
+			var w := InputEventScreenTouch.new()
+			w.index = 3
+			w.pressed = down
+			w.position = Vector2(4, 4) if frames == 75 else (touch.buttons()["helm"][0] as Vector2)
+			Input.parse_input_event(w)
 	var n := arg.split(",")
 	if n[0] == "rock":
 		# rock,dx,dy[,hold]: from the nearest rock, wherever it shows on screen.
@@ -1461,6 +1472,23 @@ func _debug_rdrag() -> void:
 	var p0 := Vector2(float(n[0]), float(n[1]))
 	var p1 := Vector2(float(n[2]), float(n[3]))
 	var at := p0.lerp(p1, clampf((frames - 76) / 12.0, 0.0, 1.0))
+	if by_touch:
+		if frames < 79:
+			return
+		var te: InputEvent
+		if frames == 79 or (frames == 92 and not (n.size() > 4 and n[4] == "hold")):
+			var st := InputEventScreenTouch.new()
+			st.index = 0
+			st.pressed = frames == 79
+			st.position = at
+			te = st
+		else:
+			var sd := InputEventScreenDrag.new()
+			sd.index = 0
+			sd.position = at
+			te = sd
+		Input.parse_input_event(te)
+		return
 	get_viewport().warp_mouse(at)
 	var e: InputEvent
 	if frames == 75 or (frames == 92 and not (n.size() > 4 and n[4] == "hold")):
@@ -1526,6 +1554,25 @@ func _helm_what(t: Dictionary, kind: String) -> String:
 	return "CHUNK" if kind == "pickup" else kind.to_upper()
 
 
+## Where the drag in progress points, in the world: the mouse, or the touch.
+func _drag_point() -> Vector2:
+	if drag.get("touch", false):
+		return view.get_canvas_transform().affine_inverse() * (drag.screen as Vector2)
+	return view.get_global_mouse_position()
+
+
+func _on_touch_helm(phase: String, at: Vector2) -> void:
+	if phase == "begin":
+		if world.players[me].state == "flying":
+			_drag_begin(at)
+		return
+	if drag.is_empty() or not drag.get("touch", false):
+		return
+	drag.screen = at
+	if phase == "end":
+		_drag_end()
+
+
 func _cam_center() -> Vector2:
 	return view.camera.get_screen_center_position() if view.camera != null else Vector2.ZERO
 
@@ -1533,18 +1580,23 @@ func _cam_center() -> Vector2:
 ## The velocity the drag in progress sets: the mouse's travel on screen, in metres
 ## (an arrow as long as one second of flight at that speed).
 func _drag_vec() -> Vector2:
-	var v: Vector2 = (view.get_global_mouse_position() - _cam_center()) - (drag.press as Vector2)
+	var v: Vector2 = (_drag_point() - _cam_center()) - (drag.press as Vector2)
 	v = v.limit_length(DRAG_MAX)
 	return Vector2.ZERO if v.length() < DRAG_SNAP else v
 
 
-func _drag_begin() -> void:
+## Starts a helm drag: at the mouse, or at a touch (screen position) after HELM.
+func _drag_begin(touch_at := Vector2.INF) -> void:
 	var s := world.player_ship(me)
 	if s == null:
 		return
-	var at := view.get_global_mouse_position()
-	var got: Array = FlightComputer.pick(world, at, 36.0 / maxf(view.zoom_target, 0.1), s, true)
-	drag = {"press": at - _cam_center(), "kind": got[0] if not got.is_empty() else "", "id": int(got[1]) if not got.is_empty() else -1, "moved": false}
+	var by_touch := touch_at != Vector2.INF
+	drag = {"touch": by_touch, "screen": touch_at}
+	var at := _drag_point()
+	# A fingertip is less exact than a pointer: pick, and start dragging, more loosely.
+	var got: Array = FlightComputer.pick(world, at, (56.0 if by_touch else 36.0) / maxf(view.zoom_target, 0.1), s, true)
+	drag.merge({"press": at - _cam_center(), "kind": got[0] if not got.is_empty() else "", "id": int(got[1]) if not got.is_empty() else -1, "moved": false,
+			"start": DRAG_START * (1.8 if by_touch else 1.0)}, true)
 
 
 func _drag_track() -> void:
@@ -1557,12 +1609,12 @@ func _drag_track() -> void:
 		view.drag = {}
 		return
 	var z: float = view.camera.zoom.x if view.camera != null else 1.0
-	var raw: Vector2 = (view.get_global_mouse_position() - _cam_center()) - (drag.press as Vector2)
-	if raw.length() * z > DRAG_START:
+	var raw: Vector2 = (_drag_point() - _cam_center()) - (drag.press as Vector2)
+	if raw.length() * z > float(drag.start):
 		drag.moved = true
 	var t := FlightComputer.target_state(world, drag.kind, drag.id) if drag.kind != "" else {}
 	var origin: Vector2 = t.pos if not t.is_empty() else s.pos
-	view.drag = {"moved": drag.moved, "from": origin, "vec": _drag_vec(), "target": not t.is_empty(), "aim": view.get_global_mouse_position(),
+	view.drag = {"moved": drag.moved, "from": origin, "vec": _drag_vec(), "target": not t.is_empty(), "aim": _drag_point(),
 			"radius": float(t.get("radius", 0.0))}
 
 
@@ -1573,7 +1625,7 @@ func _drag_end() -> void:
 		drag = {}
 		return
 	if not drag.moved:
-		var dir := view.get_global_mouse_position() - s.pos
+		var dir := _drag_point() - s.pos
 		if dir.length() > 1.0:
 			_helm_point(dir.normalized())
 	else:
@@ -1606,7 +1658,7 @@ func _helm(inp: Dictionary) -> void:
 			return
 		inp.erase("turn")
 		inp["face"] = helm_face
-		hud.autopilot = "HEADING SET  ·  turn to take the helm  ·  right-drag sets a velocity"
+		hud.autopilot = "HEADING SET  ·  turn to take the helm  ·  %s sets a velocity" % ("HELM and a drag" if touch.active else "right-drag")
 		view.helm = {"heading": helm_face}
 		return
 	if helm_mode == "vel":
@@ -1837,7 +1889,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
 		if e.pressed and world.players[me].state == "flying":
 			_drag_begin()
-		elif not e.pressed and not drag.is_empty():
+		elif not e.pressed and not drag.is_empty() and not drag.get("touch", false):
 			_drag_end()
 		get_viewport().set_input_as_handled()
 	if e is InputEventMouseButton and e.pressed:

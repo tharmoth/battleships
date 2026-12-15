@@ -54,6 +54,9 @@ Effects setting turns both off).
 **On a touchscreen**, the controls appear on your first touch. Put your left thumb
 anywhere on the left half of the screen to fly, and your right thumb on the right
 half to aim and fire. Buttons for boost, autopilot (AUTO), map and pause sit at the right edge, and a
+row for the flight computer: **LOCK** (the nearest chunk; push forward to bring it in), **STOP**,
+and **HELM**: tap it, then tap the view to point the ship that way, or drag to set the velocity
+to hold (start the drag on a chunk, rock or ship to set it against that thing). A
 **Dock** button appears inside the docking ring once docking would do something. In the
 shipyard, tap to place a part and tap a placed part of the same kind to remove it. Play
 with the phone sideways: on small screens the text and buttons scale up to stay readable,
