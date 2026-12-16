@@ -488,7 +488,8 @@ static func tick30(w: SimWorld) -> void:
 		if n == 0 and int(v.had) >= 1:
 			v.done = true
 			_cleared(w, r, s)
-	# A room nobody is in forgets it was swept: it fills again in time.
+	# A room nobody is in forgets it was swept (its dead stay dead: SimWorld.crews), so
+	# coming back pays no second cache.
 	for k in w.room_visit.keys():
 		if not occupied.has(k):
 			w.room_visit.erase(k)

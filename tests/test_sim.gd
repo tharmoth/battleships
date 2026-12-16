@@ -3613,3 +3613,136 @@ func test_sweeping_a_room_two_gates_out_turns_up_haul_drone_plans() -> void:
 		if p.kind == "blueprint":
 			plans.append(p.part)
 	check("haul" in plans, "haul drone plans in the cache (%s)" % str(plans))
+
+
+## Fills every sector of a room.
+func _fill_room(w: SimWorld, r: Vector2i) -> void:
+	var c := SimRooms.center(r)
+	var rad := SimRooms.radius(r)
+	for x in range(int(floor((c.x - rad) / SimWorld.SECTOR)), int(floor((c.x + rad) / SimWorld.SECTOR)) + 1):
+		for y in range(int(floor((c.y - rad) / SimWorld.SECTOR)), int(floor((c.y + rad) / SimWorld.SECTOR)) + 1):
+			w._ensure_sector(Vector2i(x, y))
+
+
+func _in_room(w: SimWorld, r: Vector2i, kind: String) -> Array:
+	var out: Array = []
+	for s in w.ships:
+		if s.alive and s.kind == kind and SimRooms.room_of(s.pos) == r:
+			out.append(s)
+	return out
+
+
+func test_a_room_one_gate_out_holds_one_scavenger_den() -> void:
+	var w := _rooms_world()
+	var dens := 0
+	for r in SimRooms.ring_rooms(1):
+		if SimRooms.theme(w, r) == "dread" or SimRooms.theme(w, r) == "lair":
+			continue
+		_fill_room(w, r)
+		var caches := _in_room(w, r, "cache").size()
+		var scavs := _in_room(w, r, "scavenger").size()
+		check(caches <= 1, "one cache at most in %s (%d)" % [str(r), caches])
+		if caches == 1:
+			dens += 1
+			check_eq(scavs, SimScavengers.DEN_CREW, "and its crew of four")
+	check(dens >= 2, "most first rooms have their den (%d)" % dens)
+
+
+func test_bandits_stay_dead() -> void:
+	var w := _world()
+	var me := w.player_ship(0)
+	if me == null:
+		w.step([], [{"type": "launch", "player": 0, "design": []}])
+		me = w.player_ship(0)
+	# A sector out where raiders fly, filled until it holds some.
+	var sc := Vector2i(0, 0)
+	for k in range(3, 40):
+		sc = Vector2i(k, 1)
+		w._ensure_sector(sc)
+		if (w.sectors[sc].ids as Array).size() >= 1:
+			break
+	var ids: Array = (w.sectors[sc].ids as Array).duplicate()
+	check(ids.size() >= 1, "found a crewed sector")
+	var victim := w.get_ship(int(ids[0]))
+	var what := victim.kind
+	w._kill(victim)
+	var left := ids.size() - 1
+	# Everyone leaves; the sector is forgotten, then refilled when a captain returns.
+	for id in ids.slice(1):
+		var o := w.get_ship(int(id))
+		if o != null:
+			w._remove_ship(o)
+	w.sectors[sc].ids = []
+	w.sectors[sc].state = "idle"
+	w._ensure_sector(sc)
+	var back: Array = w.sectors[sc].ids
+	var crew := 0
+	for id in back:
+		var o := w.get_ship(int(id))
+		if o != null and o.kind != "wreck":
+			crew += 1
+	check(back.size() <= left, "the dead %s doesn't come back (%d of %d, %d crewed)" % [what, back.size(), ids.size(), crew])
+	# Long after, and across a save, it still doesn't.
+	w.tick += int(SimWorld.SECTOR_RESPAWN * SimWorld.TICK_RATE) * 3
+	var v := SimWorld.new(w.seed_value)
+	v.add_player("A")
+	v.load_profile(JSON.parse_string(JSON.stringify(w.profile())))
+	v._ensure_sector(sc)
+	check((v.sectors[sc].ids as Array).size() <= left, "nor after a reload")
+	# Kill the lot: the sector stays empty for good.
+	for id in back.duplicate():
+		var o := w.get_ship(int(id))
+		if o != null:
+			w._kill(o)
+	for s in w.ships.duplicate():
+		if s.kind == "wreck" and s.sector == sc:
+			w._remove_ship(s)
+	w.sectors[sc].ids = []
+	w.sectors[sc].state = "cleared"
+	w.sectors[sc].until = 0
+	w._ensure_sector(sc)
+	var crewed := 0
+	for id in w.sectors[sc].ids:
+		var o := w.get_ship(int(id))
+		if o != null and o.kind != "wreck":
+			crewed += 1
+	check_eq(crewed, 0, "a swept sector stays swept")
+
+
+func test_scavengers_work_rocks_and_haul_to_their_cache() -> void:
+	var w := _world()
+	w.step([], [{"type": "launch", "player": 0, "design": []}])
+	var me := w.player_ship(0)
+	var sc := Vector2i(3, 3)
+	w.rocks.clear()
+	w._rocks_dirty = true
+	var ids := SimScavengers.spawn_pack(w, sc, SimRng.new(9), 0.3, false, 2)
+	var cache := w.get_ship(int(ids[0]))
+	# A captain nearby (so the sector stays loaded), sitting still, guns cold.
+	me.pos = cache.pos + Vector2(1300, 0)
+	me.vel = Vector2.ZERO
+	_quiet(w, cache.pos)
+	for k in 3:
+		var rk := SimRock.new()
+		rk.id = 90000 + k
+		rk.pos = cache.pos + Vector2.from_angle(k * 2.1) * 450.0
+		rk.radius = 40.0
+		rk.sector = sc
+		w.rocks.append(rk)
+	w._rocks_dirty = true
+	var stash := cache.scrap
+	var mined := false
+	var fastest := 0.0
+	for i in 150 * 60:
+		w.step([{}])
+		me.vel = Vector2.ZERO
+		for id in ids.slice(1):
+			var s := w.get_ship(int(id))
+			if s != null:
+				mined = mined or s.ai.has("mine_at")
+				fastest = maxf(fastest, s.vel.length())
+		if cache.scrap > stash + 20:
+			break
+	check(mined, "they cut chips off the rocks")
+	check(cache.scrap > stash + 20, "and haul them home (%d -> %d)" % [stash, cache.scrap])
+	check(fastest > 60.0, "flying there and back, not parked (%.0f m/s)" % fastest)

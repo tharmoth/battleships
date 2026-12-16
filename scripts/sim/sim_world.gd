@@ -187,6 +187,10 @@ var contracts_done: int = 0
 var contract_skips: int = 0
 ## Outposts destroyed for good, by sector (as "x,y" strings so they save as JSON).
 var forts_dead: Array = []
+## Bandits don't come back: what each sector was first filled with, by "x,y":
+## {"g": a green crew's sector, "n": how many slots, "dead": the slots killed or towed
+## off}. A sector always rolls the same crew; refilled, it leaves the dead out.
+var crews: Dictionary = {}
 ## Arena mode (see SimArena): waves instead of a campaign.
 var arena := false
 ## Campaign space as bubbles linked by warp gates (SimRooms). Off for the arena and
@@ -1432,6 +1436,7 @@ func _salvage_tow(p: int, s: SimShip) -> void:
 	if contract.get("kind", "") == "tow":
 		SimContracts.progress(self, 1)
 	# Its home sector forgets it, as if it had been destroyed there.
+	_crew_gone(w)
 	var sec: Dictionary = sectors.get(w.sector, {})
 	if sec.has("ids"):
 		sec.ids.erase(w.id)
@@ -1859,6 +1864,7 @@ func _kill(s: SimShip) -> void:
 			events.append({"t": "ace_kill", "ace": s.ace, "name": s.name, "pos": s.pos})
 			if contract.get("kind", "") == "ace" and int(contract.ace) == s.ace:
 				SimContracts.progress(self, 1)
+		_crew_gone(s)
 		var sec: Dictionary = sectors.get(s.sector, {})
 		if sec.has("ids"):
 			sec.ids.erase(s.id)
@@ -2820,8 +2826,16 @@ func _ensure_sector(sc: Vector2i) -> void:
 		return
 	if not sec.ids.is_empty():
 		return
+	var ck := "%d,%d" % [sc.x, sc.y]
+	var book: Dictionary = crews.get(ck, {})
+	if not book.is_empty() and (book.dead as Array).size() >= int(book.n):
+		# Every ship it ever held is dead: it stays empty.
+		sec.state = "cleared"
+		sec.until = tick + int(SECTOR_RESPAWN * TICK_RATE)
+		return
 	sec.visits += 1
-	var srng := SimRng.new(SimRng.hash3(seed_value, sc.x, sc.y) ^ (sec.visits * 7919))
+	# The same roll every time: a sector holds the crew it held the first time.
+	var srng := SimRng.new(SimRng.hash3(seed_value, sc.x, sc.y) ^ 7919)
 	var tier := danger_at(center)
 	var n := 1 + srng.range_i(0, 1 + int(tier / 2.0))
 	if tier < 1.0:
@@ -2831,8 +2845,9 @@ func _ensure_sector(sc: Vector2i) -> void:
 	n = mini(n, 3)
 	# Some sectors are empty space (more of them near home).
 	var empty := 0.3 if tier >= 1.5 else (0.45 if tier >= 1.0 else 0.55)
-	# A green crew (no kills yet to speak of) meets lone, smaller ships near home.
-	var green := _green() and tier < 2.0
+	# A green crew (no kills yet to speak of) meets lone, smaller ships near home
+	# (as it was when the sector was first filled).
+	var green := bool(book.g) if not book.is_empty() else (_green() and tier < 2.0)
 	if green:
 		n = mini(n, 1)
 		empty = maxf(empty, 0.5)
@@ -2861,14 +2876,24 @@ func _ensure_sector(sc: Vector2i) -> void:
 		sec.ids.append(SimOutposts.spawn(self, sc, srng, faction).id)
 	# Nearest home only scavengers work; a band out, packs of them (one armed) share
 	# the space with lone raiders.
-	var scav := tier < SimScavengers.BAND or (tier < SimScavengers.ARMED_BAND and srng.chance(0.5))
-	if scav and ace < 0 and not has_fort(sc) and not has_graveyard(sc):
-		var count := 1 + srng.range_i(0, 1 if green else 2)
-		if n == 0 and srng.chance(0.4):
-			count = 0
-		if count > 0:
-			sec.ids.append_array(SimScavengers.spawn_pack(self, sc, srng, tier, tier >= SimScavengers.BAND, count))
-		n = 0
+	var den := SimScavengers.den(self, sc)
+	if den >= 0:
+		# One gate out: a room holds a single den (one cache, a handful of
+		# scavengers) in its middle sector, and no raiders while the danger is low.
+		if den == 1 and ace < 0 and not has_fort(sc) and not has_graveyard(sc):
+			sec.ids.append_array(SimScavengers.spawn_pack(self, sc, srng, tier, tier >= SimScavengers.BAND, SimScavengers.DEN_CREW))
+			n = 0
+		elif tier < SimScavengers.BAND:
+			n = 0
+	else:
+		var scav := tier < SimScavengers.BAND or (tier < SimScavengers.ARMED_BAND and srng.chance(0.5))
+		if scav and ace < 0 and not has_fort(sc) and not has_graveyard(sc):
+			var count := 1 + srng.range_i(0, 1 if green else 2)
+			if n == 0 and srng.chance(0.4):
+				count = 0
+			if count > 0:
+				sec.ids.append_array(SimScavengers.spawn_pack(self, sc, srng, tier, tier >= SimScavengers.BAND, count))
+			n = 0
 	for i in n:
 		var role := "hauler" if srng.chance(0.12) else "raider"
 		var budget := int(enemy_budget(tier) * srng.range_f(0.85, 1.15))
@@ -2905,8 +2930,24 @@ func _ensure_sector(sc: Vector2i) -> void:
 				wr.cells[c].hp = float(wr.cells[c].max) * srng.range_f(0.3, 0.85)
 			wr.scrap = int(10.0 + tier * 9.0)
 			wr.blueprint = _pick_blueprint(srng, wd, tier + 0.5, "hauler")
+			wr.slot = 1000 + wi
 			sec.ids.append(wr.id)
 			n += 1
+	# Number the crew; the first time, write it down; after that, leave out the dead.
+	var slots := 0
+	for id in sec.ids:
+		var cs := get_ship(int(id))
+		if cs != null and cs.slot < 0:
+			cs.slot = slots
+			slots += 1
+	if book.is_empty():
+		book = {"g": green, "n": slots + wrecks, "dead": []}
+		crews[ck] = book
+	for id in sec.ids.duplicate():
+		var cs := get_ship(int(id))
+		if cs != null and cs.slot in (book.dead as Array):
+			sec.ids.erase(id)
+			_remove_ship(cs)
 	sec.state = "active" if not sec.ids.is_empty() else "cleared"
 	sec.until = tick + int(SECTOR_RESPAWN * TICK_RATE)
 
@@ -2948,6 +2989,15 @@ func _assist_target(s: SimShip) -> SimShip:
 ## A new campaign's first few kills come easier: fewer, smaller, less watchful ships near home.
 func _green() -> bool:
 	return not arena and int(totals.kills) < GREEN_KILLS
+
+
+## A sector's crew member killed or towed off: it never comes back.
+func _crew_gone(s: SimShip) -> void:
+	if s.slot < 0:
+		return
+	var book: Dictionary = crews.get("%d,%d" % [s.sector.x, s.sector.y], {})
+	if not book.is_empty() and not (s.slot in (book.dead as Array)):
+		(book.dead as Array).append(s.slot)
 
 
 ## Some deeper sectors hold an outpost (see SimOutposts).
@@ -3235,6 +3285,15 @@ func _next_boss() -> void:
 # ---------------------------------------------------------------- saving and checking
 
 ## The parts of the world that outlive a sortie (saved to disk between sessions).
+## The sectors where something has been killed (the rest roll the same crew anyway).
+func _crews_saved() -> Dictionary:
+	var out := {}
+	for k in crews:
+		if not (crews[k].dead as Array).is_empty():
+			out[k] = {"g": crews[k].g, "n": crews[k].n, "dead": (crews[k].dead as Array).duplicate()}
+	return out
+
+
 func profile() -> Dictionary:
 	var designs: Array = seat_designs.duplicate(true)
 	var lost: Array = seat_lost.duplicate(true)
@@ -3261,7 +3320,7 @@ func profile() -> Dictionary:
 		"aces_dead": aces_dead.duplicate(), "contract": contract.duplicate(), "contracts_done": contracts_done,
 		"contract_skips": contract_skips, "forts_dead": forts_dead.duplicate(), "mined": _mined_left(), "license": license,
 		"upgrades": upgrades.duplicate(), "wings": wings, "perks": perks.duplicate(), "perk_offer": perk_offer.duplicate(), "perk_credits": perk_credits,
-		"lost": lost, "credits": credits, "stock": stock.duplicate(), "rooms": rooms_on, "charted": charted.duplicate()}
+		"lost": lost, "credits": credits, "stock": stock.duplicate(), "rooms": rooms_on, "charted": charted.duplicate(), "crews": _crews_saved()}
 
 
 func load_profile(p: Dictionary) -> void:
@@ -3309,6 +3368,15 @@ func load_profile(p: Dictionary) -> void:
 	forts_dead.clear()
 	for f in _arr(p, "forts_dead"):
 		forts_dead.append(str(f))
+	crews.clear()
+	var cp := _dict(p, "crews")
+	for k in cp:
+		var e = cp[k]
+		if e is Dictionary and e.get("dead", null) is Array:
+			var dead: Array = []
+			for d in e.dead:
+				dead.append(int(d))
+			crews[str(k)] = {"g": bool(e.get("g", false)), "n": int(e.get("n", 0)), "dead": dead}
 	mined.clear()
 	var mp := _dict(p, "mined")
 	for k in mp:
@@ -3402,6 +3470,7 @@ func state_hash() -> String:
 	buf.append(float(aces_dead.size()))
 	buf.append(float(contracts_done + contract_skips * 1000))
 	buf.append(float(forts_dead.size()))
+	buf.append(float(crews.size()))
 	buf.append(float(mined.size()))
 	buf.append(float(license))
 	buf.append(float(upgrades.size()))

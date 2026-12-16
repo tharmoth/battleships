@@ -173,8 +173,9 @@ The title and pause menus also offer:
    each gate leads. Gates into rooms nobody has visited stay **sealed** (barred, with a
    count of the raiders left) until the room you're in is swept; gates back to rooms
    you know, and every gate out of the home bubble, are always open.
-   A swept room stays quiet while you're in it and fills again some time after you
-   leave. The HUD's edge markers point home, to the Dreadnought and to job beacons by
+   **Bandits don't come back:** a raider, scavenger, cache or derelict you destroy
+   (or tow home) is gone for good, saved with the campaign, so a swept room stays
+   swept. Only the rocks grow back. The HUD's edge markers point home, to the Dreadnought and to job beacons by
    way of the gates, counting gates; the autopilot (H) flies the gates for you.
 
 11. **Deep launch.** Once you've visited a room, the shipyard's **Deep launch** button
@@ -191,9 +192,10 @@ On your first campaign, a **Goal** panel walks you through these steps.
 
 - **Three factions** hold regions of space, and each builds and fights its own way:
   - **Scavengers** (dull yellow) work the space nearest the station. They don't fight:
-    they race you to floating scrap, trail you while you break rocks, and haul full
-    loads back to a **cache** in their sector. Shoot one and everything it stole spills
-    out; break open the cache for the lot. A band farther out (past about 2.2 km) they
+    they race you to floating scrap, trail you while you shoot, and otherwise fly out
+    to the rocks round their **cache** and cut scrap off them, hauling each full load
+    home. Shoot one and everything it stole spills out; break open the cache for the
+    lot. A room one gate from home holds a single den: one cache and four of them. A band farther out (past about 2.2 km) they
     fly in packs with one armed ship that shoots back if you get close, sharing the
     space with lone raiders. Beyond about 3.5 km it's raiders.
   - **Scrappers** (rust red) work close to home with cannons and flak. Farther out,

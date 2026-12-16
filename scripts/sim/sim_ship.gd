@@ -90,6 +90,8 @@ var cutting: bool = false
 var cut: Dictionary = {}
 ## Part id this ship drops as a blueprint when destroyed, or "".
 var blueprint: String = ""
+## Which of its sector's crew this ship is (SimWorld.crews): -1 for anything else.
+var slot: int = -1
 ## Structure changed this tick: check what is still attached to the bridge.
 var dirty: bool = false
 var alive: bool = true

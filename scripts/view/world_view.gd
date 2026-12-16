@@ -961,6 +961,17 @@ func _draw_catch_marks(vis: Rect2) -> void:
 ## lit, the part it would cut is bracketed, so captains can see what F will do.
 func _draw_torches(vis: Rect2) -> void:
 	var z := camera.zoom.x if camera != null else 1.0
+	# Scavengers cutting chips off a rock: a thin amber beam and a spit of sparks.
+	for o in world.ships:
+		if o.kind != "scavenger" or not o.ai.has("mine_at") or not vis.has_point(o.pos):
+			continue
+		var tip: Vector2 = o.ai.mine_at
+		var from := o.pos + (tip - o.pos).normalized() * o.radius * 0.6
+		var fl := 0.6 + 0.4 * sin(t * 41.0 + float(o.id))
+		draw_line(from, tip, Color(1.0, 0.6, 0.25, 0.25 * fl), 4.0 / z)
+		draw_line(from, tip, Color(1.0, 0.9, 0.7, 0.7 * fl), 1.2 / z)
+		if randf() < 0.35:
+			fx.spark_jet(tip, (tip - from).normalized(), Color(1.0, 0.7, 0.35))
 	for i in world.players.size():
 		var s := world.player_ship(i)
 		if s == null or not vis.grow(400.0).has_point(s.pos):
