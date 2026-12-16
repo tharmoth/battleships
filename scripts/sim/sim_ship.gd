@@ -51,6 +51,12 @@ var calm: float = 0.0
 ## Control for this tick: set by the player's input or the AI.
 var thrust: float = 0.0
 var strafe: float = 0.0
+## A captain's thrusters pushing along the bow (+) or back (-), as W and S do.
+var fwd: float = 0.0
+## What the thrusters did this tick, for the view: push (x across to starboard, y
+## along the bow, each -1..1) and turn (-1..1, + clockwise).
+var rcs := Vector2.ZERO
+var rcs_turn: float = 0.0
 var turn: float = 0.0
 ## When not zero, turn toward this heading instead of using `turn`.
 var face := Vector2.ZERO
@@ -231,6 +237,7 @@ func hp_fraction() -> float:
 func clear_controls() -> void:
 	thrust = 0.0
 	strafe = 0.0
+	fwd = 0.0
 	turn = 0.0
 	face = Vector2.ZERO
 	fire = false

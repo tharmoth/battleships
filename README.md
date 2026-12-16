@@ -22,23 +22,31 @@ downloadable artifact (see [Web build](#web-build)), or run it from source with 
 
 ## Playing
 
-| Action | Keyboard and mouse | Gamepad |
+The default keys follow ΔV: Rings of Saturn, the benchmark for this kind of game.
+W/S/A/D are the thrusters themselves and the main engine is its own key, and the
+mouse flies the helm: click to target, drag to set a velocity, hold the right
+button to point the ship.
+
+| Action | Keyboard and mouse (ΔV layout) | Gamepad |
 |---|---|---|
-| Fly | W thrusts along the ship's heading, S reverses, A/D turn (arrow keys too). The ship turns with momentum: let go and it keeps spinning unless it has a gyro, so tap the other way to stop. Z / C strafe | Left stick (the ship flies the way you push) |
+| Thrusters: ahead, astern, to port, to starboard | W / S / A / D | Left stick (the ship flies the way you push) |
+| Turn (the ship keeps spinning unless a gyro holds it: tap the other way to stop) | Q / E, or the Left / Right arrows | |
+| Main engine (pushes ahead only) | Shift | |
+| Afterburner (uses energy and 1.5x fuel per m/s) | Ctrl | Left trigger |
 | Aim | Mouse | Right stick |
-| Fire | Left mouse button or Space | Right trigger |
-| Boost (uses energy and 1.5x fuel per m/s) | Shift | Left trigger |
-| Dock (inside the dashed docking ring) | E | A |
+| Fire | Space | Right trigger |
+| Target: lock the flight computer on a chunk, rock or wreck (match its drift, face it). Locked, W closes in (a chunk goes into the intake at a safe speed, then the lock moves to the next), S backs off, A/D circle | Left click it; or F, R or the middle button on what's under the mouse | LB (nearest chunk) |
+| Set a velocity and hold it (the arrow is one second of flight; a tiny drag stops). Start the drag on a chunk, rock or ship to set it against that thing: it keeps pace, never closes faster than it can brake, and you end up facing it | Left-drag | |
+| Point the ship (the bow follows the mouse while held) | Right button | |
+| Raise / lower the speed the computer holds | Up / Down arrows | |
+| Stop and hold still (any thruster key takes over) | X | B |
+| Dock (inside the dashed docking ring) | G | A |
 | Pause / menu | Esc or P | Start |
 | Star map (click it to set a waypoint) | Tab | Back |
-| Ping a spot for your crew (co-op) | Q (at the mouse) | Right stick click (ahead) |
+| Ping a spot for your crew (co-op) | V (at the mouse) | Right stick click (ahead) |
 | Cut a tow line loose | T | Y |
-| Cutting torch on a hulk (hold) | F | RB |
+| Cutting torch on a hulk (hold) | B | RB |
 | Autopilot: to your waypoint, or home to dock (move to take over) | H | X |
-| Flight computer: lock the chunk, rock or wreck under the mouse (again to let go). Locked, W closes in (a chunk goes into the intake at a safe speed, then the lock moves to the next), S backs off, A/D circle | R or middle mouse button | LB (nearest chunk) |
-| Flight computer: stop and hold still (move to take over) | X | B |
-| Flight computer: point the ship that way and hold the heading (turn to take over) | Right click | |
-| Flight computer: set a velocity and hold it (the arrow is one second of flight; a tiny drag stops). Start the drag on a chunk, rock or ship to set it against that thing: it keeps pace, and never closes faster than it can brake | Right-drag | |
 | Zoom | Mouse wheel | |
 | Mute | F2 | |
 | Hide the HUD (photo mode) | F9 | |
@@ -64,7 +72,7 @@ and holding the phone upright pauses a solo sortie and asks you to turn it.
 
 The title and pause menus also offer:
 
-- **Twin-stick** keys instead of Classic: WASD asks for a velocity: the ship turns and burns to match it, cancelling sideways drift; let go and it coasts.
+- **Twin-stick** keys instead of ΔV: WASD asks for a velocity: the ship turns and burns to match it, cancelling sideways drift; let go and it coasts. The left button fires, Shift boosts, Z / C strafe, E docks, Q pings, F holds the torch, R locks, and the right button points the ship (a click) or sets a velocity (a drag).
 - A **Sound** setting: music and effects, effects only, or off.
 - A **Difficulty** setting: Relaxed, Normal or Hard. It changes how hard enemies hit
   and how well they aim, and you can switch it at any time.
@@ -122,11 +130,11 @@ The title and pause menus also offer:
    engines spend fuel for each m/s they add or take away, more for a heavier ship
    (boost spends half as much again). All of it lives in **Fuel Tanks** (240 each),
    and an **Engine** only fires when a tank feeds it (see Adjacency). **Thrusters**
-   need no fuel line: they turn the ship for free and push it sideways on the same
-   fuel. The HUD shows the **Δv** left (the speed change your fuel still buys
+   need no fuel line: they are the only thing that turns a ship (for free), and they
+   push it every way on the same fuel; the main engines only push ahead. The HUD shows the **Δv** left (the speed change your fuel still buys
    at your current mass), and the shipyard shows a design's Δv on a full tank. A
    ship's "cruise" speed is what the twin-stick controls and the autopilot fly at;
-   with Classic controls you can keep burning up to the hull's limit of 900 m/s.
+   with the ΔV keys you can keep burning up to the hull's limit of 900 m/s.
    Space is full of loose rocks, so going fast is a gamble. Run dry and you drift as
    you are, with only cold gas to nudge you home: the bridge's weak jets and a puff
    from the thrusters (turning still works). Launching fills the tanks, and one

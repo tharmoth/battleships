@@ -215,9 +215,89 @@ func step(delta: float) -> void:
 				var p := VMath.to_world(s.pos, s.f, (Vector2(c) - s.com + Vector2(0, 0.8)) * Parts.CELL)
 				var back: Vector2 = -s.f * randf_range(90.0, 160.0) + Vector2(randf_range(-20, 20), randf_range(-20, 20))
 				_add(p, s.vel * 0.6 + back, randf_range(0.35, 0.6), hot, -6.0)
+		_thruster_puffs(delta, vis)
 	_decay(beams, 2, delta)
 	_decay(rings, 3, delta)
 	_decay(texts, 2, delta)
+
+
+## Which way each manoeuvring thruster pushes right now, in the ship's own frame
+## (x to starboard, y aft): the sideways/fore-aft push, plus its share of the turn.
+static func thruster_push(s: SimShip, c: Vector2i) -> Vector2:
+	var push := Vector2(s.rcs.x, -s.rcs.y)
+	if absf(s.rcs_turn) > 0.02:
+		var r := Vector2(c) - s.com
+		if r.length_squared() > 0.01:
+			# Perpendicular to the arm, the way that spins the ship the way it's turning.
+			push += Vector2(-r.y, r.x).normalized() * s.rcs_turn
+	return push
+
+
+## The nozzles firing on a ship right now, as [where, the way the gas goes, how
+## hard (0..1)]: on each thruster the one or two nozzles facing away from its push
+## (a turn shows as opposite corners firing; a nozzle up against another part stays
+## shut). With every thruster shot away, the bridge's emergency jets turn it as a pair.
+static func jets(s: SimShip) -> Array:
+	var out: Array = []
+	if s.rcs == Vector2.ZERO and absf(s.rcs_turn) <= 0.02:
+		return out
+	var any := false
+	for c in s.cells:
+		if s.cells[c].id != "rcs":
+			continue
+		any = true
+		var push := thruster_push(s, c)
+		for axis in [Vector2(1, 0), Vector2(0, 1)]:
+			var k: float = push.dot(axis)
+			if absf(k) < 0.15:
+				continue
+			var nozzle: Vector2 = -axis * signf(k)
+			if s.cells.has(c + Vector2i(nozzle)):
+				continue
+			out.append([VMath.to_world(s.pos, s.f, (Vector2(c) - s.com + nozzle * 0.5) * Parts.CELL), VMath.to_world(Vector2.ZERO, s.f, nozzle), minf(absf(k), 1.0)])
+	if not any and absf(s.rcs_turn) > 0.02:
+		for c in s.cells:
+			if s.cells[c].id != "bridge":
+				continue
+			# A couple: one jet out the side at the front, the other out the far side aft.
+			var side := -signf(s.rcs_turn)
+			for end in [Vector2(side, -0.35), Vector2(-side, 0.35)]:
+				var nozzle := Vector2(signf(end.x), 0.0)
+				out.append([VMath.to_world(s.pos, s.f, (Vector2(c) - s.com + Vector2(end.x * 0.5, end.y)) * Parts.CELL), VMath.to_world(Vector2.ZERO, s.f, nozzle), minf(absf(s.rcs_turn), 1.0) * 0.6])
+	return out
+
+
+## Puffs of cold gas from every firing nozzle on screen.
+func _thruster_puffs(delta: float, vis: Rect2) -> void:
+	var gas := Color(0.85, 0.92, 1.0, 0.55)
+	for s in view.world.ships:
+		if not vis.has_point(s.pos):
+			continue
+		for j in jets(s):
+			if randf() > delta * 55.0 * float(j[2]):
+				continue
+			var dir: Vector2 = j[1]
+			_add(j[0], s.vel + dir * randf_range(110.0, 170.0) + VMath.right_of(dir) * randf_range(-15.0, 15.0), randf_range(0.15, 0.28), gas, -5.0)
+
+
+## The jets themselves: a short bright plume out of each firing nozzle, made of
+## soft glows (a hot core at the nozzle, fading outward), drawn next to the shots'
+## glows so they share their batch.
+func _paint_jets(vis: Rect2, t: float) -> void:
+	var n := 0
+	for s in view.world.ships:
+		if not vis.has_point(s.pos):
+			continue
+		for j in jets(s):
+			n += 1
+			var at: Vector2 = j[0]
+			var dir: Vector2 = j[1]
+			var k: float = float(j[2]) * (0.85 + 0.15 * sin(t * 47.0 + float(n * 7)))
+			for q in 4:
+				var f := float(q) / 3.0
+				var r := 6.0 - 2.5 * f
+				var p := at + dir * (2.0 + 15.0 * f * k)
+				draw_texture_rect(glow, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(0.9, 0.96, 1.0, (0.95 - 0.6 * f) * minf(k * 1.4, 1.0)))
 
 
 func _decay(arr: Array, k: int, delta: float) -> void:
@@ -251,6 +331,7 @@ func _paint() -> void:
 		if s.kind == "boss":
 			draw_texture_rect(glow, Rect2(s.pos - Vector2.ONE * s.radius * 1.5, Vector2.ONE * s.radius * 3.0), false, Color(1.0, 0.4, 0.1, 0.12))
 	var vis: Rect2 = view._visible_rect().grow(60.0)
+	_paint_jets(vis, t)
 	for sh in view.world.shots:
 		if sh.kind == "pdc" or not vis.has_point(sh.pos):
 			continue

@@ -188,7 +188,22 @@ static func dreadnought(level := 0) -> Dictionary:
 			rows = DREADNOUGHT_LANCER
 	var d := from_rows(rows)
 	_feed_engines(d)
+	_fit_thrusters(d)
 	return d
+
+
+## Swaps the outermost pair of plain hull or armour cells for thrusters, if the
+## drawing has none: only thrusters turn a ship.
+static func _fit_thrusters(d: Dictionary) -> void:
+	if ShipDesign.count(d, "rcs") > 0:
+		return
+	var best := Vector2i(0, 0)
+	for c in d:
+		if c.x > best.x and d[c] in ["hull", "armor"] and d.get(ShipDesign.mirrored(c), "") == d[c]:
+			best = c
+	if best.x > 0:
+		d[best] = "rcs"
+		d[ShipDesign.mirrored(best)] = "rcs"
 
 
 static func parts_for_tier(tier: float) -> Array:

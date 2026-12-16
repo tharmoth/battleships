@@ -240,6 +240,8 @@ static func errors(cells: Dictionary, unlocks = null, limit_size := true, max_ce
 		out.append("Needs at least one engine.")
 	elif fed_engines(cells).is_empty():
 		out.append("No engine has fuel: link a Fuel Tank to an engine (touching it, or through Conduits).")
+	if count(cells, "rcs") == 0:
+		out.append("Needs Thrusters: only thrusters turn a ship. Fit a pair, out on the flanks.")
 	for c in cells:
 		if cells[c] == "engine" and cells.has(c + Vector2i(0, 1)):
 			out.append("Engine exhaust blocked: leave the cell behind each engine empty.")
@@ -361,6 +363,8 @@ static func stats(cells: Dictionary) -> Dictionary:
 				mult = 2.0
 			s.dps += float(w.get("damage", 0.0)) * mult / cd
 	s.top_speed = top_speed(s.thrust, s.mass)
+	# Only thrusters turn a ship; gyros get more out of them.
+	s.torque *= 1.0 + float(Parts.get_def("gyro").get("steer", 0.0)) * float(mini(count(cells, "gyro"), 3))
 	s.turn = turn_rate(s.torque, s.mass)
 	s.top_speed_all = top_speed(s.thrust_all, s.mass)
 	return s
@@ -373,6 +377,8 @@ static func top_speed(thrust: float, mass: float) -> float:
 
 
 static func turn_rate(torque: float, mass: float) -> float:
+	if torque <= 0.0:
+		return 0.0
 	if mass <= 0.0:
 		return TURN_MAX
 	return clampf(torque / mass * TURN_K, TURN_MIN, TURN_MAX)

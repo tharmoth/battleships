@@ -39,7 +39,7 @@ var share_text := ""
 var new_button: Button
 ## Today's daily challenge button text.
 var daily_label := "Daily challenge"
-var controls_label := "Controls: Classic"
+var controls_label := "Controls: ΔV"
 var sound_label := "Sound: music and effects"
 var difficulty_label := "Difficulty: Normal"
 var shake_label := "Screen shake: On"
@@ -180,7 +180,7 @@ func _rebuild() -> void:
 		buttons.add_child(_small("Report lag or a bug: saves a file to send  [F8]", func(): report_pressed.emit()))
 		var leave := "Leave game" if online else ("End the run" if arena else "Save and quit to title")
 		buttons.add_child(_big(leave, func(): quit_to_title.emit()))
-		footer.text = "Classic: W thrusts along the ship's heading, S reverses, A/D turn (it keeps spinning until you counter-turn, unless a gyro holds it). Z / C strafe.\nTwin-stick: WASD moves the way you press, the ship turns to follow.\nEither way: mouse aims, left click fires, Shift boosts, E docks, wheel zooms."
+		footer.text = "ΔV: W/S/A/D fire the thrusters (ahead, astern, to the sides), Q/E turn (it keeps spinning until you counter-turn, unless a gyro holds it), Shift lights the main engine, Space fires at the mouse. Left click targets, left-drag sets a velocity, right button points the ship. G docks.\nTwin-stick: WASD moves the way you press, the ship turns to follow; left click fires, Shift boosts, E docks."
 	else:
 		if has_save:
 			buttons.add_child(_big("Continue campaign  [C]", func(): continue_pressed.emit()))
@@ -193,7 +193,7 @@ func _rebuild() -> void:
 		else:
 			buttons.add_child(_small("How to play  [H]", func(): help_pressed.emit()))
 		buttons.add_child(_settings_grid())
-		footer.text = ("W thrust · A/D turn" if controls_label.begins_with("Controls: Classic") else "WASD fly") + " · Mouse aim · Click fire · Shift boost · E dock · Esc pause\n" + (summary if summary != "" else "A Dreadnought waits in the dark. Build a ship that can kill it.")
+		footer.text = ("WASD thrusters · Q/E turn · Shift engine · Space fire · G dock" if controls_label.begins_with("Controls: ΔV") else "WASD fly · Mouse aim · Click fire · Shift boost · E dock · Esc pause") + "\n" + (summary if summary != "" else "A Dreadnought waits in the dark. Build a ship that can kill it.")
 
 
 ## Starting over replaces the saved campaign, so with a save it takes two presses.

@@ -309,7 +309,7 @@ func _draw_world() -> void:
 				var label := "DERELICT  ?" if has_bp else "DERELICT"
 				var mine := world.player_ship(me)
 				if s.ai.get("hulk", false):
-					label = "HULK  ·  hold F to cut parts" if mine != null and (mine.pos - s.pos).length() < 700.0 else "HULK"
+					label = "HULK  ·  hold %s to cut parts" % Keys.of("salvage") if mine != null and (mine.pos - s.pos).length() < 700.0 else "HULK"
 				if world.towed_by(s.id) >= 0:
 					label = "IN TOW"
 				elif mine != null and float(mine.stats.get("magnet", 0.0)) > 0.0:

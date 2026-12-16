@@ -2472,7 +2472,7 @@ func test_a_lost_ship_is_gone_until_bought_back() -> void:
 
 func test_the_starter_is_a_loaner() -> void:
 	var w := _world()
-	var bare := ShipDesign.from_array([[0, 0, "bridge"], [0, 1, "engine"], [1, 1, "tank"]])
+	var bare := ShipDesign.from_array([[0, 0, "bridge"], [0, 1, "engine"], [1, 1, "tank"], [-1, 1, "rcs"], [2, 1, "rcs"]])
 	check_eq(w.refit_price(0, bare), 0, "stripping the starter pays nothing")
 	w.step([], [{"type": "launch", "player": 0, "design": ShipDesign.to_array(bare)}])
 	check_eq(w.bank, 0)
@@ -2568,8 +2568,8 @@ func test_a_ship_keeps_spinning_unless_a_gyro_holds_it() -> void:
 		w.step([{}])
 	check(me.spin > spin * 0.9, "let go and it keeps spinning")
 	var gd := ShipDesign.starter()
-	gd[Vector2i(-2, 0)] = "gyro"
-	gd[Vector2i(2, 0)] = "gyro"
+	gd[Vector2i(-1, -1)] = "gyro"
+	gd[Vector2i(1, -1)] = "gyro"
 	r = _flying(ShipDesign.to_array(gd))
 	w = r[0]
 	me = r[1]
@@ -2592,19 +2592,26 @@ func test_thrusters_push_sideways() -> void:
 	var bare := ShipDesign.starter()
 	bare.erase(Vector2i(-2, 0))
 	bare.erase(Vector2i(2, 0))
-	var r := _flying(ShipDesign.to_array(bare))
+	check(not ShipDesign.errors(bare).is_empty(), "no thrusters, no launch: they do the turning")
+	var limp := ShipDesign.turn_rate(float(ShipDesign.stats(bare).torque), float(ShipDesign.stats(bare).mass))
+	check(limp > 0.0 and limp < float(ShipDesign.stats(ShipDesign.starter()).turn) * 0.4, "shot away, the bridge's jets still turn it, slowly (%.2f)" % limp)
+	var r := _flying(ShipDesign.to_array(ShipDesign.starter()))
 	var w: SimWorld = r[0]
 	var me: SimShip = r[1]
 	for i in 60:
 		w.step([{"strafe": 1.0}])
-	var plain := me.vel.dot(VMath.right_of(me.f))
-	var d := ShipDesign.starter()
-	r = _flying(ShipDesign.to_array(d))
+	var side := me.vel.dot(VMath.right_of(me.f))
+	check(side > 40.0, "thrusters strafe (%.0f)" % side)
+	check(absf(me.vel.dot(me.f)) < side * 0.1, "without pushing it forward")
+	check(me.rcs.x > 0.5, "and the view knows they fire to starboard")
+	# Thrusters alone push it back, without the main engine.
+	r = _flying(ShipDesign.to_array(ShipDesign.starter()))
 	w = r[0]
 	me = r[1]
 	for i in 60:
-		w.step([{"strafe": 1.0}])
-	check(me.vel.dot(VMath.right_of(me.f)) > plain * 2.0, "thrusters strafe much harder (%.0f vs %.0f)" % [me.vel.dot(VMath.right_of(me.f)), plain])
+		w.step([{"fwd": -1.0}])
+	check(me.vel.dot(me.f) < -40.0, "thrusters back it up (%.0f)" % me.vel.dot(me.f))
+	check(not me.burning, "the main engine stays cold")
 
 
 func test_a_full_hold_is_heavy() -> void:
@@ -2941,7 +2948,7 @@ func test_tanks_only_feed_when_linked_to_an_engine() -> void:
 
 
 func test_engines_only_fire_with_a_tank_feeding_them() -> void:
-	var dry := ShipDesign.from_array([[0, 0, "bridge"], [-1, 1, "engine"], [0, 1, "hull"], [1, 1, "engine"]])
+	var dry := ShipDesign.from_array([[0, 0, "bridge"], [-1, 1, "engine"], [0, 1, "hull"], [1, 1, "engine"], [-1, 0, "rcs"], [1, 0, "rcs"]])
 	check(not ShipDesign.errors(dry).is_empty(), "no tank, no launch")
 	var st := ShipDesign.stats(dry)
 	check_eq(int(st.unfed_engines), 2)
@@ -2964,7 +2971,7 @@ func test_engines_only_fire_with_a_tank_feeding_them() -> void:
 	me.vel = Vector2.ZERO
 	for i in 60:
 		w.step([{"thrust": 1.0}])
-	check(me.vel.length() < fed_v * 0.3, "dry, only the bridge pushes (%.0f vs %.0f)" % [me.vel.length(), fed_v])
+	check(me.vel.length() < fed_v * 0.3, "dry, only the thrusters push (%.0f vs %.0f)" % [me.vel.length(), fed_v])
 
 
 func test_fuel_state_reads_whether_you_can_get_home() -> void:
@@ -3347,7 +3354,7 @@ func _shots_at(w: SimWorld, me: SimShip, at: Vector2, ticks: int) -> int:
 
 
 func test_fixed_guns_only_fire_inside_their_arc() -> void:
-	var d := {Vector2i(0, 0): "bridge", Vector2i(0, 1): "engine", Vector2i(1, 1): "tank", Vector2i(1, 0): "reactor", Vector2i(-1, 0): "cannon"}
+	var d := {Vector2i(0, 0): "bridge", Vector2i(0, 1): "engine", Vector2i(1, 1): "tank", Vector2i(1, 0): "reactor", Vector2i(-1, 0): "cannon", Vector2i(-1, 1): "rcs", Vector2i(2, 1): "rcs"}
 	var r := _still(d)
 	var w: SimWorld = r[0]
 	var me: SimShip = r[1]

@@ -13,7 +13,7 @@ var me := 0
 var paused := false
 var menu_open := false
 var pending_actions: Array = []
-## Classic keys (W thrusts along the ship's heading, A/D turn): the default.
+## The ΔV layout (WASD thrusters, Q/E turn, Shift main engine, mouse helm): the default.
 var tank_controls := true
 var muted := false
 var music_on := true
@@ -107,8 +107,8 @@ func _ready() -> void:
 	ThemeDB.fallback_font = UiTheme.font()
 	get_tree().root.size_changed.connect(_fit_screen)
 	_fit_screen()
-	_setup_input()
 	_load_settings()
+	_setup_input()
 	var bg := CanvasLayer.new()
 	bg.layer = -10
 	add_child(bg)
@@ -1065,27 +1065,59 @@ func _bot_input_body() -> Dictionary:
 
 # ---------------------------------------------------------------- input
 
-func _setup_input() -> void:
-	var keys := {
-		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
-		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
-		"boost": [KEY_SHIFT], "dock": [KEY_E], "pause": [KEY_ESCAPE, KEY_P],
-		"fire_key": [KEY_SPACE], "mute": [KEY_F2], "photo": [KEY_F9], "map": [KEY_TAB], "ping": [KEY_Q], "cut_tow": [KEY_T], "autopilot": [KEY_H], "salvage": [KEY_F],
-		"strafe_left": [KEY_Z], "strafe_right": [KEY_C], "perf_meter": [KEY_F3], "report": [KEY_F8],
-		"helm_stop": [KEY_X], "helm_lock": [KEY_R],
-	}
+## The keyboard in the ΔV layout (the default): W/S/A/D fire the thrusters
+## (ahead, astern, to port and starboard), Q/E turn, Shift lights the main engine,
+## Space fires, and the mouse flies the helm: left click targets, left-drag sets a
+## velocity, right button points the ship.
+const KEYS_DV := {
+	"move_up": [KEY_W], "move_down": [KEY_S], "move_left": [KEY_A], "move_right": [KEY_D],
+	"turn_left": [KEY_Q, KEY_LEFT], "turn_right": [KEY_E, KEY_RIGHT], "main_engine": [KEY_SHIFT],
+	"speed_up": [KEY_UP], "speed_down": [KEY_DOWN],
+	"boost": [KEY_CTRL], "dock": [KEY_G], "ping": [KEY_V], "salvage": [KEY_B],
+	"strafe_left": [], "strafe_right": [], "helm_lock": [KEY_F, KEY_R],
+}
+## Twin-stick: WASD sets the velocity you want, the mouse aims and the left button fires.
+const KEYS_TWIN := {
+	"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN], "move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
+	"turn_left": [], "turn_right": [], "main_engine": [], "speed_up": [], "speed_down": [],
+	"boost": [KEY_SHIFT], "dock": [KEY_E], "ping": [KEY_Q], "salvage": [KEY_F],
+	"strafe_left": [KEY_Z], "strafe_right": [KEY_C], "helm_lock": [KEY_R],
+}
+## The same in both.
+const KEYS_ALL := {
+	"pause": [KEY_ESCAPE, KEY_P], "fire_key": [KEY_SPACE], "mute": [KEY_F2], "photo": [KEY_F9], "map": [KEY_TAB],
+	"cut_tow": [KEY_T], "autopilot": [KEY_H], "perf_meter": [KEY_F3], "report": [KEY_F8], "helm_stop": [KEY_X],
+}
+
+
+## (Re)binds the keyboard, and the left mouse button, for the layout in use.
+func _bind_keys() -> void:
+	var keys := KEYS_ALL.duplicate()
+	keys.merge(KEYS_DV if tank_controls else KEYS_TWIN)
 	for action in keys:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action, 0.2)
+		for ev in InputMap.action_get_events(action):
+			if ev is InputEventKey:
+				InputMap.action_erase_event(action, ev)
 		for k in keys[action]:
 			var e := InputEventKey.new()
 			e.physical_keycode = k
 			InputMap.action_add_event(action, e)
 	if not InputMap.has_action("fire"):
 		InputMap.add_action("fire")
-	var mb := InputEventMouseButton.new()
-	mb.button_index = MOUSE_BUTTON_LEFT
-	InputMap.action_add_event("fire", mb)
+	for ev in InputMap.action_get_events("fire"):
+		if ev is InputEventMouseButton:
+			InputMap.action_erase_event("fire", ev)
+	if not tank_controls:
+		# In the ΔV layout the left button is the helm's, and Space fires.
+		var mb := InputEventMouseButton.new()
+		mb.button_index = MOUSE_BUTTON_LEFT
+		InputMap.action_add_event("fire", mb)
+
+
+func _setup_input() -> void:
+	_bind_keys()
 	var rt := InputEventJoypadMotion.new()
 	rt.axis = JOY_AXIS_TRIGGER_RIGHT
 	rt.axis_value = 1.0
@@ -1178,8 +1210,18 @@ func _local_input() -> Dictionary:
 	if pad.length() > 0.25:
 		inp["move"] = pad.limit_length(1.0)
 	elif tank_controls:
-		inp["thrust"] = -mv.y
-		inp["turn"] = mv.x
+		# ΔV: the keys are the thrusters themselves, and the main engine is its own key.
+		if mv.y != 0.0:
+			inp["fwd"] = -mv.y
+		if mv.x != 0.0:
+			inp["strafe"] = mv.x
+		var turn := Input.get_axis("turn_left", "turn_right")
+		if turn != 0.0:
+			inp["turn"] = turn
+		if Input.is_action_pressed("main_engine"):
+			inp["thrust"] = 1.0
+		elif inp.boost:
+			inp["thrust"] = 1.0
 	else:
 		inp["move"] = mv
 	return inp
@@ -1398,6 +1440,13 @@ var helm_debug_close := 0.0
 ## space, or against the thing the drag started on.
 var helm_face := Vector2.ZERO
 var helm_rel := Vector2.ZERO
+## A velocity set against a target keeps the bow on that target (ΔV-style) until the
+## captain points the ship somewhere else.
+var helm_face_target := false
+## The right button held in the ΔV layout: the bow follows the mouse.
+var facing_drag := false
+## How fast the arrow keys raise or lower the held speed (m/s per second).
+const SPEED_STEP := 80.0
 ## The target's drift last frame, so a hold outlives the target.
 var helm_ref := Vector2.ZERO
 ## A right-button press in progress: {press (the mouse against the camera), kind, id, moved}.
@@ -1422,13 +1471,16 @@ func _helm_stop(note := "Stopping. Move to take the helm.") -> void:
 
 
 ## Locks the thing nearest `at` (Vector2.INF: the nearest chunk to the ship, else
-## whatever is ahead). Locking again on the same thing lets go.
-func _helm_lock(at: Vector2) -> void:
+## whatever is ahead), or `on` ([kind, id]) if given. Locking again on the same
+## thing lets go.
+func _helm_lock(at: Vector2, on: Array = []) -> void:
 	var s := world.player_ship(me)
 	if s == null:
 		return
-	var got: Array = []
-	if at == Vector2.INF:
+	var got: Array = on
+	if not on.is_empty():
+		pass
+	elif at == Vector2.INF:
 		if helm_mode == "lock":
 			_helm_release("Lock released. You have the helm.")
 			return
@@ -1450,7 +1502,7 @@ func _helm_lock(at: Vector2) -> void:
 	helm_hold = -1.0
 	helm_face = Vector2.ZERO
 	var what := "chunk" if helm_kind == "pickup" else helm_kind
-	hud.message("Locked on the %s: matching its drift. W closes in, S backs off, A/D circle; %s lets go." % [what, "LB" if pad_mode else "R"], UiTheme.ACCENT, 4.0)
+	hud.message("Locked on the %s: matching its drift, facing it. W closes in, S backs off, A/D circle; %s lets go." % [what, "LB" if pad_mode else Keys.of("helm_lock")], UiTheme.ACCENT, 4.0)
 	sfx.play("blueprint", -14.0, 2.0)
 
 
@@ -1463,6 +1515,7 @@ func _helm_release(note: String) -> void:
 	helm_info = {}
 	helm_face = Vector2.ZERO
 	helm_rel = Vector2.ZERO
+	helm_face_target = false
 	hud.autopilot = ""
 	if note != "":
 		hud.message(note, UiTheme.MUTED, 3.0)
@@ -1527,7 +1580,7 @@ func _debug_rdrag() -> void:
 	var e: InputEvent
 	if frames == 75 or (frames == 92 and not (n.size() > 4 and n[4] == "hold")):
 		var b := InputEventMouseButton.new()
-		b.button_index = MOUSE_BUTTON_RIGHT
+		b.button_index = MOUSE_BUTTON_LEFT if tank_controls else MOUSE_BUTTON_RIGHT
 		b.pressed = frames == 75
 		b.position = at
 		b.global_position = at
@@ -1546,6 +1599,7 @@ func _helm_point(dir: Vector2) -> void:
 	if autopilot:
 		_stop_autopilot("")
 	helm_face = dir
+	helm_face_target = false
 	if helm_mode == "lock":
 		helm_mode = "vel"
 		helm_rel = Vector2.ZERO
@@ -1570,12 +1624,37 @@ func _helm_velocity(kind: String, id: int, rel: Vector2) -> void:
 	helm_id = id
 	helm_rel = rel
 	helm_hold = -1.0
+	# Against a target the bow swings onto it, so the guns and the intake bear.
+	helm_face_target = kind != ""
 	var against := ""
 	if kind != "":
 		against = " against the %s" % _helm_what(FlightComputer.target_state(world, kind, id), kind).to_lower()
 	var how := ("matching its drift" if rel == Vector2.ZERO else "%d m/s%s" % [int(rel.length()), against]) if kind != "" else ("coming to rest" if rel == Vector2.ZERO else "%d m/s" % int(rel.length()))
 	hud.message("Velocity set: %s. Move to take the helm." % how, UiTheme.ACCENT, 3.0)
 	sfx.play("blueprint", -15.0, 2.0)
+
+
+## The arrow keys (ΔV layout): raise or lower the speed the computer holds, along
+## the way it is set (toward the target, or the bow, if it is holding still).
+func _helm_speed(dv: float) -> void:
+	var s := world.player_ship(me)
+	if s == null:
+		return
+	if autopilot:
+		_stop_autopilot("")
+	var t := FlightComputer.target_state(world, helm_kind, helm_id) if helm_kind != "" else {}
+	if helm_mode == "lock" and not t.is_empty():
+		helm_mode = "vel"
+		helm_rel = s.vel - t.vel
+		helm_face_target = true
+	elif helm_mode != "vel":
+		helm_mode = "vel"
+		helm_kind = ""
+		helm_id = -1
+		helm_rel = s.vel
+		t = {}
+	var dir := helm_rel.normalized() if helm_rel.length() > 1.0 else (((t.pos as Vector2) - s.pos).normalized() if not t.is_empty() else s.f)
+	helm_rel = dir * clampf(helm_rel.length() + dv, 0.0, DRAG_MAX)
 
 
 func _helm_what(t: Dictionary, kind: String) -> String:
@@ -1620,7 +1699,8 @@ func _drag_vec() -> Vector2:
 
 
 ## Starts a helm drag: at the mouse, or at a touch (screen position) after HELM.
-func _drag_begin(touch_at := Vector2.INF) -> void:
+## `button`: the mouse button (the left in the ΔV layout, where a click targets).
+func _drag_begin(touch_at := Vector2.INF, button := MOUSE_BUTTON_RIGHT) -> void:
 	var s := world.player_ship(me)
 	if s == null:
 		return
@@ -1630,7 +1710,7 @@ func _drag_begin(touch_at := Vector2.INF) -> void:
 	# A fingertip is less exact than a pointer: pick, and start dragging, more loosely.
 	var got: Array = FlightComputer.pick(world, at, (56.0 if by_touch else 36.0) / maxf(view.zoom_target, 0.1), s, true)
 	drag.merge({"press": at - _cam_center(), "kind": got[0] if not got.is_empty() else "", "id": int(got[1]) if not got.is_empty() else -1, "moved": false,
-			"start": DRAG_START * (1.8 if by_touch else 1.0)}, true)
+			"start": DRAG_START * (1.8 if by_touch else 1.0), "button": button}, true)
 
 
 func _drag_track() -> void:
@@ -1659,9 +1739,14 @@ func _drag_end() -> void:
 		drag = {}
 		return
 	if not drag.moved:
-		var dir := _drag_point() - s.pos
-		if dir.length() > 1.0:
-			_helm_point(dir.normalized())
+		if int(drag.get("button", MOUSE_BUTTON_RIGHT)) == MOUSE_BUTTON_LEFT:
+			# ΔV: a click on something targets it (match its drift, face it).
+			if drag.kind != "" and not FlightComputer.target_state(world, drag.kind, drag.id).is_empty():
+				_helm_lock(Vector2.INF, [drag.kind, drag.id])
+		else:
+			var dir := _drag_point() - s.pos
+			if dir.length() > 1.0:
+				_helm_point(dir.normalized())
 	else:
 		var vec := _drag_vec()
 		var kind: String = drag.kind
@@ -1677,6 +1762,19 @@ func _drag_end() -> void:
 func _helm(inp: Dictionary) -> void:
 	view.helm = {}
 	_drag_track()
+	if facing_drag:
+		# The right button held: the bow follows the mouse.
+		var fs := world.player_ship(me)
+		var fd := view.get_global_mouse_position() - fs.pos if fs != null else Vector2.ZERO
+		if fd.length() > 1.0 and helm_mode != "":
+			helm_face = fd.normalized()
+			helm_face_target = false
+			if helm_mode == "lock":
+				_helm_point(helm_face)
+	if tank_controls and not touch.active:
+		var dv := Input.get_axis("speed_down", "speed_up")
+		if dv != 0.0:
+			_helm_speed(dv * SPEED_STEP * SimWorld.DT)
 	if helm_mode == "":
 		return
 	var s := world.player_ship(me)
@@ -1685,6 +1783,8 @@ func _helm(inp: Dictionary) -> void:
 		return
 	var mv_in: Vector2 = inp.get("move", Vector2.ZERO)
 	var turning := mv_in.length() > 0.25 or absf(float(inp.get("turn", 0.0))) > 0.25
+	# Thrusters fired by hand (W/S in the ΔV layout, the main engine) take the helm back.
+	var pushing := absf(float(inp.get("thrust", 0.0))) > 0.25 or absf(float(inp.get("fwd", 0.0))) > 0.25 or inp.has("strafe")
 	if helm_mode == "point":
 		# W/S and the jets still fly; turning takes the helm back.
 		if turning:
@@ -1692,13 +1792,19 @@ func _helm(inp: Dictionary) -> void:
 			return
 		inp.erase("turn")
 		inp["face"] = helm_face
-		hud.autopilot = "HEADING SET  ·  turn to take the helm  ·  %s sets a velocity" % ("HELM and a drag" if touch.active else "right-drag")
+		hud.autopilot = "HEADING SET  ·  turn to take the helm  ·  %s sets a velocity" % ("HELM and a drag" if touch.active else ("left-drag" if tank_controls else "right-drag"))
 		view.helm = {"heading": helm_face}
 		return
 	if helm_mode == "vel":
-		if turning or absf(float(inp.get("thrust", 0.0))) > 0.25 or inp.has("strafe"):
+		if pushing or (turning and not tank_controls):
 			_helm_release("You have the helm.")
 			return
+		if turning:
+			# ΔV layout: Q/E turn the bow while the computer keeps the velocity.
+			var from := helm_face if helm_face != Vector2.ZERO else s.f
+			helm_face = VMath.rotate(from, float(inp.get("turn", 0.0)) * maxf(s.turn_rate(), 0.5) * SimWorld.DT).normalized()
+			helm_face_target = false
+			inp.erase("turn")
 		var ref := Vector2.ZERO
 		var t := {}
 		if helm_kind != "":
@@ -1717,18 +1823,20 @@ func _helm(inp: Dictionary) -> void:
 			rel = FlightComputer.keep_clear(world, s, t, rel)
 		if rel.length() > 20.0:
 			rel = FlightComputer.clear_path(world, s, rel, t.get("rock_id", -1))
-		_helm_apply(inp, FlightComputer.hold(world, s, ref + rel, helm_face))
+		var heading := helm_face
+		if helm_face_target and not t.is_empty() and ((t.pos as Vector2) - s.pos).length() > s.radius:
+			heading = ((t.pos as Vector2) - s.pos).normalized()
+		_helm_apply(inp, FlightComputer.hold(world, s, ref + rel, heading))
 		var now := s.vel - ref
 		var against := "  ·  against the %s" % _helm_what(t, helm_kind) if not t.is_empty() else ""
 		var off := (now - rel).length()
 		hud.autopilot = "VELOCITY  ·  %d m/s%s%s  ·  move to take the helm" % [int(helm_rel.length()), against, ("  ·  %d off" % int(off)) if off > 4.0 else "  ·  holding"]
-		view.helm = {"want": rel, "rel": now, "heading": helm_face, "set": helm_rel}
+		view.helm = {"want": rel, "rel": now, "heading": heading, "set": helm_rel}
 		if not t.is_empty():
 			view.helm.merge({"kind": helm_kind, "id": helm_id, "pos": t.pos, "radius": float(t.radius)}, true)
 		return
 	if helm_mode == "stop":
-		var mv: Vector2 = inp.get("move", Vector2.ZERO)
-		if mv.length() > 0.25 or absf(float(inp.get("thrust", 0.0))) > 0.25 or absf(float(inp.get("turn", 0.0))) > 0.25 or inp.has("strafe"):
+		if turning or pushing:
 			_helm_release("You have the helm.")
 			return
 		var out := FlightComputer.stop(world, s)
@@ -1747,7 +1855,7 @@ func _helm(inp: Dictionary) -> void:
 		helm_id = nid
 		helm_hold = -1.0
 		t = FlightComputer.target_state(world, helm_kind, helm_id)
-	if inp.has("strafe"):
+	if (inp.has("strafe") and not tank_controls) or absf(float(inp.get("thrust", 0.0))) > 0.25 or turning and tank_controls:
 		_helm_release("You have the helm.")
 		return
 	# W/S and A/D (or the left stick, or the touch stick) steer the lock instead.
@@ -1770,13 +1878,14 @@ func _helm(inp: Dictionary) -> void:
 	if t.has("chunk"):
 		var p: SimPickup = t.chunk
 		what = "ICE" if p.kind == "ice" else ("PART" if p.kind == "part" else "CHUNK %d" % p.value)
-	hud.autopilot = "LOCKED  ·  %s  ·  %d m  ·  closing %d m/s  ·  W close in  S back off  A/D circle  ·  %s let go" % [what, int(info.range), int(closing), "LB" if pad_mode else "R"]
+	hud.autopilot = "LOCKED  ·  %s  ·  %d m  ·  closing %d m/s  ·  W close in  S back off  A/D circle  ·  %s let go" % [what, int(info.range), int(closing), "LB" if pad_mode else Keys.of("helm_lock")]
 	view.helm = {"kind": helm_kind, "id": helm_id, "pos": t.pos, "radius": float(t.radius), "want": info.want, "rel": rel, "safe": float(info.safe), "range": float(info.range)}
 
 
 func _helm_apply(inp: Dictionary, out: Dictionary) -> void:
 	inp.erase("move")
 	inp.erase("turn")
+	inp.erase("fwd")
 	inp["thrust"] = out.get("thrust", 0.0)
 	inp["strafe"] = out.get("strafe", 0.0)
 	inp["face"] = out.get("face", Vector2.ZERO)
@@ -1919,12 +2028,23 @@ func _unhandled_input(e: InputEvent) -> void:
 		if pad_mode and ps != null:
 			at = ps.pos + ps.f * 400.0
 		pending_actions.append({"type": "ping", "player": me, "x": int(at.x), "y": int(at.y)})
-	# The mouse helm: right click points the ship, right-drag sets its velocity.
-	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
+	# The mouse helm. ΔV layout: left click targets, left-drag sets a velocity
+	# (against what it starts on), the right button points the ship while held.
+	# Twin-stick: right click points, right-drag sets the velocity.
+	var helm_button := MOUSE_BUTTON_LEFT if tank_controls else MOUSE_BUTTON_RIGHT
+	if e is InputEventMouseButton and e.button_index == helm_button:
 		if e.pressed and world.players[me].state == "flying":
-			_drag_begin()
+			_drag_begin(Vector2.INF, helm_button)
 		elif not e.pressed and not drag.is_empty() and not drag.get("touch", false):
 			_drag_end()
+		get_viewport().set_input_as_handled()
+	if tank_controls and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
+		facing_drag = e.pressed and world.players[me].state == "flying"
+		if facing_drag:
+			var ps := world.player_ship(me)
+			var dir := view.get_global_mouse_position() - ps.pos if ps != null else Vector2.ZERO
+			if dir.length() > 1.0:
+				_helm_point(dir.normalized())
 		get_viewport().set_input_as_handled()
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -2123,6 +2243,7 @@ func _quit_to_title() -> void:
 
 func _toggle_controls() -> void:
 	tank_controls = not tank_controls
+	_bind_keys()
 	menu.set_controls_label(_controls_text())
 	_save_settings()
 
@@ -2238,7 +2359,7 @@ func _shake_text() -> String:
 
 
 func _controls_text() -> String:
-	return "Controls: Classic (W thrust, A/D turn)" if tank_controls else "Controls: Twin-stick (WASD direction)"
+	return "Controls: ΔV (thrusters, mouse helm)" if tank_controls else "Controls: Twin-stick (WASD direction)"
 
 
 func _physics_process(_delta: float) -> void:

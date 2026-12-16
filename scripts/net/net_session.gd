@@ -274,7 +274,7 @@ static func encode_input(inp: Dictionary) -> Dictionary:
 	var face = inp.get("face", null)
 	if face is Vector2 and face != Vector2.ZERO:
 		out["h"] = [int(round(face.x * 1000.0)), int(round(face.y * 1000.0))]
-	for k in [["thrust", "t"], ["turn", "r"], ["strafe", "s"]]:
+	for k in [["thrust", "t"], ["turn", "r"], ["strafe", "s"], ["fwd", "w"]]:
 		var v := float(inp.get(k[0], 0.0))
 		if v != 0.0:
 			out[k[1]] = int(round(v * 100.0))
@@ -303,6 +303,8 @@ static func decode_input(e: Dictionary) -> Dictionary:
 		out["turn"] = float(int(e.r)) / 100.0
 	if e.has("s"):
 		out["strafe"] = float(int(e.s)) / 100.0
+	if e.has("w"):
+		out["fwd"] = float(int(e.w)) / 100.0
 	out["fire"] = int(e.get("f", 0)) == 1
 	out["boost"] = int(e.get("b", 0)) == 1
 	out["salvage"] = int(e.get("c", 0)) == 1

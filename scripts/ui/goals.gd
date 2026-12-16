@@ -5,8 +5,8 @@ extends RefCounted
 
 const STEPS := [
 	"Leave station space: fly about 1 km out, past the faint outer circle",
-	"Shoot an asteroid apart and get a chunk into your intake (the striped ring at the bow): point at it, press R to lock, hold W",
-	"Fly home and press E inside the dashed docking ring to bank your scrap",
+	"Shoot an asteroid apart and get a chunk into your intake (the striped ring at the bow): point at it, press {lock} to lock, hold W",
+	"Fly home and press {dock} inside the dashed docking ring to bank your scrap",
 	"Spend scrap in the shipyard: a gun, or a cargo hold to carry more, then launch",
 	"Hunt bandits: one pays like a whole rock field, and some carry blueprints (cyan ?)",
 	"Grow your ship, then hunt the Dreadnought (???) about 9 km out",
@@ -30,7 +30,7 @@ func text(w: SimWorld = null) -> String:
 	if w != null and w.arena:
 		return SimArena.goal_text(w)
 	if step < STEPS.size():
-		return STEPS[step]
+		return (STEPS[step] as String).format({"lock": Keys.of("helm_lock"), "dock": Keys.of("dock")})
 	if w == null:
 		return ""
 	if w.boss_defeated and w.boss_return >= 0:

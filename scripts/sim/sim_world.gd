@@ -80,7 +80,10 @@ const SCRAP_BOUNCE := 0.45
 ## Sideways push from the bridge's own jets, as a share of the main thrust.
 const STRAFE_BASE := 0.12
 ## Out of reaction mass, thrusters still puff this share of their sideways push (cold gas).
-const DRY_STRAFE := 0.25
+const DRY_STRAFE := 0.17
+## Raiders get this share of their thrusters' sideways push (theirs sit on top of
+## a share of the main engine, a captain's don't).
+const AI_STRAFE := 0.67
 ## How quickly a captain's ship spins up (times its top turn rate, per second), and
 ## the spin below which it settles by itself with no gyro aboard.
 const SPIN_ACCEL := 2.5
@@ -697,6 +700,7 @@ func _control_player(p: int, inp) -> void:
 		return
 	var mv: Vector2 = inp.get("move", Vector2.ZERO)
 	s.strafe = clampf(float(inp.get("strafe", 0.0)), -1.0, 1.0)
+	s.fwd = clampf(float(inp.get("fwd", 0.0)), -1.0, 1.0)
 	if mv.length_squared() > 0.01:
 		# Twin-stick: the stick asks for a velocity (its direction, cruise speed at full
 		# push). The ship burns toward the difference, so it also kills any sideways
@@ -846,17 +850,29 @@ func _step_ship(s: SimShip) -> void:
 	var mass: float = maxf(float(st.mass), 0.5)
 	if s.kind == "player":
 		mass += float(s.scrap) * CARGO_MASS
-	# Turning.
+	# Turning: only thrusters turn a ship (the view puffs them as they fire).
 	var before := s.f
 	if s.kind == "player":
-		_spin_player(s, ShipDesign.turn_rate(float(st.torque), mass))
+		var rate := ShipDesign.turn_rate(float(st.torque), mass)
+		var sp0 := s.spin
+		_spin_player(s, rate)
+		s.rcs_turn = clampf((s.spin - sp0) / maxf(rate * SPIN_ACCEL * DT, 0.0001), -1.0, 1.0) if rate > 0.0 else 0.0
 	else:
-		var rate := s.turn_rate()
+		# Raiders always manage a slow turn, thrusters or not (hand-built hulls carry none).
+		var rate := maxf(s.turn_rate(), ShipDesign.TURN_MIN)
 		if s.face != Vector2.ZERO:
 			s.f = VMath.turn_toward(s.f, s.face.normalized(), rate * DT)
 		elif s.turn != 0.0:
 			s.f = VMath.rotate_small(s.f, s.turn * rate * DT).normalized()
 	s.turning = VMath.side(before, s.f) / DT
+	if s.kind != "player":
+		s.rcs_turn = clampf(s.turning / maxf(s.turn_rate(), 0.5), -1.0, 1.0) if absf(s.turning) > 0.05 else 0.0
+		s.rcs = Vector2(s.strafe, minf(s.thrust, 0.0) * 2.0)
+	if s.kind == "player":
+		_drive_captain(s, st, mass)
+		s.pos += s.vel * DT
+		_ship_weapons(s)
+		return
 	# Thrust.
 	var t := clampf(s.thrust, -0.5, 1.0)
 	var mult := 1.0
@@ -871,43 +887,71 @@ func _step_ship(s: SimShip) -> void:
 			mult *= 0.35
 			s.energy = 0.0
 	s.burning = power > 0.05
-	if not perks.is_empty() and s.kind == "player" and "thrusters" in perks:
-		mult *= SimPerks.THRUST
-	var captain := s.kind == "player"
-	# A captain's engines only fire with a tank feeding them; raiders don't count fuel.
-	var main := float(st.thrust) if captain else float(st.get("thrust_all", st.thrust))
-	if captain:
-		main *= PLAYER_ACCEL
+	# Raiders don't count fuel: every engine pushes.
+	var main := float(st.get("thrust_all", st.thrust))
 	var acc := _push(s, t, main, mult, mass)
-	if captain:
-		# In vacuum: no drag. Engines and thrusters burn reaction mass for every m/s
-		# they add or take away; dry, only cold gas is left: the bridge's jets and a
-		# trickle from the thrusters (free, and weak). Turning never costs fuel.
-		var v0 := s.vel
-		var paid := float(st.get("burn", 0.0)) > 0.0
-		var cost := mass / EXHAUST * (BOOST_BURN if mult > 1.0 else 1.0)
-		if not paid or s.fuel < acc.length() * DT * cost:
-			if paid:
-				s.fuel = 0.0
-			paid = false
-			acc = _push(s, t, float(st.get("dry_thrust", 0.0)) * PLAYER_ACCEL, minf(mult, 1.0), mass, DRY_STRAFE)
-		s.vel += acc * DT
-		var sp := s.vel.length()
-		if sp > MAX_SPEED and sp > v0.length():
-			s.vel *= maxf(MAX_SPEED, v0.length()) / sp
-		if paid:
-			s.fuel = maxf(0.0, s.fuel - (s.vel - v0).length() * cost)
-	else:
-		s.vel += acc * DT
-		s.vel -= s.vel * ShipDesign.DRAG * DT
+	s.vel += acc * DT
+	s.vel -= s.vel * ShipDesign.DRAG * DT
 	s.pos += s.vel * DT
 	_ship_weapons(s)
 
 
-## The drive's push this tick (acceleration): main engines along the heading,
-## manoeuvring jets (weak bridge jets unless the ship carries thrusters) sideways.
-func _push(s: SimShip, t: float, main: float, mult: float, mass: float, jets := 1.0) -> Vector2:
-	var side_force := main * STRAFE_BASE + float(s.stats.get("strafe", 0.0)) * jets * (PLAYER_ACCEL if s.kind == "player" else 1.0)
+## A captain's drive. The main engines (only those a tank feeds) push along the bow,
+## forward only: `thrust`. The thrusters push any way across the hull: `fwd` along
+## the bow, `strafe` across it (a negative `thrust`, the flight computer's reverse,
+## is the thrusters backing off: -0.5 is all they have). In vacuum: no drag. Both
+## burn reaction mass for every m/s they add or take away; dry, only cold gas is left
+## (the bridge's jets and a puff from the thrusters, any way, free and weak).
+## Turning never costs fuel.
+func _drive_captain(s: SimShip, st: Dictionary, mass: float) -> void:
+	var t := clampf(s.thrust, -0.5, 1.0)
+	var main_t := maxf(t, 0.0)
+	var fwd := clampf(s.fwd + minf(t, 0.0) * 2.0, -1.0, 1.0)
+	var side := s.strafe
+	var boosting := s.boost and main_t > 0.0
+	var k := 1.0
+	var power := main_t + (absf(fwd) + absf(side)) * 0.5
+	var drain: float = float(st.engine_drain) * power * (3.0 if boosting else 1.0) * DT
+	if drain > 0.0:
+		if s.energy >= drain:
+			s.energy -= drain
+		else:
+			k = 0.35
+			s.energy = 0.0
+	if not perks.is_empty() and "thrusters" in perks:
+		k *= SimPerks.THRUST
+	var main_f := (float(st.thrust) - float(st.get("dry_thrust", 0.0))) * PLAYER_ACCEL
+	var rcs_f := float(st.get("strafe", 0.0)) * PLAYER_ACCEL
+	var paid := float(st.get("burn", 0.0)) > 0.0 and s.fuel > 0.0
+	var right := VMath.right_of(s.f)
+	var acc := Vector2.ZERO
+	var cost := mass / EXHAUST * (BOOST_BURN if boosting else 1.0)
+	if paid:
+		acc = (s.f * main_t * main_f * (1.8 if boosting else 1.0) + (s.f * fwd + right * side) * rcs_f) * k * s.drive / mass
+		if s.fuel < acc.length() * DT * cost:
+			s.fuel = 0.0
+			paid = false
+	if not paid:
+		# Dry: W pushes on cold gas too.
+		fwd = clampf(fwd + main_t, -1.0, 1.0)
+		main_t = 0.0
+		rcs_f = rcs_f * DRY_STRAFE + float(st.get("dry_thrust", 0.0)) * PLAYER_ACCEL * 0.5
+		acc = (s.f * fwd + right * side) * rcs_f * minf(k, 1.0) * s.drive / mass
+	s.burning = main_t > 0.05 and paid
+	s.rcs = Vector2(side, fwd) if rcs_f > 0.0 else Vector2.ZERO
+	var v0 := s.vel
+	s.vel += acc * DT
+	var sp := s.vel.length()
+	if sp > MAX_SPEED and sp > v0.length():
+		s.vel *= maxf(MAX_SPEED, v0.length()) / sp
+	if paid:
+		s.fuel = maxf(0.0, s.fuel - (s.vel - v0).length() * cost)
+
+
+## A raider's drive this tick (acceleration): main engines along the heading (half
+## power in reverse), manoeuvring jets sideways.
+func _push(s: SimShip, t: float, main: float, mult: float, mass: float) -> Vector2:
+	var side_force := main * STRAFE_BASE + float(s.stats.get("strafe", 0.0)) * AI_STRAFE
 	return (s.f * t * main + VMath.right_of(s.f) * s.strafe * side_force) * mult * s.drive / mass
 
 
@@ -1878,8 +1922,9 @@ func _separate_ships() -> void:
 				continue
 			var dist := sqrt(d2)
 			var nrm := d / dist
-			var ma: float = a.stats.mass
-			var mb: float = b.stats.mass
+			# An anchored outpost doesn't give way.
+			var ma: float = 1.0e9 if a.kind == "outpost" else float(a.stats.mass)
+			var mb: float = 1.0e9 if b.kind == "outpost" else float(b.stats.mass)
 			var push := (r - dist)
 			a.pos -= nrm * push * mb / (ma + mb)
 			b.pos += nrm * push * ma / (ma + mb)
@@ -3677,7 +3722,8 @@ func _rock_collisions() -> void:
 	if rocks.is_empty():
 		return
 	for s in ships:
-		if not s.alive:
+		# Outposts are anchored: a rock that drifts into one just grinds against it.
+		if not s.alive or s.kind == "outpost":
 			continue
 		var near := rocks_near(s.pos, s.radius)
 		for rk in near:

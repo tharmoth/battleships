@@ -11,6 +11,7 @@
 ##   strafe    sideways force (manoeuvring thrusters)
 ##   torque    turning force
 ##   lever     torque grows with the part's distance from the centre of mass (thrusters)
+##   steer     share more torque the thrusters give (gyros, up to three)
 ##   drain     energy per second while thrusting (engines) or working (repair, shield regen)
 ##   weapon    a weapon block (see WEAPON fields below)
 ##   shield    shield capacity added to the ship's bubble
@@ -45,9 +46,9 @@ const CELL := 24.0
 
 const DEFS := {
 	"bridge": {
-		"name": "Bridge", "cost": 0, "mass": 3.0, "hp": 100, "armor": 0.4, "gen": 4.0, "cap": 30.0, "torque": 3.0, "thrust": 900.0,
+		"name": "Bridge", "cost": 0, "mass": 3.0, "hp": 100, "armor": 0.4, "gen": 4.0, "cap": 30.0, "thrust": 900.0, "torque": 2.0,
 		"color": Color(0.35, 0.85, 1.0), "start": true,
-		"desc": "Command, light armour and weak cold-gas jets to limp home on (they need no fuel). Exactly one per ship. Lose it and the ship is lost: bury it deep.",
+		"desc": "Command, light armour and weak cold-gas jets: enough to limp home on when the fuel is gone, and to turn the ship, slowly, if every thruster is shot away. Exactly one per ship. Lose it and the ship is lost: bury it deep.",
 	},
 	"hull": {
 		"name": "Hull", "cost": 5, "mass": 1.2, "hp": 22,
@@ -65,14 +66,14 @@ const DEFS := {
 		"desc": "Main drive: pushes along the bow. Only fires when a Fuel Tank feeds it (touching it, or through other tanks, engines or Conduits). It doesn't turn the ship: thrusters do.",
 	},
 	"gyro": {
-		"name": "Gyro", "cost": 10, "mass": 1.0, "hp": 14, "torque": 9.0,
+		"name": "Gyro", "cost": 10, "mass": 1.0, "hp": 14, "steer": 0.3,
 		"color": Color(0.6, 0.9, 0.5), "start": false,
-		"desc": "Turns the ship faster, and holds it steady: without one, a ship keeps spinning after you let go of the turn.",
+		"desc": "A gyro-stabilised attitude computer: it fires your thrusters to catch the spin when you let go of a turn, and gets 30% more turn out of them (up to three). It can't turn a ship with no thrusters.",
 	},
 	"rcs": {
-		"name": "Thrusters", "cost": 12, "mass": 0.8, "hp": 10, "torque": 3.0, "lever": true, "strafe": 1800.0,
+		"name": "Thrusters", "cost": 12, "mass": 0.8, "hp": 22, "armor": 0.2, "torque": 4.0, "lever": true, "strafe": 2700.0,
 		"color": Color(0.75, 0.85, 1.0), "start": true,
-		"desc": "Manoeuvring thrusters: they turn the ship, harder the farther from its middle they sit, and push it sideways (Z / C). No fuel line needed: turning is free, and sideways pushes draw on the ship's reaction mass. They don't stop a spin; a gyro does.",
+		"desc": "Manoeuvring thrusters, the only thing that turns a ship: harder the farther from its middle they sit. They also push it every way (W/S/A/D in the ΔV layout); the main engines only push ahead. No fuel line needed: turning is free, pushing draws on the ship's reaction mass. They don't stop a spin by themselves; a gyro does.",
 	},
 	"reactor": {
 		"name": "Reactor", "cost": 24, "mass": 3.0, "hp": 30, "gen": 9.0, "explode": [50.0, 16.0],

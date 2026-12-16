@@ -30,7 +30,7 @@ var pings: Array = []
 var panels_bottom := 215.0
 ## Touch controls are in use: hints talk about thumbs, not keys.
 var touch := false
-## Classic keys (W thrust, A/D turn) rather than twin-stick: the hint says so.
+## The ΔV layout (WASD thrusters, Q/E turn) rather than twin-stick: the hint says so.
 var classic := true
 ## Radio chatter, bottom left: [callsign, text, colour, age in seconds].
 var comms: Array = []
@@ -267,7 +267,7 @@ func _paint() -> void:
 		if world.arena and s.pos.length() < SimWorld.DOCK_RADIUS * 2.2 and SimArena.left(world) > 0:
 			_center_text(size.y * 0.68, "Clamps locked until the wave is clear", 16, Color(1.0, 0.8, 0.4, 0.65))
 		elif s.pos.length() < SimWorld.DOCK_RADIUS and not touch and dock_worth:
-			_center_text(size.y * 0.68, "Press E to dock", 22, Color(0.45, 0.92, 0.86, 0.7 + 0.3 * sin(t * 5.0)))
+			_center_text(size.y * 0.68, "Press %s to dock" % Keys.of("dock"), 22, Color(0.45, 0.92, 0.86, 0.7 + 0.3 * sin(t * 5.0)))
 		elif s.pos.length() < SimWorld.DOCK_RADIUS * 2.2 and s.scrap > 0:
 			_center_text(size.y * 0.68, "Fly into the ring to dock and bank your scrap", 16, Color(0.45, 0.92, 0.86, 0.6))
 	if s != null:
@@ -292,10 +292,11 @@ func _paint() -> void:
 	if help_time > 0.0 and s != null:
 		var a := clampf(help_time, 0.0, 1.0) * 0.85
 		var lines := ["Left thumb fly   ·   Right thumb aim and fire   ·   Hold BOOST to sprint" if touch else
-			("W thrust   ·   A/D turn (tap the other way to stop spinning)   ·   Z/C strafe   ·   Mouse aim   ·   Click fire" if classic else
+			("WASD thrusters   ·   Q/E turn   ·   Shift main engine   ·   Space fire at the mouse" if classic else
 			"WASD fly   ·   Mouse aim   ·   Left click fire   ·   Shift boost"),
 			("LOCK the nearest chunk and push forward: it comes into your intake.  HELM, then tap to point or drag a velocity.  STOP stops." if touch else
-			"R locks a chunk, hold W: it flies into your intake.  Right click points the ship, right-drag sets your velocity.  X stops.")]
+			("Click a chunk to lock it, hold W: it flies into your intake.  Left-drag sets your velocity, right button points the ship.  X stops." if classic else
+			"R locks a chunk, hold W: it flies into your intake.  Right click points the ship, right-drag sets your velocity.  X stops."))]
 		# A dark band behind the hint so station labels and wreckage don't show through.
 		var bw := 0.0
 		for l in lines:

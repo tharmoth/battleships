@@ -4,8 +4,8 @@
 ## game's helm, the autopilot, the bot and the playtest tools all fly with it.
 ##
 ## Like ΔV's autopilot, it handles turning and translating separately: it points
-## the ship one way and pushes it another, with the main engine, its half-power
-## reverse and the manoeuvring jets.
+## the ship one way and pushes it another, with the main engine (ahead only) and
+## the thrusters (every way, and the only thing that turns a ship).
 class_name FlightComputer
 extends RefCounted
 
@@ -38,17 +38,19 @@ const ROCK_CLEAR := 50.0
 
 
 ## Main-engine, reverse and jet accelerations (m/s^2) of a captain's ship right now.
+## The main engines only push ahead; the thrusters push every way (the reverse is
+## them backing off), so dry, everything is cold gas.
 static func accels(w: SimWorld, s: SimShip) -> Dictionary:
 	var st := s.stats
 	var mass := maxf(float(st.get("mass", 1.0)), 0.5) + float(s.scrap) * SimWorld.CARGO_MASS
-	var main := float(st.get("thrust", 0.0))
-	var jets := 1.0
+	var main := (float(st.get("thrust", 0.0)) - float(st.get("dry_thrust", 0.0))) * SimWorld.PLAYER_ACCEL
+	var jets := float(st.get("strafe", 0.0)) * SimWorld.PLAYER_ACCEL
 	if float(st.get("burn", 0.0)) <= 0.0 or s.fuel <= 0.0:
-		main = float(st.get("dry_thrust", 0.0))
-		jets = SimWorld.DRY_STRAFE
-	main *= SimWorld.PLAYER_ACCEL * s.drive
-	var side := (main * SimWorld.STRAFE_BASE + float(st.get("strafe", 0.0)) * jets * SimWorld.PLAYER_ACCEL) * s.drive
-	return {"fwd": maxf(main / mass, 0.01), "rev": maxf(main * 0.5 / mass, 0.01), "side": maxf(side / mass, 0.01)}
+		jets = jets * SimWorld.DRY_STRAFE + float(st.get("dry_thrust", 0.0)) * SimWorld.PLAYER_ACCEL * 0.5
+		main = jets
+	main *= s.drive
+	jets *= s.drive
+	return {"fwd": maxf(main / mass, 0.01), "rev": maxf(jets / mass, 0.01), "side": maxf(jets / mass, 0.01)}
 
 
 ## Thrust and strafe that push the ship's velocity toward `want`, while it turns to
@@ -60,9 +62,11 @@ static func translate(w: SimWorld, s: SimShip, want: Vector2, face: Vector2) -> 
 	var ef := err.dot(s.f)
 	var er := err.dot(r)
 	var inp := {"thrust": 0.0, "strafe": 0.0, "face": face if face != Vector2.ZERO else s.f}
-	if absf(ef) > DEADBAND:
-		# Thrust is a share of the main engine either way; the reverse gives half.
-		inp.thrust = clampf(ef / (a.fwd * TAU), -0.5, 1.0)
+	if ef > DEADBAND:
+		inp.thrust = clampf(ef / (a.fwd * TAU), 0.0, 1.0)
+	elif ef < -DEADBAND:
+		# Backing off is the thrusters' job: -0.5 is all of them.
+		inp.thrust = -0.5 * clampf(-ef / (a.rev * TAU), 0.0, 1.0)
 	if absf(er) > DEADBAND:
 		inp.strafe = clampf(er / (a.side * TAU), -1.0, 1.0)
 	return inp
